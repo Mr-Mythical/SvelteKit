@@ -17,6 +17,10 @@
 # Test outputs and coverage
 /coverage
 /.nyc_output
+/test-results
+
+# Saved Wowhead page dumps (offline reference only; not app source)
+/wh-*.html
 
 # Logs
 logs
