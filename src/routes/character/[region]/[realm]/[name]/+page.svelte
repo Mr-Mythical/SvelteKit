@@ -94,8 +94,7 @@
 			? rankLine(profile.data.ranks, {
 					region: key.region,
 					realmName,
-					className: armory.characterClass,
-					specName: armory.activeSpec
+					className: armory.characterClass
 				})
 			: null
 	);
@@ -291,7 +290,8 @@
 						href={raiderIoUrl}
 						rel="noopener"
 						target="_blank"
-						title="Ranks by Mythic+ score this season, from Raider.IO">{ranks}</a
+						title="Raider.IO ranks by Mythic+ score this season. The spec rank is for the spec most of the score was timed as."
+						>{ranks}</a
 					>
 				</p>
 			{/if}

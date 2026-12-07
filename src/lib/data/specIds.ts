@@ -45,6 +45,7 @@ const SPECS: Record<number, SpecInfo> = {
 	270: { className: 'Monk', specName: 'Mistweaver' },
 	577: { className: 'Demon Hunter', specName: 'Havoc' },
 	581: { className: 'Demon Hunter', specName: 'Vengeance' },
+	1480: { className: 'Demon Hunter', specName: 'Devourer' },
 	1467: { className: 'Evoker', specName: 'Devastation' },
 	1468: { className: 'Evoker', specName: 'Preservation' },
 	1473: { className: 'Evoker', specName: 'Augmentation' }

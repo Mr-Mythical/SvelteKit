@@ -35,10 +35,7 @@ function profile(overrides: Partial<CharacterProfile['data']['armory']> = {}): C
 			hasMythicPlus: true,
 			ranks: {
 				overall: { world: 5210, region: 1204, realm: 31 },
-				specs: [
-					{ specName: 'Frost', world: 900, region: 250, realm: 9 },
-					{ specName: 'Fire', world: 12, region: 3, realm: 1 }
-				]
+				spec: { specName: 'Fire', world: 12, region: 3, realm: 1 }
 			}
 		},
 		fetchedAt: '2026-12-07T10:00:00.000Z',

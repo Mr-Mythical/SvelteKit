@@ -40,6 +40,8 @@ interface RaiderIoProfile {
 		mythic_level?: number;
 		num_keystone_upgrades?: number;
 		score?: number;
+		/** The spec the key was timed as. */
+		spec?: { id?: number; name?: string };
 	}[];
 	mythic_plus_scores_by_season?: { scores?: { all?: number } }[];
 	mythic_plus_weekly_highest_level_runs?: RaiderIoWeekRun[];
@@ -105,7 +107,9 @@ export async function fetchCharacterRuns(
 				score: run.score ?? 0
 			})),
 			weekRuns: weekRunsFrom(data.mythic_plus_weekly_highest_level_runs),
-			...(opts.ranks ? { ranks: ranksFromRaiderIo(data.mythic_plus_ranks) } : {})
+			...(opts.ranks
+				? { ranks: ranksFromRaiderIo(data.mythic_plus_ranks, data.mythic_plus_best_runs) }
+				: {})
 		};
 	} catch {
 		return null;

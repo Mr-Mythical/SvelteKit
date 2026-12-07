@@ -71,7 +71,7 @@ describe('loadCharacterProfile', () => {
 
 	it('fetches and stores when the copy is old, with the old score as baseline', async () => {
 		db.getCharacterSnapshot.mockResolvedValue(stored(45));
-		const ranks = { overall: { world: 900, region: 300, realm: 12 }, specs: [] };
+		const ranks = { overall: { world: 900, region: 300, realm: 12 }, spec: null };
 		apis.fetchCharacterRuns.mockResolvedValue({ name: 'Thrall', score: 2600, runs: [], ranks });
 		const profile = await loadCharacterProfile(key, { now });
 		expect(profile?.data.score).toBe(2600);

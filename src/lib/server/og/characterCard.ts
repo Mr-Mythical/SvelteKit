@@ -53,8 +53,7 @@ export function cardFacts(profile: CharacterProfile): CardFacts {
 					{
 						region: profile.key.region,
 						realmName: armory.realm,
-						className: armory.characterClass,
-						specName: armory.activeSpec
+						className: armory.characterClass
 					},
 					{ realm: false }
 				)
