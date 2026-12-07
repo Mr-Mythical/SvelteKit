@@ -18,11 +18,13 @@ const guildPosts = vi.hoisted(() => ({
 }));
 const guildService = vi.hoisted(() => ({ loadGuild: vi.fn() }));
 const guildsDb = vi.hoisted(() => ({ getGuild: vi.fn() }));
+const teamsDb = vi.hoisted(() => ({ getSavedTeam: vi.fn() }));
 
 vi.mock('$lib/db/discordLinks', () => db);
 vi.mock('$lib/db/discordGuildPosts', () => guildPosts);
 vi.mock('$lib/server/guildService', () => guildService);
 vi.mock('$lib/db/guilds', () => guildsDb);
+vi.mock('$lib/db/savedTeams', () => teamsDb);
 vi.mock('../digest', () => digest);
 vi.mock('$lib/server/characterRuns', async (original) => ({
 	...(await original<typeof import('$lib/server/characterRuns')>()),
@@ -252,5 +254,75 @@ describe('/guild-post', () => {
 		expect((await reply(result)).content).toContain('weekly leaderboard of Pugs Anonymous');
 		guildPosts.removeGuildPost.mockResolvedValueOnce(null);
 		expect((await reply(handleCommand(guildPost('stop')))).content).toContain('has no weekly');
+	});
+});
+
+describe('/team', () => {
+	const saved = {
+		code: 'k7m2qp',
+		userId: 'u1',
+		name: 'Tuesday crew',
+		members: ['eu:tarren-mill:thrall', 'eu:tarren-mill:jaina'],
+		level: null as number | null,
+		createdAt: new Date(),
+		updatedAt: new Date()
+	};
+	const runsAt = (level: number) =>
+		dungeons.map((d) => ({
+			dungeon: d.value,
+			mythic_level: level,
+			num_keystone_upgrades: 1,
+			score: scoreFormula(level, 1)
+		}));
+	const found = (name: string, level = 12) => ({
+		name,
+		className: 'Mage',
+		score: 3000,
+		runs: runsAt(level)
+	});
+
+	it('asks privately for a code when the input is not one', () => {
+		const result = handleCommand(command('team', { code: 'not a code' }));
+		expect(result?.kind === 'message' && result.message.flags).toBe(64);
+		expect(teamsDb.getSavedTeam).not.toHaveBeenCalled();
+	});
+
+	it("posts the key that gives the group the most score, at the group's suggested level", async () => {
+		teamsDb.getSavedTeam.mockResolvedValue(saved);
+		runs.fetchCharacterRuns.mockImplementation(async (_r: string, _realm: string, name: string) =>
+			found(name.charAt(0).toUpperCase() + name.slice(1))
+		);
+		const result = handleCommand(command('team', { code: 'https://mrmythical.com/t/K7M2QP' }));
+		expect(result?.kind === 'deferred' && result.ephemeral).toBe(false);
+		const message = await reply(result);
+		expect(teamsDb.getSavedTeam).toHaveBeenCalledWith('k7m2qp');
+		expect(message.content).toContain(
+			"**Tuesday crew** · best keys at **+13** (suggested from the group's runs)"
+		);
+		expect(message.content).toMatch(/Run \*\*.+\*\* first: \*\*\+\d+\*\* score across 2 players\./);
+		expect(message.content).toContain('Team: Thrall 3,000 · Jaina 3,000');
+		expect(message.content).toContain('Full plan: <https://mrmythical.com/t/k7m2qp>');
+	});
+
+	it("uses the level the team's owner picked, and names characters it could not find", async () => {
+		teamsDb.getSavedTeam.mockResolvedValue({ ...saved, level: 15 });
+		runs.fetchCharacterRuns.mockImplementation(async (_r: string, _realm: string, name: string) =>
+			name === 'jaina' ? null : found('Thrall')
+		);
+		const message = await reply(handleCommand(command('team', { code: 'k7m2qp' })));
+		expect(message.content).toContain('best keys at **+15**\n');
+		expect(message.content).toContain('Not found right now: Jaina');
+	});
+
+	it('explains an unknown code and a lookup outage', async () => {
+		teamsDb.getSavedTeam.mockResolvedValueOnce(null);
+		expect((await reply(handleCommand(command('team', { code: 'k7m2qp' })))).content).toContain(
+			'No saved team has the code `k7m2qp`'
+		);
+		teamsDb.getSavedTeam.mockResolvedValueOnce(saved);
+		runs.fetchCharacterRuns.mockResolvedValue(null);
+		expect((await reply(handleCommand(command('team', { code: 'k7m2qp' })))).content).toContain(
+			'Could not look up anyone on **Tuesday crew**'
+		);
 	});
 });

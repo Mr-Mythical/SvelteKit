@@ -30,7 +30,9 @@ export const USAGE_EVENTS = [
 	/** Server-side: a Patreon account was connected; label is `supporter` or `not_supporter`. */
 	'patreon_linked',
 	/** A team plan was loaded; label is the number of members. */
-	'team_plan'
+	'team_plan',
+	/** A team was saved under a short link; label is `new` or `copy`. */
+	'team_saved'
 ] as const;
 
 export type UsageEventName = (typeof USAGE_EVENTS)[number];

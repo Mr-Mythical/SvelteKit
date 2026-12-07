@@ -1,18 +1,9 @@
 import type { RequestHandler } from './$types';
 import { apiError, apiOk } from '$lib/server/apiResponses';
-import { fetchCharacterRuns } from '$lib/server/characterRuns';
-import {
-	MAX_TEAM_SIZE,
-	memberKey,
-	parseMemberKey,
-	type TeamMember
-} from '$lib/calculations/teamPlan';
+import { loadTeamMembers, type LoadedTeam } from '$lib/server/teamMembers';
+import { MAX_TEAM_SIZE, memberKey, parseMemberKey } from '$lib/calculations/teamPlan';
 
-export interface TeamPlanResponse {
-	members: TeamMember[];
-	/** Keys (`region:realm:name`) that could not be loaded. */
-	missing: string[];
-}
+export type TeamPlanResponse = LoadedTeam;
 
 /**
  * GET /api/team-plan?m=eu:tarren-mill:thrall&m=us:area-52:jaina
@@ -31,31 +22,7 @@ export const GET: RequestHandler = async ({ url, setHeaders }) => {
 	if (parsed.some((p) => p === null)) return apiError('Invalid character', 400);
 	const unique = Array.from(new Map(parsed.map((p) => [memberKey(p!), p!])).values());
 
-	const results = await Promise.all(
-		unique.map(async (m) => ({
-			key: memberKey(m),
-			request: m,
-			character: await fetchCharacterRuns(m.region, m.realm, m.name)
-		}))
-	);
-
-	const members: TeamMember[] = [];
-	const missing: string[] = [];
-	for (const { key, request, character } of results) {
-		if (!character) {
-			missing.push(key);
-			continue;
-		}
-		members.push({
-			region: request.region,
-			realm: request.realm,
-			name: character.name,
-			className: character.className,
-			score: character.score,
-			runs: character.runs
-		});
-	}
-
+	const team = await loadTeamMembers(unique);
 	setHeaders({ 'cache-control': 'public, max-age=300, s-maxage=300' });
-	return apiOk<TeamPlanResponse>({ members, missing });
+	return apiOk<TeamPlanResponse>(team);
 };

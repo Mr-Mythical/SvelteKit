@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -28,9 +28,17 @@
 	interface Props {
 		/** True on the dedicated /team page, false when embedded in the calculator. */
 		standalone?: boolean;
+		/** A saved team: start from its members and level, and leave the URL alone. */
+		saved?: { members: string[]; level: number | null } | null;
+		/** What "Copy share link" copies, e.g. a saved team's short link. Default: a /team link. */
+		shareUrl?: string | null;
+		/** Called with the members and level whenever they change. */
+		onchange?: (state: { keys: string[]; level: number | null }) => void;
+		/** Extra controls next to the share button, e.g. saving the team. */
+		actions?: Snippet;
 	}
 
-	let { standalone = false }: Props = $props();
+	let { standalone = false, saved = null, shareUrl = null, onchange, actions }: Props = $props();
 
 	// The /team page owns its URL and uses short names. Embedded, the planner
 	// shares the URL with the calculator, so its names are prefixed.
@@ -47,6 +55,13 @@
 	let members = $state<TeamMember[]>([]);
 	let missing = $state<string[]>([]);
 	let level = $state<number | null>(null);
+	/**
+	 * True once a level was picked: with the stepper, in a link or in a saved
+	 * team. Until then the level follows the group's suggested level.
+	 */
+	let levelChosen = $state(false);
+	/** Set once the starting team is read, so `onchange` doesn't see the empty first state. */
+	let ready = $state(false);
 	let loading = $state(false);
 
 	let region = $state<Region>('us');
@@ -59,6 +74,7 @@
 		members.length > 0 && level !== null ? teamGainsAtLevel(members, level) : []
 	);
 	const top = $derived(ranked.find((row) => row.total > 0) ?? null);
+	const suggestedLevel = $derived(members.length > 0 ? suggestTeamLevel(members) : null);
 	const rosterOptions = $derived(
 		$myWowCharacters.characters
 			.filter((c) => c.level >= MIN_ROSTER_LEVEL)
@@ -86,14 +102,24 @@
 			: key;
 	}
 
+	$effect(() => {
+		if (!ready) return;
+		// A level nobody picked is not part of the team: it is worked out again each time.
+		onchange?.({ keys: [...keys], level: levelChosen ? level : null });
+	});
+
 	/** Rewrites only the planner's own params; anything else in the URL is left alone. */
 	function syncUrl() {
+		// A saved team's short link is its URL.
+		if (saved) return;
 		try {
 			const url = new URL(window.location.href);
 			url.searchParams.delete(MEMBER_PARAM);
 			url.searchParams.delete(LEVEL_PARAM);
 			for (const key of keys) url.searchParams.append(MEMBER_PARAM, key);
-			if (level !== null && keys.length > 0) url.searchParams.set(LEVEL_PARAM, String(level));
+			if (levelChosen && level !== null && keys.length > 0) {
+				url.searchParams.set(LEVEL_PARAM, String(level));
+			}
 			replaceState(url.pathname + url.search + url.hash, {});
 		} catch (error) {
 			logClientError('teamPlanner', 'Failed to update URL', error);
@@ -121,7 +147,7 @@
 				.map((key) => data.members.find((m) => memberKey(m) === key))
 				.filter((m): m is TeamMember => !!m);
 			missing = data.missing;
-			if (level === null && members.length > 0) level = suggestTeamLevel(members);
+			if (!levelChosen && members.length > 0) level = suggestTeamLevel(members);
 			track('team_plan', String(members.length));
 			syncUrl();
 		} catch (error) {
@@ -159,22 +185,36 @@
 		keys = keys.filter((k) => k !== key);
 		members = members.filter((m) => memberKey(m) !== key);
 		missing = missing.filter((k) => k !== key);
-		if (keys.length === 0) level = null;
+		if (keys.length === 0) {
+			level = null;
+			levelChosen = false;
+		} else if (!levelChosen && members.length > 0) {
+			level = suggestTeamLevel(members);
+		}
 		syncUrl();
 	}
 
 	function changeLevel(delta: number) {
 		if (level === null) return;
 		level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, level + delta));
+		levelChosen = true;
+		syncUrl();
+	}
+
+	function useSuggestedLevel() {
+		levelChosen = false;
+		if (suggestedLevel !== null) level = suggestedLevel;
 		syncUrl();
 	}
 
 	async function copyLink() {
 		try {
 			// Always share the dedicated page: a short link that opens straight on the plan.
-			const url = new URL('/team', window.location.origin);
-			for (const key of keys) url.searchParams.append('m', key);
-			if (level !== null) url.searchParams.set('level', String(level));
+			const url = new URL(shareUrl ?? '/team', window.location.origin);
+			if (!shareUrl) {
+				for (const key of keys) url.searchParams.append('m', key);
+				if (levelChosen && level !== null) url.searchParams.set('level', String(level));
+			}
 			await navigator.clipboard.writeText(url.toString());
 			track('share_link');
 			toast.success('Link copied.');
@@ -185,16 +225,23 @@
 	}
 
 	onMount(() => {
-		const fromUrl = page.url.searchParams
-			.getAll(MEMBER_PARAM)
+		const startKeys = saved ? saved.members : page.url.searchParams.getAll(MEMBER_PARAM);
+		const parsedKeys = startKeys
 			.map(parseMemberKey)
 			.filter((m) => m !== null)
 			.map(memberKey);
-		keys = Array.from(new Set(fromUrl)).slice(0, MAX_TEAM_SIZE);
-		const urlLevel = Number(page.url.searchParams.get(LEVEL_PARAM));
-		if (Number.isInteger(urlLevel) && urlLevel >= MIN_LEVEL && urlLevel <= MAX_LEVEL) {
-			level = urlLevel;
+		keys = Array.from(new Set(parsedKeys)).slice(0, MAX_TEAM_SIZE);
+		const startLevel = saved ? saved.level : Number(page.url.searchParams.get(LEVEL_PARAM));
+		if (
+			typeof startLevel === 'number' &&
+			Number.isInteger(startLevel) &&
+			startLevel >= MIN_LEVEL &&
+			startLevel <= MAX_LEVEL
+		) {
+			level = startLevel;
+			levelChosen = true;
 		}
+		ready = true;
 		if (signedIn) void myWowCharacters.init();
 		void load();
 	});
@@ -328,6 +375,11 @@
 					{:else}
 						<p class="plan-answer">Nobody gains score at +{level}. Raise the key level.</p>
 					{/if}
+					{#if levelChosen && suggestedLevel !== null && suggestedLevel !== level}
+						<button type="button" class="text-btn" onclick={useSuggestedLevel}>
+							Back to the suggested +{suggestedLevel}
+						</button>
+					{/if}
 				</div>
 				<div class="plan-controls">
 					<div class="stepper" role="group" aria-label="Key level">
@@ -355,6 +407,7 @@
 						<LinkIcon class="h-4 w-4" />
 						Copy share link
 					</button>
+					{@render actions?.()}
 				</div>
 			</div>
 
@@ -674,6 +727,29 @@
 
 	.plan-answer strong {
 		font-weight: 700;
+	}
+
+	.text-btn {
+		align-self: flex-start;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		color: hsl(var(--muted-foreground));
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+
+	.text-btn:hover {
+		color: hsl(var(--foreground));
+	}
+
+	.text-btn:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
+		border-radius: 2px;
 	}
 
 	.plan-controls {

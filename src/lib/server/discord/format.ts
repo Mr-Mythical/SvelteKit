@@ -151,3 +151,53 @@ export function formatGuildWeekly(week: GuildWeekly): string {
 	const footer = `Full leaderboard and the keys that help the most members: <${week.url}>`;
 	return `${lines.join('\n').slice(0, MAX_MESSAGE_LEN - footer.length - 2)}\n\n${footer}`;
 }
+
+export interface TeamWeek {
+	teamName: string;
+	level: number;
+	/** True when the team's owner picked the level; otherwise it was suggested from the group's runs. */
+	levelChosen: boolean;
+	members: { name: string; score: number }[];
+	/** Display names of characters that could not be looked up. */
+	missing: string[];
+	/** Dungeons ranked by total gain, best first, as from `teamGainsAtLevel`. */
+	rows: { dungeon: string; total: number; gainers: number }[];
+	url: string;
+}
+
+const TEAM_NEXT_SHOWN = 2;
+
+function players(n: number): string {
+	return n === 1 ? '1 player' : `${n} players`;
+}
+
+/** A saved team's best key for the week, for `/team`. */
+export function formatTeamWeek(week: TeamWeek): string {
+	const how = week.levelChosen ? '' : " (suggested from the group's runs)";
+	const lines = [`**${cleanText(week.teamName)}** · best keys at **+${week.level}**${how}`];
+	const gaining = week.rows.filter((row) => row.total > 0);
+	if (gaining.length === 0) {
+		lines.push(`Nobody gains score at +${week.level}. Try a higher key.`);
+	} else {
+		const [best, ...rest] = gaining;
+		lines.push(
+			`Run **${best.dungeon}** first: **+${score(best.total)}** score across ${players(best.gainers)}.`
+		);
+		const next = rest.slice(0, TEAM_NEXT_SHOWN);
+		if (next.length > 0) {
+			lines.push(
+				`Then: ${next.map((row) => `${row.dungeon} +${score(row.total)} (${players(row.gainers)})`).join(' · ')}`
+			);
+		}
+	}
+	lines.push(
+		`Team: ${week.members.map((m) => `${cleanText(m.name, 24)} ${score(m.score)}`).join(' · ')}`
+	);
+	if (week.missing.length > 0) {
+		lines.push(
+			`Not found right now: ${week.missing.map((name) => cleanText(name, 40)).join(', ')}`
+		);
+	}
+	const footer = `Full plan: <${week.url}>`;
+	return `${lines.join('\n').slice(0, MAX_MESSAGE_LEN - footer.length - 1)}\n${footer}`;
+}

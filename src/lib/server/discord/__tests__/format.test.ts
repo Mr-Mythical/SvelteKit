@@ -6,6 +6,7 @@ import {
 	formatGuildWeekly,
 	formatPlanSteps,
 	formatScoreBreakdown,
+	formatTeamWeek,
 	type GoalLine
 } from '../format';
 import type { GoalPlan } from '$lib/calculations/goalPlan';
@@ -125,5 +126,59 @@ describe('formatGuildWeekly', () => {
 		expect(text).toContain('No score gained that week.');
 		expect(text).toContain('No member has a Mythic+ score yet.');
 		expect(text).not.toContain('@');
+	});
+});
+
+describe('formatTeamWeek', () => {
+	const week = {
+		teamName: 'Tuesday crew',
+		level: 14,
+		levelChosen: false,
+		members: [
+			{ name: 'Thrall', score: 3120.4 },
+			{ name: 'Jaina', score: 2988 }
+		],
+		missing: [],
+		rows: [
+			{ dungeon: 'Ruby Life Pools', total: 61.2, gainers: 2 },
+			{ dungeon: 'Murder Row', total: 40, gainers: 2 },
+			{ dungeon: 'Altar of Fangs', total: 12, gainers: 1 },
+			{ dungeon: "Kings' Rest", total: 5, gainers: 1 },
+			{ dungeon: 'Voidscar Arena', total: 0, gainers: 0 }
+		],
+		url: 'https://mrmythical.com/t/k7m2qp'
+	};
+
+	it('leads with the best key, then the next two, the team and the link', () => {
+		expect(formatTeamWeek(week)).toBe(
+			[
+				"**Tuesday crew** · best keys at **+14** (suggested from the group's runs)",
+				'Run **Ruby Life Pools** first: **+61** score across 2 players.',
+				'Then: Murder Row +40 (2 players) · Altar of Fangs +12 (1 player)',
+				'Team: Thrall 3,120 · Jaina 2,988',
+				'Full plan: <https://mrmythical.com/t/k7m2qp>'
+			].join('\n')
+		);
+	});
+
+	it('drops the suggestion note for a picked level and lists who was not found', () => {
+		const text = formatTeamWeek({ ...week, levelChosen: true, missing: ['Anduin'] });
+		expect(text.split('\n')[0]).toBe('**Tuesday crew** · best keys at **+14**');
+		expect(text).toContain('Not found right now: Anduin');
+	});
+
+	it('says so when nobody gains at the level', () => {
+		const text = formatTeamWeek({
+			...week,
+			rows: week.rows.map((r) => ({ ...r, total: 0, gainers: 0 }))
+		});
+		expect(text).toContain('Nobody gains score at +14. Try a higher key.');
+		expect(text).not.toContain('Then:');
+	});
+
+	it('strips mentions and markdown from the team name', () => {
+		expect(formatTeamWeek({ ...week, teamName: '@everyone **crew**' })).toMatch(
+			/^\*\*everyone crew\*\*/
+		);
 	});
 });

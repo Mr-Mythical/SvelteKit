@@ -122,5 +122,18 @@
 				"description": "Stop the weekly guild leaderboard in this channel"
 			}
 		]
+	},
+	{
+		"name": "team",
+		"description": "Post the key that gives a saved Mr. Mythical team the most score this week",
+		"options": [
+			{
+				"type": 3,
+				"name": "code",
+				"description": "The team's code or link, e.g. k7m2qp",
+				"required": true,
+				"max_length": 60
+			}
+		]
 	}
 ]

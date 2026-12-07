@@ -18,6 +18,10 @@ import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
 import { getGuild } from '$lib/db/guilds';
 import { MAX_POSTS_PER_SERVER, removeGuildPost, setGuildPost } from '$lib/db/discordGuildPosts';
 import { loadGuild } from '$lib/server/guildService';
+import { getSavedTeam } from '$lib/db/savedTeams';
+import { parseTeamCode, teamPath } from '$lib/calculations/savedTeam';
+import { parseMemberKey, suggestTeamLevel, teamGainsAtLevel } from '$lib/calculations/teamPlan';
+import { loadTeamMembers } from '$lib/server/teamMembers';
 import type { DiscordMessage } from './api';
 import { buildGoalDigest } from './digest';
 import {
@@ -26,7 +30,8 @@ import {
 	cleanText,
 	formatGoalDigest,
 	formatPlanSteps,
-	formatScoreBreakdown
+	formatScoreBreakdown,
+	formatTeamWeek
 } from './format';
 
 export interface Interaction {
@@ -299,6 +304,51 @@ function guildPostCommand(interaction: Interaction, user: DiscordUser): CommandR
 	};
 }
 
+function teamCommand(interaction: Interaction): CommandResult {
+	const code = parseTeamCode(String(option<string>(interaction, 'code') ?? ''));
+	if (!code) {
+		return privateReply(
+			`Give the code of a saved team, like \`k7m2qp\`, or its link. Save a team at <${SITE_ORIGIN}/team>.`
+		);
+	}
+
+	return {
+		kind: 'deferred',
+		ephemeral: false,
+		run: async () => {
+			const team = await getSavedTeam(code);
+			if (!team) {
+				return {
+					content: `No saved team has the code \`${code}\`. It may have been deleted. Save one at <${SITE_ORIGIN}/team>.`
+				};
+			}
+			const url = `${SITE_ORIGIN}${teamPath(team.code)}`;
+			const characters = team.members.map(parseMemberKey).filter((member) => member !== null);
+			const { members, missing } = await loadTeamMembers(characters);
+			if (members.length === 0) {
+				return {
+					content: `Could not look up anyone on **${cleanText(team.name)}** right now. Try again in a minute.\n<${url}>`
+				};
+			}
+			const level = team.level ?? suggestTeamLevel(members);
+			return {
+				content: formatTeamWeek({
+					teamName: team.name,
+					level,
+					levelChosen: team.level !== null,
+					members: members.map((m) => ({ name: m.name, score: m.score })),
+					missing: missing.map((key) => {
+						const parsed = parseMemberKey(key);
+						return parsed ? capitalize(parsed.name) : key;
+					}),
+					rows: teamGainsAtLevel(members, level),
+					url
+				})
+			};
+		}
+	};
+}
+
 /** Route an application command. Returns null for commands this bot doesn't know. */
 export function handleCommand(interaction: Interaction): CommandResult | null {
 	const user = interaction.member?.user ?? interaction.user;
@@ -306,6 +356,7 @@ export function handleCommand(interaction: Interaction): CommandResult | null {
 
 	if (name === 'score') return scoreCommand(interaction);
 	if (name === 'plan') return planCommand(interaction);
+	if (name === 'team') return teamCommand(interaction);
 	if (!user?.id) return null;
 	if (name === 'goals') return goalsCommand(user);
 	if (name === 'link') return linkCommand(user);
