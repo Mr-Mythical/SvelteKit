@@ -17,8 +17,8 @@
 	import { track } from '$lib/analytics/client';
 
 	interface Props {
-		/** header: compact field; panel: full width with results in place (phones); hero: large field. */
-		variant?: 'header' | 'panel' | 'hero';
+		/** header: compact field; panel: full width with results in place (phones). */
+		variant?: 'header' | 'panel';
 		autofocus?: boolean;
 		/** Called when a result is opened, e.g. to close the phone panel. */
 		onnavigate?: () => void;
@@ -34,8 +34,7 @@
 
 	const placeholders = {
 		header: 'Character or guild',
-		panel: 'Character, guild or Raider.IO link',
-		hero: 'Character or guild, e.g. Thrall-TarrenMill'
+		panel: 'Character, guild or Raider.IO link'
 	};
 
 	let input: HTMLInputElement | undefined = $state();
@@ -211,7 +210,7 @@
 <div class="site-search site-search--{variant}" bind:this={root} {onfocusout}>
 	<form role="search" class="field" onsubmit={(event) => event.preventDefault()}>
 		<label class="sr-only" for={inputId}>Search characters, guilds and saved teams</label>
-		<Search size={variant === 'hero' ? 18 : 16} class="field-icon" aria-hidden="true" />
+		<Search size={16} class="field-icon" aria-hidden="true" />
 		<input
 			bind:this={input}
 			bind:value={query}
@@ -422,26 +421,17 @@
 		display: block;
 	}
 
-	.site-search--header .popup,
-	.site-search--hero .popup {
+	.site-search--header .popup {
 		position: absolute;
 		top: calc(100% + 6px);
+		right: 0;
+		width: min(400px, calc(100vw - 32px));
 		z-index: 60;
 		background: hsl(var(--popover));
 		border: 1px solid hsl(var(--border));
 		border-radius: 10px;
 		box-shadow: 0 12px 32px -12px hsl(0 0% 0% / 0.35);
 		padding: 6px;
-	}
-
-	.site-search--header .popup {
-		right: 0;
-		width: min(400px, calc(100vw - 32px));
-	}
-
-	.site-search--hero .popup {
-		left: 0;
-		right: 0;
 	}
 
 	.site-search--panel .popup {
@@ -566,18 +556,6 @@
 	.site-search--panel input {
 		height: 44px;
 		font-size: 1rem;
-	}
-
-	.site-search--hero input {
-		height: 52px;
-		padding-left: 40px;
-		font-size: 1rem;
-		border-radius: 10px;
-		background: hsl(var(--card));
-	}
-
-	.site-search--hero .field :global(.field-icon) {
-		left: 14px;
 	}
 
 	@keyframes spin {

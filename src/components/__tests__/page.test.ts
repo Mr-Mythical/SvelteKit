@@ -76,13 +76,13 @@ describe('Homepage', () => {
 		).toBeInTheDocument();
 	});
 
-	it('leads with a character and guild search', () => {
+	it('leads straight from the intro into the tools, with no search row', () => {
 		renderHome();
 
 		expect(screen.getByText(/Look up any character or guild/)).toBeInTheDocument();
-		expect(
-			screen.getByRole('combobox', { name: /search characters, guilds and saved teams/i })
-		).toBeInTheDocument();
+		// Search lives in the header only.
+		expect(screen.queryByRole('combobox')).toBeNull();
+		expect(screen.queryByRole('search')).toBeNull();
 	});
 
 	it('ends with one section for the Discord and the about page', () => {

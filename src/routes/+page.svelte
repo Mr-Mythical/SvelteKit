@@ -7,7 +7,6 @@
 	import { Input } from '$lib/components/ui/input';
 	import BossPreviewChart from '../components/charts/bossPreviewChart.svelte';
 	import ScorePlanner from '../components/calculator/scorePlanner.svelte';
-	import SiteSearch from '../components/layout/siteSearch.svelte';
 	import { currentSeasonBosses } from '$lib/types/bossData';
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
 	import { ADDONS, DISCORD_URL } from '$lib/data/addons';
@@ -84,12 +83,6 @@
 			Look up any character or guild, plan keys for yourself or your whole group, see what to farm
 			next, and read your raid logs. Quick answers between keys.
 		</p>
-		<div class="hero-search">
-			<SiteSearch variant="hero" />
-			<p class="hero-hint">
-				Type a name, or Name-Realm like Thrall-TarrenMill, or paste a Raider.IO or Armory link.
-			</p>
-		</div>
 	</header>
 
 	<!-- TOOLKIT: editorial rows, not a card grid -->
@@ -911,19 +904,5 @@
 		.addon-link {
 			transition: none;
 		}
-	}
-
-	/* ---- HERO SEARCH ---- */
-
-	.hero-search {
-		margin-top: 14px;
-		max-width: 560px;
-	}
-
-	.hero-hint {
-		margin: 8px 2px 0;
-		font-family: var(--font-body);
-		font-size: 0.8125rem;
-		color: hsl(var(--muted-foreground));
 	}
 </style>
