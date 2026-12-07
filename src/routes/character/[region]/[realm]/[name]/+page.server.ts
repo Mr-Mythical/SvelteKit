@@ -9,6 +9,7 @@ import {
 	type CharacterProfileData
 } from '$lib/server/characterProfile';
 import { getCharacterViewer, ownsCharacter } from '$lib/server/characterViewer';
+import { loadCharacterCommunity } from '$lib/server/characterCommunity';
 import { getCharacterSnapshot, setCharacterHidden } from '$lib/db/characterSnapshots';
 import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { deleteScoreGoal, getScoreGoalRows, saveScoreGoal } from '$lib/db/scoreGoals';
@@ -70,7 +71,9 @@ export const load: PageServerLoad = async (event) => {
 		}))
 	}));
 
-	return { profile, raids, viewer, refreshAfterMs: REFRESH_AFTER_MS };
+	const community = await loadCharacterCommunity(key, profile);
+
+	return { profile, raids, viewer, community, refreshAfterMs: REFRESH_AFTER_MS };
 };
 
 export const actions: Actions = {

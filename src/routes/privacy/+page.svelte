@@ -60,6 +60,13 @@
 			exports you enter on a character page stay in your browser and are not sent to us.
 		</p>
 
+		<p class="mt-4">
+			To rank characters and show who they play with, we also read Blizzard's public Mythic+
+			leaderboards and keep the character names, realms, specs and runs listed there for about eight
+			weeks, along with each character's public Mythic+ score. Hiding a character's page also leaves
+			it out of these lists.
+		</p>
+
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>
 		<p>This information is used to:</p>
 

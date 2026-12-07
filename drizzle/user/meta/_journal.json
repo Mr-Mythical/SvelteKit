@@ -78,6 +78,13 @@
 			"when": 1796622135435,
 			"tag": "0010_add_character_hidden",
 			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1796622593703,
+			"tag": "0011_add_player_collection",
+			"breakpoints": true
 		}
 	]
 }

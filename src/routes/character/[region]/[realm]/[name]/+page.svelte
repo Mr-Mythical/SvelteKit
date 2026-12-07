@@ -12,6 +12,7 @@
 	import { planKeysForGoal } from '$lib/calculations/goalPlan';
 	import { memberKey } from '$lib/calculations/teamPlan';
 	import {
+		characterPath,
 		dungeonRows,
 		findGearFixes,
 		nextMilestone,
@@ -71,6 +72,24 @@
 		return { perWeek, weeksToMilestone: Math.ceil((milestone - score) / perWeek) };
 	});
 
+	const ranks = $derived(data.community.ranks);
+	const mates = $derived(
+		data.community.playedWith.map((mate) => ({
+			...mate,
+			href: characterPath(key.region, mate.realm, mate.name)
+		}))
+	);
+	/** This character and up to four regular partners in the team planner. */
+	const groupLink = $derived(
+		`/team?${[
+			key,
+			...data.community.playedWith
+				.slice(0, 4)
+				.map((m) => ({ region: key.region, realm: m.realm, name: m.name }))
+		]
+			.map((k) => `m=${encodeURIComponent(memberKey(k))}`)
+			.join('&')}`
+	);
 	const teamLink = $derived(`/team?m=${encodeURIComponent(memberKey(key))}`);
 	const calculatorLink = $derived(
 		`/rating-calculator?${new URLSearchParams({ char: armory.name, region: key.region, realm: key.realm })}`
@@ -221,6 +240,11 @@
 					{profile.week.gain > 0 ? '+' : ''}{profile.week.gain.toFixed(0)} since {shortDate(
 						profile.week.since
 					)}
+				</p>
+			{/if}
+			{#if ranks}
+				<p class="ranks tabular">
+					#{ranks.realm.rank.toLocaleString()} on {realmName}{#if ranks.spec}{` · #${ranks.spec.rank.toLocaleString()} ${ranks.spec.specName} ${ranks.spec.className} ${regionLabel}`}{/if}
 				</p>
 			{/if}
 		</div>
@@ -640,6 +664,37 @@
 		</section>
 	{/if}
 
+	<!-- Played with -->
+	{#if mates.length > 0}
+		<section class="section" aria-labelledby="mates-heading">
+			<div class="section-head">
+				<h2 id="mates-heading" class="section-title">Played with</h2>
+				<a class="section-link" href={groupLink}>Plan keys with this group</a>
+			</div>
+			<ul class="alts">
+				{#each mates as mate (mate.href)}
+					<li>
+						<a class="chip" href={mate.href}>
+							<span
+								class="class-dot"
+								style={`background: ${getClassColor(mate.className, 'currentColor')};`}
+								aria-hidden="true"
+							></span>
+							{mate.displayName}
+							<span class="chip-count tabular"
+								>{mate.runs.toLocaleString()} {mate.runs === 1 ? 'key' : 'keys'}</span
+							>
+						</a>
+					</li>
+				{/each}
+			</ul>
+			<p class="footnote">
+				From the Mythic+ leaderboards of the last few weeks. Only top runs per realm are listed, so
+				this is not every key played.
+			</p>
+		</section>
+	{/if}
+
 	<Toaster richColors />
 </main>
 <Footer />
@@ -708,6 +763,18 @@
 		font-weight: 700;
 		line-height: 1;
 		margin: 4px 0 0;
+	}
+
+	.ranks {
+		margin: 4px 0 0;
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.chip-count {
+		margin-left: 8px;
+		font-weight: 400;
+		color: hsl(var(--muted-foreground));
 	}
 
 	.week {
@@ -806,6 +873,18 @@
 		margin: 0;
 		font-size: 0.875rem;
 		color: hsl(var(--muted-foreground));
+	}
+
+	.section-link {
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: hsl(var(--link));
+		text-underline-offset: 3px;
+	}
+
+	.section-link:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
 	}
 
 	.next-list {

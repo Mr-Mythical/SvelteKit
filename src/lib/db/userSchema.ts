@@ -393,3 +393,94 @@ export const characterHidden = pgTable(
 		pk: primaryKey({ columns: [table.region, table.realm, table.name] })
 	})
 );
+
+// =============================================================================
+// PLAYER COLLECTION (Mythic+ leaderboards)
+// =============================================================================
+
+// Characters the site knows about, from Blizzard's Mythic+ leaderboards and
+// from profile visits, with their latest score for ranks and the sitemap.
+export const knownCharacters = pgTable(
+	'known_characters',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		/** Display name with Battle.net capitalisation. */
+		displayName: text('display_name').notNull(),
+		className: text('class_name'),
+		specName: text('spec_name'),
+		score: real('score'),
+		scoreAt: timestamp('score_at', { mode: 'date' }),
+		lastSeenAt: timestamp('last_seen_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.name] }),
+		realmScoreIdx: index('idx_known_characters_realm_score').on(
+			table.region,
+			table.realm,
+			table.score
+		),
+		specScoreIdx: index('idx_known_characters_spec_score').on(
+			table.region,
+			table.className,
+			table.specName,
+			table.score
+		),
+		scoreAtIdx: index('idx_known_characters_score_at').on(table.region, table.scoreAt)
+	})
+);
+
+// One timed or untimed key from a leaderboard. A run shows up on every member's
+// connected-realm leaderboard, so it is stored once.
+export const leaderboardRuns = pgTable(
+	'leaderboard_runs',
+	{
+		id: serial('id').primaryKey(),
+		region: text('region').notNull(),
+		dungeonId: integer('dungeon_id').notNull(),
+		period: integer('period').notNull(),
+		keystoneLevel: integer('keystone_level').notNull(),
+		durationMs: integer('duration_ms').notNull(),
+		completedAt: timestamp('completed_at', { mode: 'date' }).notNull()
+	},
+	(table) => ({
+		uniqueRun: uniqueIndex('idx_leaderboard_runs_unique').on(
+			table.region,
+			table.dungeonId,
+			table.completedAt,
+			table.durationMs
+		),
+		completedIdx: index('idx_leaderboard_runs_completed').on(table.completedAt)
+	})
+);
+
+export const leaderboardRunMembers = pgTable(
+	'leaderboard_run_members',
+	{
+		runId: integer('run_id')
+			.notNull()
+			.references(() => leaderboardRuns.id, { onDelete: 'cascade' }),
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		specId: integer('spec_id')
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.runId, table.region, table.realm, table.name] }),
+		characterIdx: index('idx_leaderboard_run_members_character').on(
+			table.region,
+			table.realm,
+			table.name
+		)
+	})
+);
+
+// Crawl position per region: which connected realms are left this period.
+export const collectorState = pgTable('collector_state', {
+	region: text('region').notNull().primaryKey(),
+	period: integer('period').notNull(),
+	realmIds: jsonb('realm_ids').notNull(),
+	cursor: integer('cursor').default(0).notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull()
+});

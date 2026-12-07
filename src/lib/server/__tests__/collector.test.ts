@@ -1,0 +1,141 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const db = vi.hoisted(() => ({
+	getCollectorState: vi.fn(),
+	saveCollectorState: vi.fn(),
+	saveLeaderboardRuns: vi.fn(),
+	pruneLeaderboardRuns: vi.fn(),
+	charactersDueScore: vi.fn(),
+	setKnownScore: vi.fn()
+}));
+vi.mock('$lib/db/playerCollection', () => db);
+vi.mock('../logger', () => ({ logServerWarn: vi.fn() }));
+vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: vi.fn() }));
+
+import { crawlLeaderboards, RECRAWL_AFTER_MS, refreshKnownScores } from '../collector';
+import type { ScoreSource } from '../scoreSources';
+
+const now = new Date('2026-12-07T12:00:00Z');
+
+function gameData(failRealm?: number) {
+	return vi.fn(async (path: string) => {
+		if (path === '/data/wow/mythic-keystone/period/index') return { current_period: { id: 50 } };
+		if (path === '/data/wow/connected-realm/index') {
+			return {
+				connected_realms: [1, 2, 3, 4, 5].map((id) => ({ href: `x/connected-realm/${id}?n` }))
+			};
+		}
+		const realm = Number(path.match(/connected-realm\/(\d+)/)?.[1]);
+		if (realm === failRealm) throw new Error('boom');
+		if (path.endsWith('/index')) return { current_leaderboards: [{ id: 9 }] };
+		return {
+			leading_groups: [
+				{
+					duration: 1000,
+					completed_timestamp: realm,
+					keystone_level: 12,
+					members: [{ profile: { name: 'A', realm: { slug: 'r' } }, specialization: { id: 63 } }]
+				}
+			]
+		};
+	});
+}
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	db.saveLeaderboardRuns.mockResolvedValue(1);
+});
+
+describe('crawlLeaderboards', () => {
+	it('starts a crawl, prunes old runs and walks a batch of realms', async () => {
+		db.getCollectorState.mockResolvedValue(null);
+		const progress = await crawlLeaderboards('eu', gameData(), 2, now);
+		expect(db.pruneLeaderboardRuns).toHaveBeenCalledOnce();
+		expect(db.saveLeaderboardRuns).toHaveBeenCalledTimes(2);
+		expect(db.saveCollectorState).toHaveBeenCalledWith('eu', {
+			period: 50,
+			realmIds: [1, 2, 3, 4, 5],
+			cursor: 2,
+			updatedAt: now
+		});
+		expect(progress).toMatchObject({ realmsDone: 2, realmsTotal: 5, runs: 2, remaining: true });
+	});
+
+	it('continues from the cursor and skips a failing realm', async () => {
+		db.getCollectorState.mockResolvedValue({
+			period: 50,
+			realmIds: [1, 2, 3, 4, 5],
+			cursor: 3,
+			updatedAt: now
+		});
+		const progress = await crawlLeaderboards('eu', gameData(4), 5, now);
+		expect(db.pruneLeaderboardRuns).not.toHaveBeenCalled();
+		expect(progress).toMatchObject({ realmsDone: 5, failedRealms: [4], remaining: false });
+	});
+
+	it('does nothing when a recent crawl of this week is done', async () => {
+		db.getCollectorState.mockResolvedValue({
+			period: 50,
+			realmIds: [1, 2],
+			cursor: 2,
+			updatedAt: new Date(now.getTime() - 60_000)
+		});
+		const progress = await crawlLeaderboards('eu', gameData(), 3, now);
+		expect(db.saveLeaderboardRuns).not.toHaveBeenCalled();
+		expect(progress.remaining).toBe(false);
+	});
+
+	it('starts over in a new week or after the recrawl interval', async () => {
+		db.getCollectorState.mockResolvedValue({
+			period: 49,
+			realmIds: [1, 2],
+			cursor: 2,
+			updatedAt: now
+		});
+		expect((await crawlLeaderboards('eu', gameData(), 1, now)).realmsDone).toBe(1);
+
+		db.getCollectorState.mockResolvedValue({
+			period: 50,
+			realmIds: [1, 2],
+			cursor: 2,
+			updatedAt: new Date(now.getTime() - RECRAWL_AFTER_MS)
+		});
+		expect((await crawlLeaderboards('eu', gameData(), 1, now)).realmsTotal).toBe(5);
+	});
+});
+
+describe('refreshKnownScores', () => {
+	const keys = ['a', 'b', 'c'].map((name) => ({ region: 'eu', realm: 'r', name }));
+
+	function source(statuses: Record<string, number | null>, scores: Record<string, number>) {
+		return {
+			name: 'blizzard',
+			lookup: vi.fn(async (_region: string, realm: string, name: string) => ({
+				result:
+					name in scores ? { score: scores[name], color: null, source: 'blizzard' as const } : null,
+				attempts: [{ realm, name, status: statuses[name] ?? null }]
+			}))
+		} satisfies ScoreSource;
+	}
+
+	it('stores scores and "no score", and leaves rate-limited characters due', async () => {
+		db.charactersDueScore.mockResolvedValue(keys);
+		const progress = await refreshKnownScores(
+			'eu',
+			source({ a: 200, b: 404, c: 429 }, { a: 2900 }),
+			2,
+			now
+		);
+		expect(db.setKnownScore).toHaveBeenCalledWith(keys[0], 2900, now);
+		expect(db.setKnownScore).toHaveBeenCalledWith(keys[1], null, now);
+		expect(db.setKnownScore).toHaveBeenCalledTimes(2);
+		expect(progress).toEqual({ checked: 2, found: 1, remaining: true });
+	});
+
+	it('stops the loop when nothing could be looked up', async () => {
+		db.charactersDueScore.mockResolvedValue(keys);
+		const progress = await refreshKnownScores('eu', source({}, {}), 2, now);
+		expect(db.setKnownScore).not.toHaveBeenCalled();
+		expect(progress.remaining).toBe(false);
+	});
+});

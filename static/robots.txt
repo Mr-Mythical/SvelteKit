@@ -45,6 +45,7 @@ User-agent: cohere-ai
 Allow: /
 
 Sitemap: https://mrmythical.com/sitemap.xml
+Sitemap: https://mrmythical.com/sitemaps/characters.xml
 
 # AI-oriented site summary
 # https://mrmythical.com/llms.txt

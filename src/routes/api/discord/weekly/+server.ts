@@ -9,17 +9,11 @@ import { buildGoalDigest } from '$lib/server/discord/digest';
 import { formatGoalDigest } from '$lib/server/discord/format';
 import { sendDirectMessage } from '$lib/server/discord/api';
 import { SITE_ORIGIN } from '$lib/seo';
+import { hasCronSecret } from '$lib/server/cronAuth';
 
 const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const DEFAULT_BATCH = 10;
 const MAX_BATCH = 20;
-
-function secretsMatch(given: string, expected: string): boolean {
-	if (given.length !== expected.length) return false;
-	let diff = 0;
-	for (let i = 0; i < given.length; i++) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
-	return diff === 0;
-}
 
 /**
  * POST /api/discord/weekly?region=eu[&limit=10]
@@ -35,8 +29,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const botToken = env.DISCORD_BOT_TOKEN;
 	if (!secret || !botToken) return apiError('Weekly messages are not configured', 503);
 
-	const given = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
-	if (!secretsMatch(given, secret)) return apiError('Unauthorized', 401);
+	if (!hasCronSecret(request, secret)) return apiError('Unauthorized', 401);
 
 	const region = url.searchParams.get('region')?.toLowerCase() ?? '';
 	if (!REGIONS.has(region)) return apiError('Invalid region', 400);

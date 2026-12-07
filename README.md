@@ -8,7 +8,7 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 - **Raid analytics** (`/raid`) — boss-by-boss log browsing, top-player leaderboards, healer-comp filtering, death hotspots, damage/healing/cast charts.
 - **Score goals** — signed-in players save a target score per character; the calculator shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
 - **Usage counters** — anonymous daily totals of page views, outbound clicks and key actions (`analytics_daily`, `/api/usage`, `$lib/analytics`). No visitor identifiers are stored. Run `npm run usage:report [days]` to print them.
-- **Character pages** (`/character/<region>/<realm>/<name>`, lookup at `/character`) — score, the next keys to run, top farm picks (the gearing model, in the browser), missing enchants and gems, and weekly score history. Public Battle.net + Raider.IO data is stored in `character_snapshots` and served for 30 minutes before the next API call; the Refresh button works after 5 minutes. Weekly scores go to `character_score_weeks`. Also shows raid progress (one extra Battle.net call) and the tier set count. Signed-in visitors can set a score goal and toggle Discord reminders from the page; owners (character on their stored Battle.net roster) see their alts, crest and Great Vault plans (inputs stay in the browser), and can hide the page (`character_hidden`). Requires migrations `0009` and `0010`.
+- **Character pages** (`/character/<region>/<realm>/<name>`, lookup at `/character`) — score, the next keys to run, top farm picks (the gearing model, in the browser), missing enchants and gems, and weekly score history. Public Battle.net + Raider.IO data is stored in `character_snapshots` and served for 30 minutes before the next API call; the Refresh button works after 5 minutes. Weekly scores go to `character_score_weeks`. Also shows raid progress (one extra Battle.net call) and the tier set count. Signed-in visitors can set a score goal and toggle Discord reminders from the page; owners (character on their stored Battle.net roster) see their alts, crest and Great Vault plans (inputs stay in the browser), and can hide the page (`character_hidden`). Requires migrations `0009` and `0010`; ranks and "Played with" need the player collection below (`0011`).
 - **Team planner** (`/team`, also embedded on the calculator page) — up to five characters and a key level; dungeons ranked by total score gained across the group, shareable by link (`/api/team-plan`).
 - **Supporters** (`/support`) — connect Patreon; active patrons of the campaign get no ads. No feature is gated. See [Supporters](#supporters).
 - **Discord bot** — slash commands answered by `/api/discord/interactions` using the same server-side calculations as the site, plus a weekly reset message. See [Discord bot](#discord-bot).
@@ -87,6 +87,29 @@ while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
 ```
 
 Discord only delivers the DM to users who share a server with the bot and allow DMs from it.
+
+## Player collection
+
+Character ranks, "Played with" and the character sitemap come from Blizzard's public Mythic+ leaderboards (top runs per dungeon, per connected realm, per week).
+
+1. Apply `drizzle/user/0011_add_player_collection.sql`.
+2. Set `COLLECTOR_SECRET` (any long random string). `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET` must already be set.
+3. Optional: `CHARACTER_SITEMAP_MAX` (default 5000, `0` turns the character sitemap off). Each first crawl of a character page makes several Battle.net calls, so raise it slowly.
+
+Schedule two jobs per region, each repeated while the response has `"remaining": true`:
+
+```bash
+# Leaderboards: a few connected realms per call. A finished crawl restarts after
+# 12 hours or at the weekly reset, so running this every few hours is enough.
+while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+	"https://mrmythical.com/api/collect/leaderboards?region=eu&realms=3" | grep -q '"remaining":true'; do sleep 2; done
+
+# Scores: Blizzard Mythic+ score for collected characters with none or one older than 3 days.
+while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+	"https://mrmythical.com/api/collect/scores?region=eu&limit=25" | grep -q '"remaining":true'; do sleep 2; done
+```
+
+Each realm costs about 9 Blizzard requests. Keep `realms` at 3–5 on the Workers free plan (50 subrequests per call); the paid plan allows up to 10. Blizzard allows 36,000 requests an hour per client. Runs older than 8 weeks are pruned when a crawl starts. Hidden characters are left out of ranks, "Played with" and the sitemap. Ranks only show once a realm has more than 10 scored characters.
 
 ## Supporters
 
