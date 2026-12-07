@@ -52,6 +52,11 @@ export function getStoredRuns(
  * Store lookups and update each character's weekly rows: this week's row
  * (its baseline is set by the week's first check), and on the first check
  * after a reset, last week's final score.
+ *
+ * Scores never drop within a season, so a baseline never ends up above the
+ * week's latest score, and a check that knows the score from an earlier
+ * time than the stored baseline replaces it. Both only matter for rows
+ * written another way (by an earlier version, from Raider.IO's score).
  */
 export function saveCharacterLookups(
 	lookups: CharacterLookup[],
@@ -106,7 +111,11 @@ export function saveCharacterLookups(
 					characterScoreWeeks.name,
 					characterScoreWeeks.weekStart
 				],
-				set: { endScore: sql`excluded.end_score` }
+				set: {
+					baselineScore: sql`least(case when excluded.baseline_at < ${characterScoreWeeks.baselineAt} then excluded.baseline_score else ${characterScoreWeeks.baselineScore} end, excluded.end_score)`,
+					baselineAt: sql`least(excluded.baseline_at, ${characterScoreWeeks.baselineAt})`,
+					endScore: sql`excluded.end_score`
+				}
 			});
 
 		const ends = weeks.flatMap(({ key, lastWeekEnd }) =>
@@ -119,7 +128,9 @@ export function saveCharacterLookups(
 				sql`(${key.region}, ${key.realm}, ${key.name}, ${weekStart.toISOString()}::timestamp, ${endScore}::real)`
 		);
 		await db.execute(sql`
-			update ${characterScoreWeeks} as w set end_score = v.end_score
+			update ${characterScoreWeeks} as w
+			set end_score = greatest(w.end_score, v.end_score),
+				baseline_score = least(w.baseline_score, greatest(w.end_score, v.end_score))
 			from (values ${sql.join(values, sql`, `)}) as v(region, realm, name, week_start, end_score)
 			where w.region = v.region and w.realm = v.realm and w.name = v.name
 				and w.week_start = v.week_start
