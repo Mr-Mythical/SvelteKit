@@ -1424,7 +1424,7 @@
 
 	.readout-sticky {
 		position: sticky;
-		top: 24px;
+		top: calc(var(--site-header-height) + 16px);
 		display: flex;
 		flex-direction: column;
 		gap: 20px;

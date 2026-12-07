@@ -177,6 +177,17 @@
 }
 
 @layer base {
+	:root {
+		/* The sticky site header: a 56px bar and its 1px border. */
+		--site-header-height: 57px;
+	}
+	/*
+	 * Whatever the page scrolls to (a #link target, or a link reached with
+	 * Shift+Tab) stops below the sticky header instead of under it.
+	 */
+	html {
+		scroll-padding-top: calc(var(--site-header-height) + 15px);
+	}
 	* {
 		@apply border-border;
 	}

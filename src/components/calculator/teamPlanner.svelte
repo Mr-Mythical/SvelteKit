@@ -456,7 +456,6 @@
 <style>
 	.team-planner {
 		margin-block: clamp(28px, 4vw, 48px);
-		scroll-margin-top: 80px;
 	}
 
 	.team-planner--standalone {

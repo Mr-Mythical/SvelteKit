@@ -312,7 +312,6 @@
 	.section {
 		padding: 24px 0;
 		border-top: 1px solid hsl(var(--border));
-		scroll-margin-top: 72px;
 	}
 
 	.section-head {
