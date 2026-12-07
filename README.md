@@ -156,7 +156,7 @@ The badge appears on the pages of the characters on the supporter's stored Battl
 2. Set `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET` and `PATREON_CAMPAIGN_ID` in the Cloudflare Pages environment. Without them `/support` hides the connect button.
 3. Apply `drizzle/user/0008_add_patreon_links.sql`.
 
-A user counts as a supporter while Patreon reports `active_patron` on that campaign. The status is stored and re-checked in the background at most once a day; `/support` has a "Check again" button for someone who just pledged. The Discord role and polls mentioned on `/support` are Patreon's own features and are configured there.
+A user counts as a supporter while Patreon reports `active_patron` on that campaign. The status is stored and re-checked in the background at most once a day; `/support` has a "Check again" button for someone who just pledged. The Discord role mentioned on `/support` is Patreon's own feature and is configured there.
 
 ## Scheduled jobs
 

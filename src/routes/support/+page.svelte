@@ -31,10 +31,6 @@
 		{
 			title: 'Supporter role in Discord',
 			body: 'Link Discord in your Patreon settings to get the role automatically.'
-		},
-		{
-			title: 'A say in what gets built',
-			body: 'Supporter polls on Patreon decide which tool or feature comes next.'
 		}
 	];
 
