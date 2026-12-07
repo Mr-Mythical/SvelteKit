@@ -17,6 +17,14 @@
 			? (specific404 ?? 'That URL is missing. Try one of the tools below.')
 			: (page.error?.message ?? 'The page failed to load.')
 	);
+	// A missing character, guild or team: lead with the page that finds another.
+	const retry = $derived.by(() => {
+		const path = page.url.pathname;
+		if (path.startsWith('/character/')) return { href: '/character', label: 'Look up a character' };
+		if (path.startsWith('/guild/')) return { href: '/guild', label: 'Look up a guild' };
+		if (path.startsWith('/t/')) return { href: '/team', label: 'Plan a team' };
+		return null;
+	});
 </script>
 
 <SEO title={seo.title} description={seo.description} robots="noindex" />
@@ -28,6 +36,9 @@
 	<h1 class="mb-4 text-3xl font-bold">{heading}</h1>
 	<p class="text-muted-foreground mb-8">{body}</p>
 	<nav class="flex flex-col gap-3" aria-label="Helpful links">
+		{#if retry}
+			<a class="text-link font-semibold" href={retry.href}>{retry.label}</a>
+		{/if}
 		<a class="text-link font-semibold" href="/">Home</a>
 		<a class="text-link font-semibold" href="/gearing">Farm priority</a>
 		<a class="text-link font-semibold" href="/rating-calculator">Mythic+ calculator</a>
