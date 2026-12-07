@@ -3,12 +3,8 @@
  * the Farm priority dashboard (Hero track, default rank), reduced to the best
  * few bosses. Runs in the browser after the gearing game data loads.
  */
-import {
-	armoryToEquippedPieces,
-	resolveArmoryEquipment,
-	type ArmoryCharacterResponse
-} from './armory';
-import { hasCombatStats, sumEquippedCombatStats } from './gearStats';
+import { characterScoring, DAMAGE_SPECS_ONLY } from './characterPlans';
+import type { ArmoryCharacterResponse } from './armory';
 import type { LoadedGameData } from './loadGameData';
 import {
 	listSeasonTracks,
@@ -17,8 +13,6 @@ import {
 	resolveSeasonCandidates,
 	type SeasonTrackName
 } from './season';
-import { emptyCharacterState, type CharacterState } from './types';
-import { annotatePiecesFromItemDb } from './usable';
 
 /** Same defaults as the Farm priority page. */
 const DEFAULT_TRACK: SeasonTrackName = 'Hero';
@@ -47,21 +41,9 @@ export function computeFarmPicks(
 	if (!seasonLoot) {
 		return { kind: 'unavailable', reason: 'The season loot list failed to load.' };
 	}
-	const loaded = resolveArmoryEquipment(itemDb, character, model.specKeys);
-	const spec = loaded.matchedSpecKey;
-	if (!spec) {
-		return {
-			kind: 'unavailable',
-			reason: 'Farm picks cover damage specs. Tank and healer specs are not modelled yet.'
-		};
-	}
-
-	const equipped = annotatePiecesFromItemDb(
-		armoryToEquippedPieces(character, loaded.resolved),
-		itemDb
-	);
-	const stats = hasCombatStats(loaded.stats) ? loaded.stats : sumEquippedCombatStats(equipped);
-	const state: CharacterState = { ...emptyCharacterState(spec), equipped, stats: { ...stats } };
+	const scoring = characterScoring(data, character);
+	if (!scoring) return { kind: 'unavailable', reason: DAMAGE_SPECS_ONLY };
+	const { spec, state } = scoring;
 
 	const tracks = listSeasonTracks(seasonLoot);
 	const track = tracks.includes(DEFAULT_TRACK) ? DEFAULT_TRACK : tracks[0];

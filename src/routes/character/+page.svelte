@@ -97,9 +97,12 @@
 				{#each roster as c (c.region + c.realm + c.characterName)}
 					<li>
 						<a class="chip" href={characterPath(c.region, c.realm, c.characterName)}>
-							<span style={`color: ${getClassColor(c.className, 'inherit')};`}>
-								{c.characterName}
-							</span>
+							<span
+								class="class-dot"
+								style={`background: ${getClassColor(c.className, 'currentColor')};`}
+								aria-hidden="true"
+							></span>
+							{c.characterName}
 						</a>
 					</li>
 				{/each}
@@ -229,6 +232,14 @@
 		font-size: 0.875rem;
 		font-weight: 600;
 		text-decoration: none;
+	}
+
+	.class-dot {
+		width: 8px;
+		height: 8px;
+		margin-right: 6px;
+		border-radius: 999px;
+		box-shadow: 0 0 0 1px hsl(var(--border));
 	}
 
 	.chip:hover {

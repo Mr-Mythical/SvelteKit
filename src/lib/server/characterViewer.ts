@@ -1,0 +1,86 @@
+/**
+ * What the signed-in visitor can do on a character page: owners (the
+ * character is on their Battle.net roster) can hide the page and see their
+ * alts; any signed-in visitor can track a score goal.
+ */
+import { characterPath } from '$lib/calculations/characterProfile';
+import { getStoredCharacters, type StoredCharacter } from '$lib/data/myWow/userCharacters';
+import { isCharacterHidden, type CharacterKey } from '$lib/db/characterSnapshots';
+import { getLinkByUser } from '$lib/db/discordLinks';
+import { getScoreGoalRows } from '$lib/db/scoreGoals';
+
+const MIN_ALT_LEVEL = 90;
+
+export interface CharacterViewer {
+	signedIn: boolean;
+	owner: boolean;
+	hidden: boolean;
+	goal: { id: number; targetScore: number } | null;
+	discord: { linked: boolean; reminders: boolean } | null;
+	alts: { name: string; realmName: string; className: string | null; href: string }[];
+}
+
+export function ownsCharacter(stored: StoredCharacter[], key: CharacterKey): boolean {
+	return stored.some(
+		(c) =>
+			c.region === key.region &&
+			c.realmSlug.toLowerCase() === key.realm &&
+			c.characterName.toLowerCase() === key.name
+	);
+}
+
+export async function getCharacterViewer(
+	userId: string | null,
+	key: CharacterKey
+): Promise<CharacterViewer> {
+	if (!userId) {
+		return {
+			signedIn: false,
+			owner: false,
+			hidden: await isCharacterHidden(key),
+			goal: null,
+			discord: null,
+			alts: []
+		};
+	}
+
+	const [stored, goals, link, hidden] = await Promise.all([
+		getStoredCharacters(userId),
+		getScoreGoalRows(userId),
+		getLinkByUser(userId),
+		isCharacterHidden(key)
+	]);
+	const owner = ownsCharacter(stored, key);
+	const goal = goals.find(
+		(g) => g.region === key.region && g.realm === key.realm && g.characterName === key.name
+	);
+
+	return {
+		signedIn: true,
+		owner,
+		hidden,
+		goal: goal ? { id: goal.id, targetScore: goal.targetScore } : null,
+		discord: link
+			? { linked: true, reminders: link.remindersEnabled }
+			: { linked: false, reminders: false },
+		alts: owner
+			? stored
+					.filter(
+						(c) =>
+							c.level >= MIN_ALT_LEVEL &&
+							!(
+								c.region === key.region &&
+								c.realmSlug.toLowerCase() === key.realm &&
+								c.characterName.toLowerCase() === key.name
+							)
+					)
+					.sort((a, b) => b.level - a.level || a.characterName.localeCompare(b.characterName))
+					.map((c) => ({
+						name: c.characterName,
+						realmName: c.realmName,
+						className: c.className,
+						href: characterPath(c.region, c.realmSlug, c.characterName)
+					}))
+			: []
+	};
+}

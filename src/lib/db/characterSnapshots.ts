@@ -1,6 +1,6 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { getUserDb } from './userDb';
-import { characterScoreWeeks, characterSnapshots } from './userSchema';
+import { characterHidden, characterScoreWeeks, characterSnapshots } from './userSchema';
 import { dbOperation } from './_helpers';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 
@@ -103,4 +103,47 @@ export function getCharacterWeeks(key: CharacterKey): Promise<CharacterWeek[]> {
 			.orderBy(desc(characterScoreWeeks.weekStart))
 			.limit(MAX_WEEKS)
 	);
+}
+
+export function isCharacterHidden(key: CharacterKey): Promise<boolean> {
+	return dbOperation('isCharacterHidden', async () => {
+		const [row] = await getUserDb()
+			.select({ name: characterHidden.name })
+			.from(characterHidden)
+			.where(
+				and(
+					eq(characterHidden.region, key.region),
+					eq(characterHidden.realm, key.realm),
+					eq(characterHidden.name, key.name)
+				)
+			);
+		return Boolean(row);
+	});
+}
+
+/** Hide or show a character's page. The caller checks ownership. */
+export function setCharacterHidden(
+	key: CharacterKey,
+	userId: string,
+	hidden: boolean
+): Promise<void> {
+	return dbOperation('setCharacterHidden', async () => {
+		const db = getUserDb();
+		if (hidden) {
+			await db
+				.insert(characterHidden)
+				.values({ ...key, userId })
+				.onConflictDoNothing();
+		} else {
+			await db
+				.delete(characterHidden)
+				.where(
+					and(
+						eq(characterHidden.region, key.region),
+						eq(characterHidden.realm, key.realm),
+						eq(characterHidden.name, key.name)
+					)
+				);
+		}
+	});
 }

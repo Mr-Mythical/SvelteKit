@@ -7,9 +7,14 @@
 	const is404 = $derived(page.status === 404);
 	const seo = $derived(is404 ? PAGE_SEO.notFound : PAGE_SEO.error);
 	const heading = $derived(is404 ? 'Page not found.' : 'Something went wrong.');
+	// Pages can pass a specific 404 reason (e.g. an unknown character); the
+	// framework default message is "Not Found".
+	const specific404 = $derived(
+		page.error?.message && page.error.message !== 'Not Found' ? page.error.message : null
+	);
 	const body = $derived(
 		is404
-			? 'That URL is missing. Try one of the tools below.'
+			? (specific404 ?? 'That URL is missing. Try one of the tools below.')
 			: (page.error?.message ?? 'The page failed to load.')
 	);
 </script>

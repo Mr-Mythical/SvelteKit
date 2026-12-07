@@ -21,6 +21,9 @@
 	import { formatDelta } from '$lib/gearing/model';
 	import type { FarmPicksResult } from '$lib/gearing/farmPicks';
 	import type { TierSummary } from '$lib/gearing/tierSummary';
+	import type { LoadedGameData } from '$lib/gearing/loadGameData';
+	import OwnerGearPlanner from '../../../../../components/character/ownerGearPlanner.svelte';
+	import { DISCORD_URL } from '$lib/data/addons';
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 
@@ -117,6 +120,31 @@
 
 	let farm = $state<FarmPicksResult | null>(null);
 	let tier = $state<TierSummary | null>(null);
+	let gameData = $state.raw<LoadedGameData | null>(null);
+
+	const viewer = $derived(data.viewer);
+	let goalTarget = $state<number | null>(null);
+	const goalValue = $derived(goalTarget ?? viewer.goal?.targetScore ?? milestone);
+
+	/** Shared result handling for the small owner forms. */
+	function formResult(success: string | ((data: Record<string, unknown>) => string)) {
+		return () =>
+			async ({
+				result,
+				update
+			}: {
+				result: { type: string; data?: Record<string, unknown> };
+				update: (opts?: { reset?: boolean }) => Promise<void>;
+			}) => {
+				await update({ reset: false });
+				if (result.type === 'failure') {
+					const message = result.data?.message;
+					toast.error(typeof message === 'string' ? message : 'That did not work. Try again.');
+				} else if (result.type === 'success') {
+					toast.success(typeof success === 'string' ? success : success(result.data ?? {}));
+				}
+			};
+	}
 	let farmLoading = $state(true);
 
 	async function loadFarmPicks() {
@@ -126,9 +154,10 @@
 				import('$lib/gearing/farmPicks'),
 				import('$lib/gearing/tierSummary')
 			]);
-			const gameData = await loadGearingGameData();
+			const loaded = await loadGearingGameData();
+			gameData = loaded;
 			tier = tierSummary(armory.characterClass, armory.equipped);
-			farm = computeFarmPicks(gameData, armory as ArmoryCharacterResponse);
+			farm = computeFarmPicks(loaded, armory as ArmoryCharacterResponse);
 		} catch (error) {
 			logClientError('characterProfile', 'farm picks failed', error);
 			farm = {
@@ -241,6 +270,125 @@
 			</button>
 		</div>
 	</div>
+
+	{#if viewer.owner && viewer.hidden}
+		<p class="hidden-banner" role="status">
+			This page is hidden. Only you can see it, and it is left out of rankings and search.
+		</p>
+	{/if}
+
+	{#if viewer.signedIn}
+		<section class="owner" aria-label="Your tracking">
+			<form
+				class="owner-row"
+				method="POST"
+				action="?/setGoal"
+				use:enhance={formResult('Goal saved.')}
+			>
+				<span class="owner-label">Score goal</span>
+				<div class="owner-body">
+					{#if viewer.goal}
+						<span class="tabular">
+							<strong>{viewer.goal.targetScore}</strong>
+							{#if score < viewer.goal.targetScore}
+								· {Math.ceil(viewer.goal.targetScore - score)} to go
+							{:else}
+								· reached
+							{/if}
+						</span>
+					{/if}
+					<input
+						class="control control--short tabular"
+						type="number"
+						name="target"
+						min="100"
+						max="5000"
+						step="1"
+						aria-label="Target score"
+						value={goalValue}
+						oninput={(e) => (goalTarget = Number(e.currentTarget.value))}
+					/>
+					<button class="btn" type="submit">{viewer.goal ? 'Change' : 'Track goal'}</button>
+					{#if viewer.goal}
+						<button
+							class="btn btn-quiet"
+							type="submit"
+							formaction="?/removeGoal"
+							onclick={() => (goalTarget = null)}>Remove</button
+						>
+					{/if}
+				</div>
+			</form>
+
+			<div class="owner-row">
+				<span class="owner-label">Discord</span>
+				<div class="owner-body">
+					{#if viewer.discord?.linked}
+						<form
+							method="POST"
+							action="?/reminders"
+							use:enhance={formResult((d) => (d.reminders ? 'Reminders on.' : 'Reminders off.'))}
+						>
+							<span>Weekly goal reminders are {viewer.discord.reminders ? 'on' : 'off'}.</span>
+							<input type="hidden" name="enabled" value={viewer.discord.reminders ? '0' : '1'} />
+							<button class="btn btn-quiet" type="submit"
+								>{viewer.discord.reminders ? 'Turn off' : 'Turn on'}</button
+							>
+						</form>
+					{:else}
+						<span class="muted">
+							Get your goals in a weekly Discord message: run <code>/link</code> in the
+							<a class="text-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
+								>Mr. Mythical Discord</a
+							>.
+						</span>
+					{/if}
+				</div>
+			</div>
+
+			{#if viewer.owner}
+				<form
+					class="owner-row"
+					method="POST"
+					action="?/setHidden"
+					use:enhance={formResult((d) => (d.hidden ? 'Page hidden.' : 'Page visible again.'))}
+				>
+					<span class="owner-label">Visibility</span>
+					<div class="owner-body">
+						<span class="muted">
+							{viewer.hidden
+								? 'Hidden: only you can see this page.'
+								: 'Public: anyone with the link can see this page.'}
+						</span>
+						<input type="hidden" name="hidden" value={viewer.hidden ? '0' : '1'} />
+						<button class="btn btn-quiet" type="submit"
+							>{viewer.hidden ? 'Show page' : 'Hide page'}</button
+						>
+					</div>
+				</form>
+
+				{#if viewer.alts.length > 0}
+					<div class="owner-row">
+						<span class="owner-label">Your alts</span>
+						<ul class="alts">
+							{#each viewer.alts as alt (alt.href)}
+								<li>
+									<a class="chip" href={alt.href} title={alt.realmName}>
+										<span
+											class="class-dot"
+											style={`background: ${getClassColor(alt.className, 'currentColor')};`}
+											aria-hidden="true"
+										></span>
+										{alt.name}
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+			{/if}
+		</section>
+	{/if}
 
 	<!-- Next up -->
 	<section class="section" aria-labelledby="next-heading">
@@ -433,6 +581,14 @@
 				</ul>
 			</div>
 		</div>
+
+		{#if viewer.owner}
+			<OwnerGearPlanner
+				{gameData}
+				character={armory as ArmoryCharacterResponse}
+				storageKey={memberKey(key)}
+			/>
+		{/if}
 	</section>
 
 	<!-- Raid -->
@@ -739,6 +895,97 @@
 		margin-top: 20px;
 	}
 
+	.hidden-banner {
+		margin: 12px 0 0;
+		padding: 10px 14px;
+		border-radius: 6px;
+		background: hsl(var(--muted));
+		font-size: 0.875rem;
+	}
+
+	.owner {
+		padding: 8px 0;
+		border-bottom: 1px solid hsl(var(--border));
+	}
+
+	.owner-row {
+		display: grid;
+		grid-template-columns: 96px minmax(0, 1fr);
+		gap: 16px;
+		align-items: center;
+		padding: 8px 0;
+		font-size: 0.9375rem;
+	}
+
+	.owner-label {
+		font-size: 0.75rem;
+		font-weight: 500;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.owner-body,
+	.owner-body form {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-wrap: wrap;
+	}
+
+	.control {
+		min-height: 40px;
+		padding: 6px 10px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 6px;
+		background: hsl(var(--background));
+		color: hsl(var(--foreground));
+		font-size: 0.9375rem;
+	}
+
+	.control--short {
+		width: 96px;
+	}
+
+	.btn-quiet {
+		border-color: transparent;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.alts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		padding: 4px 12px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 999px;
+		font-size: 0.875rem;
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.class-dot {
+		width: 8px;
+		height: 8px;
+		margin-right: 6px;
+		border-radius: 999px;
+		box-shadow: 0 0 0 1px hsl(var(--border));
+	}
+
+	.chip:hover {
+		border-color: hsl(var(--foreground));
+	}
+
 	.tier-line {
 		margin: 0 0 10px;
 		font-size: 0.875rem;
@@ -934,7 +1181,8 @@
 			text-align: left;
 		}
 
-		.next-item {
+		.next-item,
+		.owner-row {
 			grid-template-columns: 1fr;
 			gap: 4px;
 		}

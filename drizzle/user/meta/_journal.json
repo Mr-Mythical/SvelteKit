@@ -71,6 +71,13 @@
 			"when": 1796620507634,
 			"tag": "0009_add_character_profiles",
 			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1796622135435,
+			"tag": "0010_add_character_hidden",
+			"breakpoints": true
 		}
 	]
 }

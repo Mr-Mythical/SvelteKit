@@ -54,7 +54,10 @@
 			Character pages (<code>/character/…</code>) show public game data from Battle.net and
 			Raider.IO: class, spec, guild, equipped gear, and Mythic+ runs and score. When a character
 			page is opened, we keep a copy of that public data and the character's weekly score so the
-			page loads quickly and can show progress over time. It is not linked to any account.
+			page loads quickly and can show progress over time. It is not linked to any account. If you
+			sign in with Battle.net and the character is on your account, you can hide its page; hidden
+			pages are only shown to you and are left out of rankings and search. Crest counts and addon
+			exports you enter on a character page stay in your browser and are not sent to us.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>

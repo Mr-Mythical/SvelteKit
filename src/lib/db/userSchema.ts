@@ -374,3 +374,22 @@ export const characterScoreWeeks = pgTable(
 		pk: primaryKey({ columns: [table.region, table.realm, table.name, table.weekStart] })
 	})
 );
+
+// Characters whose owner hid their public page. Only the owner (the account
+// with the character on its Battle.net roster) can see a hidden page, and
+// hidden characters are left out of ranks, "played with" and the sitemap.
+export const characterHidden = pgTable(
+	'character_hidden',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		userId: text('userId')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		hiddenAt: timestamp('hidden_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.name] })
+	})
+);
