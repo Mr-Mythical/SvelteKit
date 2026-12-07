@@ -1,8 +1,8 @@
 /**
  * Characters found on Blizzard's Mythic+ leaderboards and on profile visits:
- * crawl state, runs with their members, scores, ranks, "played with" and the
+ * crawl state, runs with their members, scores, "played with" and the
  * character sitemap. Hidden characters (character_hidden) never show up in
- * ranks, "played with" lists or the sitemap.
+ * "played with" lists or the sitemap.
  */
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
@@ -220,11 +220,6 @@ export function setKnownScore(key: CharacterKey, score: number | null, now: Date
 	});
 }
 
-export interface CharacterRanks {
-	realm: { rank: number; of: number };
-	spec: { rank: number; of: number; className: string; specName: string } | null;
-}
-
 export interface KnownScore {
 	score: number | null;
 	className: string | null;
@@ -262,56 +257,6 @@ export function knownScores(
 			});
 		}
 		return found;
-	});
-}
-
-/**
- * Rank among tracked characters with a score: on the realm, and among the
- * same spec in the region. `score` is the character's current score.
- */
-export function characterRanks(
-	key: CharacterKey,
-	score: number,
-	spec: { className: string; specName: string } | null,
-	db: UserDb = getUserDb()
-): Promise<CharacterRanks> {
-	return dbOperation('characterRanks', async () => {
-		const k = knownCharacters;
-		const notSelf = sql`not (${k.realm} = ${key.realm} and ${k.name} = ${key.name})`;
-		const visible = hiddenFilter(k.region, k.realm, k.name);
-
-		const [realm] = await db
-			.select({
-				above: sql<number>`count(*) filter (where ${k.score} > ${score})::int`,
-				total: sql<number>`count(*)::int`
-			})
-			.from(k)
-			.where(
-				and(eq(k.region, key.region), eq(k.realm, key.realm), sql`${k.score} > 0`, notSelf, visible)
-			);
-
-		let specRank: CharacterRanks['spec'] = null;
-		if (spec) {
-			const [row] = await db
-				.select({
-					above: sql<number>`count(*) filter (where ${k.score} > ${score})::int`,
-					total: sql<number>`count(*)::int`
-				})
-				.from(k)
-				.where(
-					and(
-						eq(k.region, key.region),
-						eq(k.className, spec.className),
-						eq(k.specName, spec.specName),
-						sql`${k.score} > 0`,
-						notSelf,
-						visible
-					)
-				);
-			specRank = { rank: row.above + 1, of: row.total + 1, ...spec };
-		}
-
-		return { realm: { rank: realm.above + 1, of: realm.total + 1 }, spec: specRank };
 	});
 }
 

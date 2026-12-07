@@ -9,8 +9,8 @@ import { fitText, fontStacks, layoutText, truncateText } from './text';
 import { nextMilestone } from '$lib/calculations/characterProfile';
 import { planKeysForGoal } from '$lib/calculations/goalPlan';
 import { getClassColor } from '$lib/ui/classColors';
+import { rankLine } from '$lib/calculations/characterRanks';
 import type { CharacterProfile } from '../characterProfile';
-import type { CharacterRanks } from '$lib/db/playerCollection';
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -28,8 +28,8 @@ export interface CardFacts {
 	next: { dungeon: string; level: number; gain: number } | null;
 }
 
-export function cardFacts(profile: CharacterProfile, ranks: CharacterRanks | null): CardFacts {
-	const { armory, score, runs, hasMythicPlus } = profile.data;
+export function cardFacts(profile: CharacterProfile): CardFacts {
+	const { armory, score, runs, hasMythicPlus, ranks } = profile.data;
 	const region = profile.key.region.toUpperCase();
 	const spec = [armory.activeSpec, armory.characterClass].filter(Boolean).join(' ');
 	const meta = [
@@ -45,13 +45,20 @@ export function cardFacts(profile: CharacterProfile, ranks: CharacterRanks | nul
 		if (step) next = { dungeon: step.dungeon, level: step.toLevel, gain: step.gain };
 	}
 
-	let rank: string | null = null;
-	if (ranks) {
-		rank = `#${ranks.realm.rank.toLocaleString('en-US')} on ${armory.realm}`;
-		if (ranks.spec) {
-			rank += ` · #${ranks.spec.rank.toLocaleString('en-US')} ${ranks.spec.specName} ${ranks.spec.className} ${region}`;
-		}
-	}
+	// The realm is in the eyebrow already, and the full line doesn't fit beside the next key.
+	const rank =
+		hasMythicPlus && ranks
+			? rankLine(
+					ranks,
+					{
+						region: profile.key.region,
+						realmName: armory.realm,
+						className: armory.characterClass,
+						specName: armory.activeSpec
+					},
+					{ realm: false }
+				)
+			: null;
 
 	return {
 		name: armory.name,

@@ -32,7 +32,14 @@ function profile(overrides: Partial<CharacterProfile['data']['armory']> = {}): C
 					score: scoreFormula(12, 1)
 				}
 			],
-			hasMythicPlus: true
+			hasMythicPlus: true,
+			ranks: {
+				overall: { world: 5210, region: 1204, realm: 31 },
+				specs: [
+					{ specName: 'Frost', world: 900, region: 250, realm: 9 },
+					{ specName: 'Fire', world: 12, region: 3, realm: 1 }
+				]
+			}
 		},
 		fetchedAt: '2026-12-07T10:00:00.000Z',
 		stale: false,
@@ -43,17 +50,14 @@ function profile(overrides: Partial<CharacterProfile['data']['armory']> = {}): C
 
 describe('cardFacts', () => {
 	it('summarises the character for the share image', () => {
-		const facts = cardFacts(profile(), {
-			realm: { rank: 1204, of: 5000 },
-			spec: { rank: 3, of: 90, className: 'Mage', specName: 'Fire' }
-		});
+		const facts = cardFacts(profile());
 		expect(facts).toMatchObject({
 			name: 'Thrall',
 			eyebrow: 'EU · Tarren Mill',
 			meta: 'Fire Mage · <Pugs Anonymous> · 292 item level',
 			classColor: '#3FC7EB',
 			weekGain: 43,
-			rank: '#1,204 on Tarren Mill · #3 Fire Mage EU'
+			rank: '#1,204 in EU · #3 Fire Mage in EU'
 		});
 		expect(facts.next?.gain).toBeGreaterThan(0);
 	});
@@ -80,7 +84,7 @@ describe('renderCharacterCard', () => {
 	}
 
 	it('draws a valid 1200×630 palette PNG', async () => {
-		const png = await renderCharacterCard(cardFacts(profile(), null));
+		const png = await renderCharacterCard(cardFacts(profile()));
 		expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
 		const image = decode(png);
 		expect(image).toMatchObject({ width: 1200, height: 630, colourType: 3 });
@@ -106,7 +110,7 @@ describe('renderCharacterCard', () => {
 
 	it('draws names in extended Latin, Cyrillic and Greek', async () => {
 		for (const name of ['Ålvä', 'Гордунни', 'Ωμέγα']) {
-			const png = await renderCharacterCard({ ...cardFacts(profile(), null), name });
+			const png = await renderCharacterCard({ ...cardFacts(profile()), name });
 			expect(png.length).toBeGreaterThan(5000);
 		}
 	});

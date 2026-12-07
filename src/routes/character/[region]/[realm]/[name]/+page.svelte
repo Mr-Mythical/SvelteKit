@@ -30,6 +30,7 @@
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
 	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
+	import { rankLine } from '$lib/calculations/characterRanks';
 
 	let { data } = $props();
 
@@ -52,6 +53,9 @@
 	);
 	const realmName = $derived(armory.realm);
 	const regionLabel = $derived(key.region.toUpperCase());
+	const raiderIoUrl = $derived(
+		`https://raider.io/characters/${key.region}/${encodeURIComponent(key.realm)}/${encodeURIComponent(armory.name)}`
+	);
 
 	const milestone = $derived(nextMilestone(score));
 	const titleScore = (n: number) =>
@@ -84,7 +88,17 @@
 		return { perWeek, weeksToMilestone: Math.ceil((milestone - score) / perWeek) };
 	});
 
-	const ranks = $derived(data.community.ranks);
+	/** Raider.IO's ranks; copies stored before ranks were kept have none. */
+	const ranks = $derived(
+		profile.data.ranks
+			? rankLine(profile.data.ranks, {
+					region: key.region,
+					realmName,
+					className: armory.characterClass,
+					specName: armory.activeSpec
+				})
+			: null
+	);
 	const mates = $derived(
 		data.community.playedWith.map((mate) => ({
 			...mate,
@@ -272,7 +286,13 @@
 			{/if}
 			{#if ranks}
 				<p class="ranks tabular">
-					#{ranks.realm.rank.toLocaleString()} on {realmName}{#if ranks.spec}{` · #${ranks.spec.rank.toLocaleString()} ${ranks.spec.specName} ${ranks.spec.className} ${regionLabel}`}{/if}
+					<a
+						class="ranks-link"
+						href={raiderIoUrl}
+						rel="noopener"
+						target="_blank"
+						title="Ranks by Mythic+ score this season, from Raider.IO">{ranks}</a
+					>
 				</p>
 			{/if}
 		</div>
@@ -820,7 +840,8 @@
 		text-decoration-color: currentColor;
 	}
 
-	.guild-link:focus-visible {
+	.guild-link:focus-visible,
+	.ranks-link:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 2px;
 	}
@@ -841,6 +862,18 @@
 		margin: 4px 0 0;
 		font-size: 0.8125rem;
 		color: hsl(var(--muted-foreground));
+	}
+
+	.ranks-link {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: hsl(var(--border));
+		text-underline-offset: 3px;
+	}
+
+	.ranks-link:hover {
+		color: hsl(var(--foreground));
+		text-decoration-color: currentColor;
 	}
 
 	.chip-count {

@@ -3,10 +3,7 @@ import type { RequestHandler } from './$types';
 import { characterKeyFrom, loadCharacterProfile } from '$lib/server/characterProfile';
 import { isCharacterHidden } from '$lib/db/characterSnapshots';
 import { getUserDb } from '$lib/db/userDb';
-import { characterRanks } from '$lib/db/playerCollection';
-import { MIN_RANKED } from '$lib/server/characterCommunity';
 import { canRenderName, cardFacts, renderCharacterCard } from '$lib/server/og/characterCard';
-import { logServerWarn } from '$lib/server/logger';
 import { SITE_LOGO } from '$lib/seo';
 
 const HEADERS = {
@@ -37,22 +34,7 @@ export const GET: RequestHandler = async ({ params, request, platform }) => {
 	const profile = await loadCharacterProfile(key, { storedOnly: true, db });
 	if (!profile || !canRenderName(profile.data.armory.name)) redirect(302, SITE_LOGO);
 
-	const { armory, score, hasMythicPlus } = profile.data;
-	let ranks = null;
-	if (hasMythicPlus && score > 0) {
-		try {
-			const spec =
-				armory.characterClass && armory.activeSpec
-					? { className: armory.characterClass, specName: armory.activeSpec }
-					: null;
-			const found = await characterRanks(key, score, spec, db);
-			if (found.realm.of > MIN_RANKED) ranks = found;
-		} catch (err) {
-			logServerWarn('character/card', 'ranks failed', err);
-		}
-	}
-
-	const png = await renderCharacterCard(cardFacts(profile, ranks));
+	const png = await renderCharacterCard(cardFacts(profile));
 	const response = new Response(png as BodyInit, { headers: HEADERS });
 	if (cache) {
 		const put = cache.put(request, response.clone()).catch(() => undefined);

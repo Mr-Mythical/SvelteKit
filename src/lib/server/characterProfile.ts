@@ -4,6 +4,7 @@
  * and stored again.
  */
 import type { BestRun } from '$lib/calculations/goalPlan';
+import type { CharacterRanks } from '$lib/calculations/characterRanks';
 import type { WeekRun } from '$lib/calculations/mythicWeek';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import {
@@ -36,6 +37,8 @@ export interface CharacterProfileData {
 	weekRuns?: WeekRun[];
 	/** Latest-expansion raid progress; null when Battle.net didn't return it. */
 	raids?: RaidInstanceProgress[] | null;
+	/** Raider.IO's ranks this season; null when unranked, missing in copies stored before ranks. */
+	ranks?: CharacterRanks | null;
 }
 
 export interface CharacterProfile {
@@ -67,7 +70,7 @@ export function characterKeyFrom(region: string, realm: string, name: string): C
 async function fetchProfileData(key: CharacterKey): Promise<CharacterProfileData | null> {
 	const [armory, runs, raids] = await Promise.all([
 		fetchArmoryProfile(key.region, key.realm, key.name),
-		fetchCharacterRuns(key.region, key.realm, key.name),
+		fetchCharacterRuns(key.region, key.realm, key.name, { ranks: true }),
 		fetchRaidProgress(key.region, key.realm, key.name)
 	]);
 	if (!armory) return null;
@@ -77,7 +80,8 @@ async function fetchProfileData(key: CharacterKey): Promise<CharacterProfileData
 		runs: runs?.runs ?? [],
 		hasMythicPlus: runs !== null,
 		weekRuns: runs?.weekRuns ?? [],
-		raids
+		raids,
+		ranks: runs?.ranks ?? null
 	};
 }
 
