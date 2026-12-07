@@ -8,6 +8,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import SupporterBadge from '../supporterBadge.svelte';
+	import ScoreColor from '../scoreColor.svelte';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
 	import {
@@ -130,7 +131,9 @@
 									>
 								</span>
 								{#if character.score}
-									<span class="row-score">{score(character.score)}</span>
+									<span class="row-score"
+										><ScoreColor score={character.score}>{score(character.score)}</ScoreColor></span
+									>
 								{:else}
 									<span class="row-level">Lv {character.level}</span>
 								{/if}

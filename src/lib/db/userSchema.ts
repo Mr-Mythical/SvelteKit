@@ -220,6 +220,7 @@ export const scoreGoals = pgTable(
 		/** Score when the goal was created. */
 		startScore: real('start_score').notNull(),
 		currentScore: real('current_score').notNull(),
+		/** No longer read or written: a score's colour is looked up when it is shown. */
 		scoreColor: text('score_color'),
 		lastCheckedAt: timestamp('last_checked_at', { mode: 'date' }).defaultNow().notNull(),
 		achievedAt: timestamp('achieved_at', { mode: 'date' }),

@@ -10,6 +10,7 @@ import { nextMilestone } from '$lib/calculations/characterProfile';
 import { planKeysForGoal } from '$lib/calculations/goalPlan';
 import { getClassColor } from '$lib/ui/classColors';
 import { rankLine } from '$lib/calculations/characterRanks';
+import { scoreColor, type ScoreTiers } from '$lib/calculations/scoreColor';
 import type { CharacterProfile } from '../characterProfile';
 
 export const CARD_WIDTH = 1200;
@@ -23,12 +24,14 @@ export interface CardFacts {
 	meta: string;
 	classColor: string;
 	score: number | null;
+	/** Raider.IO's colour for the score, as #rrggbb. Null draws it in the text colour. */
+	scoreColor: string | null;
 	weekGain: number | null;
 	rank: string | null;
 	next: { dungeon: string; level: number; gain: number } | null;
 }
 
-export function cardFacts(profile: CharacterProfile): CardFacts {
+export function cardFacts(profile: CharacterProfile, scoreTiers?: ScoreTiers | null): CardFacts {
 	const { armory, score, runs, hasMythicPlus, ranks } = profile.data;
 	const region = profile.key.region.toUpperCase();
 	const spec = [armory.activeSpec, armory.characterClass].filter(Boolean).join(' ');
@@ -65,6 +68,7 @@ export function cardFacts(profile: CharacterProfile): CardFacts {
 		meta: meta.join(' · '),
 		classColor: getClassColor(armory.characterClass, '#fffaf5'),
 		score: hasMythicPlus ? score : null,
+		scoreColor: hasMythicPlus ? scoreColor(scoreTiers, score) : null,
 		weekGain: profile.week && profile.week.gain !== 0 ? profile.week.gain : null,
 		rank,
 		next
@@ -104,10 +108,13 @@ export async function renderCharacterCard(facts: CardFacts): Promise<Uint8Array>
 
 	canvas.fillRect(PAD, 314, contentWidth, 2, rule);
 
-	// Score, with this week's gain beside it.
+	// Score in its Raider.IO colour (the card is dark, so the colour as it is),
+	// with this week's gain beside it.
 	layoutText('MYTHIC+ SCORE', bold, 22, 3).draw(canvas, PAD, 378, muted);
 	const score = layoutText(facts.score === null ? '—' : facts.score.toFixed(0), display, 140);
-	score.draw(canvas, PAD, 505, fg);
+	const scoreInk =
+		facts.score !== null && facts.scoreColor ? canvas.ink(hexToRgb(facts.scoreColor)) : fg;
+	score.draw(canvas, PAD, 505, scoreInk);
 	if (facts.weekGain !== null) {
 		const x = PAD + score.width + 28;
 		const sign = facts.weekGain > 0 ? '+' : '';

@@ -129,8 +129,7 @@ export const actions: Actions = {
 			characterName: key.name,
 			className: stored.data.armory.characterClass,
 			targetScore: target,
-			currentScore: stored.score,
-			scoreColor: null
+			currentScore: stored.score
 		});
 		if (result === 'limit-reached') {
 			return fail(409, { message: 'You already track 20 goals. Remove one on the calculator.' });

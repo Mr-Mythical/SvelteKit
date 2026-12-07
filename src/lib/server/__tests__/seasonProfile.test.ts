@@ -34,13 +34,12 @@ describe('parseSeasonProfile', () => {
 				{ dungeon: 'Altar of Fangs', mythic_level: 12, num_keystone_upgrades: 1, score: 300 },
 				{ dungeon: "Kings' Rest", mythic_level: 10, num_keystone_upgrades: 0, score: 200 }
 			],
-			color: null,
 			name: null,
 			className: null
 		});
 	});
 
-	it('reads when each run was timed, the character’s spec in it and the score colour', () => {
+	it('reads when each run was timed and the character’s spec in it', () => {
 		const member = (name: string, realm: string, specId: number) => ({
 			character: { name, realm: { slug: realm } },
 			specialization: { id: specId, name: 'x' }
@@ -66,7 +65,6 @@ describe('parseSeasonProfile', () => {
 		});
 		expect(profile).toMatchObject({
 			name: 'Thrall',
-			color: '#ff8000',
 			className: 'Shaman',
 			runs: [
 				{
@@ -125,7 +123,7 @@ describe('season lookups', () => {
 		const ok = vi.fn(async () => ({ mythic_rating: { rating: 100 }, best_runs: [] }));
 		expect(await lookupSeasonProfile(ok, 'tarren-mill', 'Thrall', 17)).toEqual({
 			status: 'ok',
-			profile: { score: 100, runs: [], color: null, name: null, className: null }
+			profile: { score: 100, runs: [], name: null, className: null }
 		});
 		expect(ok).toHaveBeenCalledWith(
 			'/profile/wow/character/tarren-mill/thrall/mythic-keystone-profile/season/17'

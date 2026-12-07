@@ -30,7 +30,6 @@ export interface RosterCharacter {
 	guildRealm?: string | null;
 	guildRegion?: string | null;
 	score?: number | null;
-	scoreColor?: string | null;
 }
 
 export interface RosterResult {
@@ -73,7 +72,6 @@ const SCORE_NULL_CACHE_TTL_MS = 10 * 60 * 1000;
 
 type ScoreCacheEntry = {
 	score: number | null;
-	scoreColor: string | null;
 	fetchedAt: number;
 };
 
@@ -99,7 +97,6 @@ async function enrichScores(characters: RosterCharacter[]): Promise<void> {
 		const ttl = cached.score === null ? SCORE_NULL_CACHE_TTL_MS : SCORE_CACHE_TTL_MS;
 		if (Date.now() - cached.fetchedAt <= ttl) {
 			character.score = cached.score;
-			character.scoreColor = cached.scoreColor;
 		} else {
 			toLookup.push(character);
 		}
@@ -112,29 +109,18 @@ async function enrichScores(characters: RosterCharacter[]): Promise<void> {
 		await Promise.all(
 			batch.map(async (character) => {
 				try {
-					// Battle.net's score with its colour, the one shown in game.
+					// Battle.net's score, the one shown in game.
 					const lookup = await blizzardScoreSource.lookup(
 						character.region,
 						character.realm,
 						character.characterName
 					);
 					const score = lookup.result?.score ?? null;
-					const scoreColor = typeof score === 'number' ? (lookup.result?.color ?? null) : null;
 					character.score = score;
-					character.scoreColor = scoreColor;
-					scoreCache.set(scoreCacheKey(character), {
-						score,
-						scoreColor,
-						fetchedAt: Date.now()
-					});
+					scoreCache.set(scoreCacheKey(character), { score, fetchedAt: Date.now() });
 				} catch {
 					character.score = null;
-					character.scoreColor = null;
-					scoreCache.set(scoreCacheKey(character), {
-						score: null,
-						scoreColor: null,
-						fetchedAt: Date.now()
-					});
+					scoreCache.set(scoreCacheKey(character), { score: null, fetchedAt: Date.now() });
 				}
 			})
 		);
@@ -358,8 +344,7 @@ export async function getMyWowRoster(
 				guildName: row.guildName ?? null,
 				guildRealm: row.guildRealm ?? null,
 				guildRegion: row.guildRegion ?? null,
-				score: null,
-				scoreColor: null
+				score: null
 			}))
 		);
 		await enrichScores(stored);

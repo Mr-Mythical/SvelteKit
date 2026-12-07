@@ -12,7 +12,8 @@ const homeData = {
 		spec_count: 36,
 		checked_label: '12 Aug 2026'
 	},
-	dashboard: null
+	dashboard: null,
+	scoreTiers: null
 };
 
 function renderHome() {

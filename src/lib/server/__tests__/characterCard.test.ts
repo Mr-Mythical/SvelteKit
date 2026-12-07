@@ -53,10 +53,22 @@ describe('cardFacts', () => {
 			eyebrow: 'EU · Tarren Mill',
 			meta: 'Fire Mage · <Pugs Anonymous> · 292 item level',
 			classColor: '#3FC7EB',
+			scoreColor: null,
 			weekGain: 43,
 			rank: '#1,204 in EU · #3 Fire Mage in EU'
 		});
 		expect(facts.next?.gain).toBeGreaterThan(0);
+	});
+
+	it('takes the colour of the score from Raider.IO’s scale', () => {
+		const tiers = [
+			[300, '40ff27'],
+			[200, 'ffffff']
+		] as const;
+		expect(cardFacts(profile(), tiers).scoreColor).toBe('#40ff27');
+		const noRuns = profile();
+		noRuns.data.hasMythicPlus = false;
+		expect(cardFacts(noRuns, tiers).scoreColor).toBeNull();
 	});
 });
 
@@ -103,6 +115,25 @@ describe('renderCharacterCard', () => {
 			}
 		}
 		expect(classPixels).toBeGreaterThan(1000);
+	});
+
+	it('draws the score in its colour, and in the text colour without one', async () => {
+		const scorePixels = async (scoreColor: string | null, [r, g, b]: number[]) => {
+			const image = decode(await renderCharacterCard({ ...cardFacts(profile()), scoreColor }));
+			expect(image.palette.length).toBeLessThanOrEqual(256 * 3);
+			let count = 0;
+			for (let y = 400; y < 510; y++) {
+				for (let x = 72; x < 500; x++) {
+					const index = image.rows[y * 1201 + 1 + x];
+					const colour = image.palette.subarray(index * 3, index * 3 + 3);
+					if (colour[0] === r && colour[1] === g && colour[2] === b) count++;
+				}
+			}
+			return count;
+		};
+		expect(await scorePixels('#40ff27', [0x40, 0xff, 0x27])).toBeGreaterThan(1000);
+		expect(await scorePixels('#40ff27', [0xff, 0xfa, 0xf5])).toBe(0);
+		expect(await scorePixels(null, [0xff, 0xfa, 0xf5])).toBeGreaterThan(1000);
 	});
 
 	it('draws names in extended Latin, Cyrillic and Greek', async () => {

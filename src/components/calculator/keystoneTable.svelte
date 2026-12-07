@@ -41,6 +41,7 @@
 	import type { BlizzardCharacterFull } from '$lib/types/blizzardFull';
 	import { recentCharacters } from '$lib/stores/recentCharacters';
 	import RecentCharacters from '../raid/recentCharacters.svelte';
+	import ScoreColor from '../scoreColor.svelte';
 	import { goto, replaceState, afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { currentState } from '$lib/data/currentState';
@@ -972,7 +973,9 @@
 						<div class="score-label-row">
 							<span class="field-label">Total score</span>
 						</div>
-						<div class="score-value tabular">{totalScore.toFixed(0)}</div>
+						<div class="score-value tabular">
+							<ScoreColor score={totalScore}>{totalScore.toFixed(0)}</ScoreColor>
+						</div>
 						{#if scoreDelta !== null && hasAnyRun}
 							<div
 								class="score-delta"

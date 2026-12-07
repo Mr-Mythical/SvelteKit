@@ -47,7 +47,7 @@ const seasonProfile = (score: number) => ({
 	season,
 	result: {
 		status: 'ok',
-		profile: { score, runs: [fireRun], color: '#ff8000', name: 'Thrall', className: 'Mage' }
+		profile: { score, runs: [fireRun], name: 'Thrall', className: 'Mage' }
 	}
 });
 const minutesAgo = (m: number) => new Date(now.getTime() - m * 60000);

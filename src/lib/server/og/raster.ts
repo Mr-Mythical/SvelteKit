@@ -13,9 +13,9 @@
 
 export type Rgb = [number, number, number];
 
-/** Anti-aliasing steps per ink. 5 inks × 50 levels + background fit in 256 entries. */
-const LEVELS = 50;
-const MAX_INKS = 5;
+/** Anti-aliasing steps per ink. 6 inks × 42 levels + background fit in 256 entries. */
+const LEVELS = 42;
+const MAX_INKS = 6;
 /** Curves are split until they are within this many pixels of the true outline. */
 const TOLERANCE = 0.1;
 

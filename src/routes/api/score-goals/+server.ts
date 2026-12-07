@@ -19,7 +19,7 @@ import {
 const SCORE_STALE_MS = 10 * 60 * 1000;
 
 /**
- * Score and colour of a character from Battle.net. The season profile is
+ * A character's score from Battle.net. The season profile is
  * stored, which also keeps the character's weekly rows; a character without
  * runs this season falls back to its Mythic+ profile.
  */
@@ -28,12 +28,12 @@ async function lookUpScore(
 	realm: string,
 	characterName: string,
 	now: Date
-): Promise<{ score: number | null; color: string | null }> {
+): Promise<number | null> {
 	const key = characterKeyFrom(region, realm, characterName);
 	const check = key ? await checkCharacter(key, { now }) : null;
-	if (check?.status === 'ok') return { score: check.profile.score, color: check.profile.color };
+	if (check?.status === 'ok') return check.profile.score;
 	const { result } = await resolveScore([blizzardScoreSource], region, realm, characterName);
-	return { score: result.score, color: result.color };
+	return result.score;
 }
 
 /**
@@ -56,9 +56,9 @@ export const GET: RequestHandler = async ({ locals }) => {
 		await Promise.all(
 			stale.map(async (row) => {
 				try {
-					const result = await lookUpScore(row.region, row.realm, row.characterName, now);
-					if (result.score === null) return;
-					await recordGoalScore(row, result.score, result.color ?? row.scoreColor, now);
+					const score = await lookUpScore(row.region, row.realm, row.characterName, now);
+					if (score === null) return;
+					await recordGoalScore(row, score, now);
 				} catch (error) {
 					logServerWarn('api/score-goals', `score refresh failed for goal ${row.id}`, error);
 				}
@@ -85,16 +85,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const parsed = await parseJsonBody(request, parseScoreGoalBody);
 		if (parsed instanceof Response) return parsed;
 
-		const result = await lookUpScore(parsed.region, parsed.realm, parsed.characterName, new Date());
-		if (result.score === null) {
+		const score = await lookUpScore(parsed.region, parsed.realm, parsed.characterName, new Date());
+		if (score === null) {
 			return apiError('Could not find a Mythic+ score for that character', 422);
 		}
 
-		const outcome = await saveScoreGoal(userId, {
-			...parsed,
-			currentScore: result.score,
-			scoreColor: result.color
-		});
+		const outcome = await saveScoreGoal(userId, { ...parsed, currentScore: score });
 		if (outcome === 'limit-reached') {
 			return apiError(`You can track up to ${MAX_GOALS_PER_USER} goals`, 409);
 		}

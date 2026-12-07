@@ -4,6 +4,7 @@ import { characterKeyFrom, loadCharacterProfile } from '$lib/server/characterPro
 import { isCharacterHidden } from '$lib/db/characterSnapshots';
 import { getUserDb } from '$lib/db/userDb';
 import { canRenderName, cardFacts, renderCharacterCard } from '$lib/server/og/characterCard';
+import { getScoreTiersWithin } from '$lib/server/raiderioSeason';
 import { SITE_LOGO } from '$lib/seo';
 
 const HEADERS = {
@@ -12,11 +13,16 @@ const HEADERS = {
 	'Cache-Control': 'public, max-age=86400'
 };
 
+/** The image is kept for a day, so it is worth a longer wait for the score's colour than a page gets. */
+const SCORE_COLOURS_WAIT_MS = 1500;
+
 /**
  * GET /character/<region>/<realm>/<name>/card.png
  * Share image for link previews. Uses only the stored copy of the character,
  * so link-preview bots never cause Battle.net calls. Without a stored copy, or
  * with a name the bundled fonts can't draw, it redirects to the site logo.
+ * The score is drawn in its Raider.IO colour, or in white when the colours
+ * can't be loaded in time.
  */
 export const GET: RequestHandler = async ({ params, request, platform }) => {
 	const key = characterKeyFrom(params.region, params.realm, params.name);
@@ -31,10 +37,13 @@ export const GET: RequestHandler = async ({ params, request, platform }) => {
 	const cache = platform?.caches?.default;
 	const cached = await cache?.match(request).catch(() => undefined);
 	if (cached) return cached;
-	const profile = await loadCharacterProfile(key, { storedOnly: true, db });
+	const [profile, scoreTiers] = await Promise.all([
+		loadCharacterProfile(key, { storedOnly: true, db }),
+		getScoreTiersWithin(SCORE_COLOURS_WAIT_MS, platform)
+	]);
 	if (!profile || !canRenderName(profile.data.armory.name)) redirect(302, SITE_LOGO);
 
-	const png = await renderCharacterCard(cardFacts(profile));
+	const png = await renderCharacterCard(cardFacts(profile, scoreTiers));
 	const response = new Response(png as BodyInit, { headers: HEADERS });
 	if (cache) {
 		const put = cache.put(request, response.clone()).catch(() => undefined);

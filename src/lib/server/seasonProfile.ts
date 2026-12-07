@@ -1,7 +1,7 @@
 /**
  * A character's Mythic+ season profile from Battle.net, in one request: the
- * season score with its colour, and the best run per dungeon with when it was
- * timed and the spec the character played. Used for guild members, character
+ * season score, and the best run per dungeon with when it was timed and the
+ * spec the character played. Used for guild members, character
  * pages, the Discord bot and team plans.
  */
 import type { BestRun } from '$lib/calculations/goalPlan';
@@ -14,8 +14,6 @@ import type { GameDataGet } from './leaderboards';
 export interface SeasonProfile {
 	score: number;
 	runs: BestRun[];
-	/** Battle.net's colour for the score, as #rrggbb. */
-	color: string | null;
 	/** The character's name as Battle.net writes it. */
 	name: string | null;
 	/** The class of the specs played in the runs. */
@@ -70,14 +68,6 @@ function upgradesFor(timed: boolean, durationMs: number | null, timerMs: number 
 	return durationMs !== null && timerMs !== null
 		? Math.max(1, keystoneUpgrades(durationMs, timerMs))
 		: 1;
-}
-
-/** Battle.net's rating colour (`{ r, g, b }`, 0–255) as #rrggbb. */
-export function ratingColorHex(value: unknown): string | null {
-	const color = obj(value);
-	const parts = [num(color?.r), num(color?.g), num(color?.b)];
-	if (parts.some((p) => p === null)) return null;
-	return `#${parts.map((p) => Math.round(p!).toString(16).padStart(2, '0')).join('')}`;
 }
 
 export function parseCurrentSeasonId(json: unknown): number | null {
@@ -135,15 +125,13 @@ export function parseSeasonProfile(json: unknown): SeasonProfile | null {
 		if (!previous || parsed.score > previous.score) best.set(parsed.dungeon, parsed);
 	}
 	const runs = [...best.values()];
-	const seasonRating = obj(root.mythic_rating);
-	const rating = num(seasonRating?.rating);
+	const rating = num(obj(root.mythic_rating)?.rating);
 	const score = rating ?? runs.reduce((sum, r) => sum + r.score, 0);
 	const className =
 		runs.map((r) => (r.specId ? specById(r.specId)?.className : undefined)).find(Boolean) ?? null;
 	return {
 		score: round1(score),
 		runs,
-		color: ratingColorHex(seasonRating?.color),
 		name,
 		className
 	};

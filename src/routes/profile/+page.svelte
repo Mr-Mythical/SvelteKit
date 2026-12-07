@@ -11,6 +11,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
+	import ScoreColor from '../../components/scoreColor.svelte';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { classColorVar } from '$lib/ui/classColors';
@@ -132,7 +133,10 @@
 											>{character.name}</span
 										>
 										{#if character.score}
-											<span class="card-score">{score(character.score)}</span>
+											<span class="card-score"
+												><ScoreColor score={character.score}>{score(character.score)}</ScoreColor
+												></span
+											>
 										{/if}
 									</span>
 									<span class="card-detail"

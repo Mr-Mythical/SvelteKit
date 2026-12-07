@@ -8,6 +8,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import RealmCombobox from '../combobox/realmCombobox.svelte';
+	import ScoreColor from '../scoreColor.svelte';
 	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { myWowCharacters } from '$lib/data/myWowCharacters';
 	import { classColorVar } from '$lib/ui/classColors';
@@ -280,7 +281,9 @@
 							>
 								{capitalize(member.name)}
 							</a>
-							<span class="member-meta tabular">{member.score.toFixed(0)}</span>
+							<span class="member-meta tabular"
+								><ScoreColor score={member.score}>{member.score.toFixed(0)}</ScoreColor></span
+							>
 						{:else if missing.includes(key)}
 							<span class="member-name">{describeKey(key)}</span>
 							<span class="member-meta">not found</span>

@@ -111,8 +111,7 @@ describe('refreshKnownScores', () => {
 		return {
 			name: 'blizzard',
 			lookup: vi.fn(async (_region: string, realm: string, name: string) => ({
-				result:
-					name in scores ? { score: scores[name], color: null, source: 'blizzard' as const } : null,
+				result: name in scores ? { score: scores[name], source: 'blizzard' as const } : null,
 				attempts: [{ realm, name, status: statuses[name] ?? null }]
 			}))
 		} satisfies ScoreSource;

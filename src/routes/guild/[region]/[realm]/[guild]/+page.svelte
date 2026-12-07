@@ -6,6 +6,7 @@
 	import SEO from '../../../../../components/seo.svelte';
 	import Footer from '../../../../../components/layout/footer.svelte';
 	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
+	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { track } from '$lib/analytics/client';
 	import { logClientError } from '$lib/clientLog';
@@ -228,7 +229,9 @@
 									>{sinceLabel(entry.gainSince)}</span
 								>{/if}</span
 						>
-						<span class="muted tabular">{fmt(entry.score)}</span>
+						<span class="muted tabular"
+							><ScoreColor score={entry.score}>{fmt(entry.score)}</ScoreColor></span
+						>
 					</li>
 				{/each}
 			</ol>
@@ -282,7 +285,9 @@
 										>
 									{/if}
 								</th>
-								<td class="num tabular">{fmt(entry.score)}</td>
+								<td class="num tabular"
+									><ScoreColor score={entry.score}>{fmt(entry.score)}</ScoreColor></td
+								>
 								<td class="num tabular">
 									{#if entry.weekGain}<span class="gain">+{fmt(entry.weekGain)}</span
 										>{#if entry.gainSince}<span class="since">{sinceLabel(entry.gainSince)}</span
@@ -331,11 +336,11 @@
 			</details>
 		{/if}
 		<p class="footnote">
-			Scores and runs come from Battle.net. While this page is open, it looks up every member not
-			checked since the weekly reset or in the last 6 hours. Gains count from the reset, using the
-			time Battle.net records for each key; a gain marked "since" a day counts from then, because
-			the member was first checked after they had played. Characters whose owners hid their page are
-			left out.
+			Scores and runs come from Battle.net; scores are coloured on Raider.IO's scale. While this
+			page is open, it looks up every member not checked since the weekly reset or in the last 6
+			hours. Gains count from the reset, using the time Battle.net records for each key; a gain
+			marked "since" a day counts from then, because the member was first checked after they had
+			played. Characters whose owners hid their page are left out.
 		</p>
 	</section>
 
