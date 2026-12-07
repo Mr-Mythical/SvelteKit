@@ -10,15 +10,6 @@ export interface BattleNetCredentials {
 	battlenetExpiresAt?: Date;
 }
 
-export function updateUserLastSeen(userId: string): Promise<void> {
-	return dbOperation('updateUserLastSeen', async () => {
-		await getUserDb()
-			.update(userProfiles)
-			.set({ updatedAt: new Date() })
-			.where(eq(userProfiles.id, userId));
-	});
-}
-
 export function createOrUpdateUserProfile(
 	userId: string,
 	data: BattleNetCredentials

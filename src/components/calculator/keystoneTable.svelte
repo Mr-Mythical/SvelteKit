@@ -18,6 +18,7 @@
 	import { track } from '$lib/analytics/client';
 	import { scoreFormula, computeRunLevelsForScore } from '$lib/calculations/keystoneCalculations';
 	import { logClientError } from '$lib/clientLog';
+	import { characterPath } from '$lib/calculations/characterProfile';
 
 	let edit = true;
 	let scoreGoal: number | undefined = $state();
@@ -802,6 +803,26 @@
 		return Math.round(totalScore - scoreGoal);
 	});
 	const hasCharacter = $derived(!!$wowSummaryStore);
+	/** "<Guild>, Realm", or just the realm. */
+	const characterPlace = $derived(
+		$wowSummaryStore
+			? [
+					$wowSummaryStore.guild?.name ? `<${$wowSummaryStore.guild.name}>` : null,
+					$wowSummaryStore.realm.name
+				]
+					.filter(Boolean)
+					.join(', ')
+			: ''
+	);
+	const characterHref = $derived(
+		$activeCharacter
+			? characterPath(
+					$activeCharacter.region,
+					$activeCharacter.realm,
+					$activeCharacter.characterName
+				)
+			: null
+	);
 	const activeRunCount = $derived($dungeonData.runs.filter((r) => r.mythic_level > 0).length);
 	const hasAnyRun = $derived(activeRunCount > 0);
 	const keyLevelSummary = $derived.by(() => {
@@ -1069,9 +1090,12 @@
 								{$wowSummaryStore.character_class.name}
 							</div>
 							<div class="character-sub">
-								{#if $wowSummaryStore.guild?.name}&lt;{$wowSummaryStore.guild.name}&gt;,
-								{/if}{$wowSummaryStore.realm.name}
+								{characterPlace}
 							</div>
+							{#if characterHref}
+								<a class="character-link" href={characterHref}>Character page: gear and next keys</a
+								>
+							{/if}
 						</div>
 					</div>
 				{:else}
@@ -1458,6 +1482,19 @@
 		font-family: var(--font-body);
 		font-size: 0.8125rem;
 		color: hsl(var(--muted-foreground));
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.character-link {
+		margin-top: 2px;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: hsl(var(--link));
+		text-decoration: underline;
+		text-underline-offset: 3px;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

@@ -6,7 +6,7 @@ import type { Account, Session, User } from '@auth/core/types';
 import type { AdapterUser } from '@auth/core/adapters';
 import { getUserDb } from '$lib/db/userDb.js';
 import { users, accounts, sessions, verificationTokens } from '$lib/db/userSchema.js';
-import { updateUserLastSeen, createOrUpdateUserProfile } from '$lib/db/users.js';
+import { touchUserProfile } from '$lib/server/profileTouch';
 import { refreshRosterFromBattleNet } from '$lib/data/myWowRoster';
 import { logServerError } from '$lib/server/logger';
 import { env } from '$env/dynamic/private';
@@ -130,19 +130,8 @@ export const { handle, signIn, signOut } = SvelteKitAuth(async () => {
 			},
 			async session({ session, user }: { session: Session; user: AdapterUser }) {
 				if (user?.id && session) {
-					try {
-						await createOrUpdateUserProfile(user.id, {
-							battletag: session.user?.name || 'Unknown'
-						});
-					} catch (error) {
-						logServerError('auth/session', 'failed to upsert user profile', error);
-					}
-
-					try {
-						await updateUserLastSeen(user.id);
-					} catch (error) {
-						logServerError('auth/session', 'failed to update last_seen', error);
-					}
+					// At most one write per user per hour from each isolate; never throws.
+					await touchUserProfile(user.id, session.user?.name || 'Unknown');
 				}
 				return session;
 			}
