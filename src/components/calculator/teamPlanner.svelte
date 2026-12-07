@@ -24,6 +24,20 @@
 	import { KEYSTONE_SCORING } from '$lib/calculations/keystoneCalculations';
 	import type { TeamPlanResponse } from '../../routes/api/team-plan/+server';
 
+	interface Props {
+		/** True on the dedicated /team page, false when embedded in the calculator. */
+		standalone?: boolean;
+	}
+
+	let { standalone = false }: Props = $props();
+
+	// The /team page owns its URL and uses short names. Embedded, the planner
+	// shares the URL with the calculator, so its names are prefixed.
+	// svelte-ignore state_referenced_locally
+	const MEMBER_PARAM = standalone ? 'm' : 'team';
+	// svelte-ignore state_referenced_locally
+	const LEVEL_PARAM = standalone ? 'level' : 'teamLevel';
+
 	const MIN_LEVEL = KEYSTONE_SCORING.MIN_TIMED_LEVEL;
 	const MAX_LEVEL = KEYSTONE_SCORING.MAX_LEVEL_SEARCH;
 	const MIN_ROSTER_LEVEL = 90;
@@ -71,14 +85,14 @@
 			: key;
 	}
 
-	/** Team state lives in `team` / `teamLevel`; the calculator's own params are left alone. */
+	/** Rewrites only the planner's own params; anything else in the URL is left alone. */
 	function syncUrl() {
 		try {
 			const url = new URL(window.location.href);
-			url.searchParams.delete('team');
-			url.searchParams.delete('teamLevel');
-			for (const key of keys) url.searchParams.append('team', key);
-			if (level !== null && keys.length > 0) url.searchParams.set('teamLevel', String(level));
+			url.searchParams.delete(MEMBER_PARAM);
+			url.searchParams.delete(LEVEL_PARAM);
+			for (const key of keys) url.searchParams.append(MEMBER_PARAM, key);
+			if (level !== null && keys.length > 0) url.searchParams.set(LEVEL_PARAM, String(level));
 			replaceState(url.pathname + url.search + url.hash, {});
 		} catch (error) {
 			logClientError('teamPlanner', 'Failed to update URL', error);
@@ -156,11 +170,10 @@
 
 	async function copyLink() {
 		try {
-			// Share only the team, not whatever is loaded in the calculator above.
-			const url = new URL(window.location.pathname, window.location.origin);
-			for (const key of keys) url.searchParams.append('team', key);
-			if (level !== null) url.searchParams.set('teamLevel', String(level));
-			url.hash = 'team';
+			// Always share the dedicated page: a short link that opens straight on the plan.
+			const url = new URL('/team', window.location.origin);
+			for (const key of keys) url.searchParams.append('m', key);
+			if (level !== null) url.searchParams.set('level', String(level));
 			await navigator.clipboard.writeText(url.toString());
 			track('share_link');
 			toast.success('Link copied.');
@@ -172,12 +185,12 @@
 
 	onMount(() => {
 		const fromUrl = page.url.searchParams
-			.getAll('team')
+			.getAll(MEMBER_PARAM)
 			.map(parseMemberKey)
 			.filter((m) => m !== null)
 			.map(memberKey);
 		keys = Array.from(new Set(fromUrl)).slice(0, MAX_TEAM_SIZE);
-		const urlLevel = Number(page.url.searchParams.get('teamLevel'));
+		const urlLevel = Number(page.url.searchParams.get(LEVEL_PARAM));
 		if (Number.isInteger(urlLevel) && urlLevel >= MIN_LEVEL && urlLevel <= MAX_LEVEL) {
 			level = urlLevel;
 		}
@@ -186,14 +199,22 @@
 	});
 </script>
 
-<section class="team-planner" id="team" aria-labelledby="team-heading">
-	<header class="team-header">
-		<h2 id="team-heading" class="team-title">Team planner</h2>
-		<p class="team-lede">
-			Add up to five characters, pick a key level, and see the dungeons ranked by total score gained
-			across the group. Share the link with your group.
-		</p>
-	</header>
+<section
+	class="team-planner"
+	class:team-planner--standalone={standalone}
+	id="team"
+	aria-label={standalone ? 'Team planner' : undefined}
+	aria-labelledby={standalone ? undefined : 'team-heading'}
+>
+	{#if !standalone}
+		<header class="team-header">
+			<h2 id="team-heading" class="team-title">Team planner</h2>
+			<p class="team-lede">
+				Add up to five characters, pick a key level, and see the dungeons ranked by total score
+				gained across the group. Share the link with your group.
+			</p>
+		</header>
+	{/if}
 
 	<section class="team" aria-label="Team members">
 		<h3 class="col-label">Team ({keys.length}/{MAX_TEAM_SIZE})</h3>
@@ -381,6 +402,10 @@
 	.team-planner {
 		margin-block: clamp(28px, 4vw, 48px);
 		scroll-margin-top: 80px;
+	}
+
+	.team-planner--standalone {
+		margin-block: 0;
 	}
 
 	.team-header {
