@@ -1,0 +1,90 @@
+/**
+ * Shared shape + validation for anonymous usage events.
+ *
+ * Events are counted per day, per page path and per label. Nothing here
+ * identifies a visitor: no id, cookie, IP or user agent is sent or stored.
+ */
+
+export const USAGE_EVENTS = [
+	'pageview',
+	/** Click on a link that leaves the site; label is the destination host. */
+	'outbound',
+	/** Click on a sign-in button; label is where the button sits. */
+	'sign_in_click',
+	/** Server-side: a Battle.net sign-in completed. */
+	'sign_in',
+	/** Server-side: a new account was created. */
+	'sign_up',
+	'character_import',
+	'share_link',
+	'goal_saved',
+	'goal_removed'
+] as const;
+
+export type UsageEventName = (typeof USAGE_EVENTS)[number];
+
+export interface UsageEvent {
+	event: UsageEventName;
+	path: string;
+	label: string;
+}
+
+export const MAX_EVENTS_PER_BATCH = 30;
+const MAX_PATH_LEN = 120;
+const MAX_LABEL_LEN = 64;
+const EVENT_SET: ReadonlySet<string> = new Set(USAGE_EVENTS);
+
+/**
+ * Reduce a pathname to a stable, low-cardinality key: no query string, and
+ * report codes collapsed so per-report URLs don't each get their own row.
+ */
+export function normalizePath(raw: string): string {
+	let path = raw.split(/[?#]/)[0] || '/';
+	if (!path.startsWith('/')) path = '/' + path;
+	path = path.replace(/^\/raid\/logs=[^/]+/, '/raid/logs');
+	if (path.length > 1) path = path.replace(/\/+$/, '');
+	return path.slice(0, MAX_PATH_LEN) || '/';
+}
+
+export function normalizeLabel(raw: unknown): string {
+	if (typeof raw !== 'string') return '';
+	return raw
+		.toLowerCase()
+		.replace(/[^a-z0-9._\-/]/g, '')
+		.slice(0, MAX_LABEL_LEN);
+}
+
+/** Validate a POST body of `{ events: [...] }`. Returns null when malformed. */
+export function parseUsageBatch(body: unknown): UsageEvent[] | null {
+	if (!body || typeof body !== 'object') return null;
+	const { events } = body as Record<string, unknown>;
+	if (!Array.isArray(events) || events.length === 0 || events.length > MAX_EVENTS_PER_BATCH) {
+		return null;
+	}
+
+	const parsed: UsageEvent[] = [];
+	for (const item of events) {
+		if (!item || typeof item !== 'object') return null;
+		const { event, path, label } = item as Record<string, unknown>;
+		if (typeof event !== 'string' || !EVENT_SET.has(event)) return null;
+		if (typeof path !== 'string' || path.length === 0 || path.length > 512) return null;
+		parsed.push({
+			event: event as UsageEventName,
+			path: normalizePath(path),
+			label: normalizeLabel(label)
+		});
+	}
+	return parsed;
+}
+
+/** Merge duplicate (event, path, label) rows so one upsert can't hit a key twice. */
+export function aggregateEvents(events: UsageEvent[]): (UsageEvent & { count: number })[] {
+	const byKey = new Map<string, UsageEvent & { count: number }>();
+	for (const e of events) {
+		const key = `${e.event}\u0000${e.path}\u0000${e.label}`;
+		const existing = byKey.get(key);
+		if (existing) existing.count += 1;
+		else byKey.set(key, { ...e, count: 1 });
+	}
+	return Array.from(byKey.values());
+}

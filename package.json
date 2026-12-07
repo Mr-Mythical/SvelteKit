@@ -21,7 +21,8 @@
 		"db:push": "drizzle-kit push",
 		"db:drop": "drizzle-kit drop",
 		"cleanup:under90-recents": "node scripts/cleanup-under90-recents.mjs",
-		"db:copy-raid-to-user": "node scripts/copy-raid-to-user-db.mjs"
+		"db:copy-raid-to-user": "node scripts/copy-raid-to-user-db.mjs",
+		"usage:report": "node scripts/usage-report.mjs"
 	},
 	"devDependencies": {
 		"@cloudflare/workers-types": "^4.20250109.0",

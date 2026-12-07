@@ -14,7 +14,8 @@
 	import { dungeons } from '$lib/types/dungeons';
 	import { apiPopup } from '$lib/stores/calculator';
 	import { dungeonData } from '$lib/stores/calculator';
-	import { wowSummaryStore } from '$lib/stores/calculator';
+	import { wowSummaryStore, activeCharacter } from '$lib/stores/calculator';
+	import { track } from '$lib/analytics/client';
 	import { scoreFormula, computeRunLevelsForScore } from '$lib/calculations/keystoneCalculations';
 	import { logClientError } from '$lib/clientLog';
 
@@ -81,6 +82,8 @@
 
 	async function loadCharacterData(name: string, region: string, realm: string) {
 		currentCharacter = { characterName: name, region, realm };
+		activeCharacter.set(currentCharacter);
+		track('character_import');
 
 		dungeonData.set({ runs: emptyDungeonRuns() });
 
@@ -526,6 +529,7 @@
 		try {
 			const shareableUrl = window.location.href;
 			await navigator.clipboard.writeText(shareableUrl);
+			track('share_link');
 			tooltipX = event.clientX;
 			tooltipY = event.clientY;
 			showTooltip = true;
@@ -639,6 +643,7 @@
 
 		// Clear character data and score
 		currentCharacter = null;
+		activeCharacter.set(null);
 		wowSummaryStore.set(null);
 		scoreGoal = undefined; // Reset score goal
 

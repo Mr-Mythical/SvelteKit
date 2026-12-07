@@ -6,6 +6,8 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 
 - **Rating calculator** (`/rating-calculator`) — score targeting, keystone breakdowns, character lookups.
 - **Raid analytics** (`/raid`) — boss-by-boss log browsing, top-player leaderboards, healer-comp filtering, death hotspots, damage/healing/cast charts.
+- **Score goals** — signed-in players save a target score per character; the calculator shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
+- **Usage counters** — anonymous daily totals of page views, outbound clicks and key actions (`analytics_daily`, `/api/usage`, `$lib/analytics`). No visitor identifiers are stored. Run `npm run usage:report [days]` to print them.
 - **Account features** — Battle.net OAuth sign-in, recent characters/reports, persisted calculator state.
 
 See `PRODUCT.md` for the product brief and `DESIGN.md` (and `DESIGN.json`) for the design system.

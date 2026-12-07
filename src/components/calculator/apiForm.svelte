@@ -8,7 +8,8 @@
 	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import { toast } from 'svelte-sonner';
 	import * as Select from '$lib/components/ui/select/index.js';
-	import { apiPopup, dungeonData, wowSummaryStore } from '$lib/stores/calculator';
+	import { apiPopup, dungeonData, wowSummaryStore, activeCharacter } from '$lib/stores/calculator';
+	import { track } from '$lib/analytics/client';
 	import RealmCombobox from '../combobox/realmCombobox.svelte';
 	import {
 		euRealmOptions,
@@ -37,6 +38,8 @@
 				toast.success('Character imported successfully!');
 				const { region, realm, characterName } = f.data;
 
+				activeCharacter.set({ characterName, region, realm });
+				track('character_import');
 				dungeonData.set({ runs: emptyDungeonRuns() });
 				fetchRuns(region, realm, characterName).then((runsResult) => {
 					if (runsResult.kind === 'ok') {

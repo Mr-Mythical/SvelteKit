@@ -2,6 +2,7 @@
 	import KeystoneTable from '../../components/calculator/keystoneTable.svelte';
 	import ScoreExplanation from '../../components/calculator/scoreExplanation.svelte';
 	import ApiForm from '../../components/calculator/apiForm.svelte';
+	import GoalTracker from '../../components/calculator/goalTracker.svelte';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
 	import { Toaster } from 'svelte-sonner';
@@ -101,7 +102,13 @@
 			setup by URL.
 		</p>
 	</header>
-	<KeystoneTable />
+	{#if data.goals.length > 0}
+		<GoalTracker initialGoals={data.goals} />
+		<KeystoneTable />
+	{:else}
+		<KeystoneTable />
+		<GoalTracker initialGoals={data.goals} />
+	{/if}
 	<ScoreExplanation />
 	<ApiForm data={data.form} />
 	<section class="mt-12">

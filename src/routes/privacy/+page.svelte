@@ -26,6 +26,18 @@
 			serve relevant ads and measure ad performance.
 		</p>
 
+		<p class="mt-4">
+			To understand which tools are used, we keep anonymous daily totals of page views and of clicks
+			on certain buttons and outbound links. These totals contain no cookie, IP address, device
+			identifier, or account, so they cannot be traced to a visitor. If your browser sends Do Not
+			Track or Global Privacy Control, your visits are not counted.
+		</p>
+		<p class="mt-4">
+			If you sign in with Battle.net and save a score goal, we store the character, your target, and
+			that character's Mythic+ score over time so we can show your progress. Removing a goal deletes
+			it.
+		</p>
+
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>
 		<p>This information is used to:</p>
 

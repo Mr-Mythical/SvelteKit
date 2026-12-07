@@ -11,6 +11,14 @@ import { refreshRosterFromBattleNet } from '$lib/data/myWowRoster';
 import { logServerError } from '$lib/server/logger';
 import { env } from '$env/dynamic/private';
 import { and, eq } from 'drizzle-orm';
+import { recordUsageEvents } from '$lib/db/analytics';
+
+/** Count an auth event without ever blocking or failing the sign-in flow. */
+function countAuthEvent(event: 'sign_in' | 'sign_up') {
+	recordUsageEvents([{ event, path: '/auth', label: '' }]).catch((error) =>
+		logServerError('auth/usage', `failed to count ${event}`, error)
+	);
+}
 
 function createAdapter() {
 	const db = getUserDb();
@@ -71,6 +79,11 @@ export const { handle, signIn, signOut } = SvelteKitAuth(async () => {
 				}
 			}
 		},
+		events: {
+			createUser() {
+				countAuthEvent('sign_up');
+			}
+		},
 		callbacks: {
 			async signIn({ user, account }: { user: User | AdapterUser; account?: Account | null }) {
 				// DrizzleAdapter's `linkAccount` only runs on the very first sign-in, so
@@ -78,6 +91,7 @@ export const { handle, signIn, signOut } = SvelteKitAuth(async () => {
 				// stored tokens / scope. Persist the fresh values here so the roster
 				// endpoint sees the newly-granted `wow.profile` scope.
 				if (account?.provider === 'battlenet' && user?.id) {
+					countAuthEvent('sign_in');
 					try {
 						const db = getUserDb();
 						await db

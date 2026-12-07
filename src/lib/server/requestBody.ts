@@ -99,3 +99,43 @@ export function parseCurrentStateBody(body: unknown): CurrentStateBody | null {
 	if (typeof urlParams !== 'string' || urlParams.length > MAX_URL_PARAMS_LEN) return null;
 	return { urlParams };
 }
+
+export interface ScoreGoalBody {
+	characterName: string;
+	realm: string;
+	region: 'us' | 'eu' | 'kr' | 'tw';
+	targetScore: number;
+	className: string | null;
+}
+
+const GOAL_REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
+export const MAX_TARGET_SCORE = 5000;
+
+/** Normalizes identity fields: region and realm slug lowercased, name lowercased. */
+export function parseScoreGoalBody(body: unknown): ScoreGoalBody | null {
+	if (!body || typeof body !== 'object') return null;
+	const { characterName, realm, region, targetScore, className } = body as Record<string, unknown>;
+	if (!isNonEmptyString(characterName) || !isNonEmptyString(realm) || !isNonEmptyString(region)) {
+		return null;
+	}
+	const regionLc = region.trim().toLowerCase();
+	if (!GOAL_REGIONS.has(regionLc)) return null;
+	if (
+		typeof targetScore !== 'number' ||
+		!Number.isInteger(targetScore) ||
+		targetScore < 1 ||
+		targetScore > MAX_TARGET_SCORE
+	) {
+		return null;
+	}
+	const name = characterName.trim().toLowerCase();
+	const realmSlug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	if (!name || !realmSlug) return null;
+	return {
+		characterName: name,
+		realm: realmSlug,
+		region: regionLc as ScoreGoalBody['region'],
+		targetScore,
+		className: isNonEmptyString(className) ? className : null
+	};
+}

@@ -9,6 +9,7 @@
 	import User from '@lucide/svelte/icons/user';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import { logClientError } from '$lib/clientLog';
+	import { track } from '$lib/analytics/client';
 	import type { Session } from '@auth/core/types';
 
 	type AppSession = Session & {
@@ -49,6 +50,7 @@
 	});
 
 	async function handleSignIn() {
+		track('sign_in_click', 'header');
 		isSigningIn = true;
 		try {
 			// Note: signIn redirects to Battle.net, so this won't return until page reload

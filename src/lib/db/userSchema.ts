@@ -21,7 +21,9 @@ import {
 	uniqueIndex,
 	boolean,
 	varchar,
-	primaryKey
+	primaryKey,
+	real,
+	date
 } from 'drizzle-orm/pg-core';
 
 // =============================================================================
@@ -193,5 +195,83 @@ export const userCharacters = pgTable(
 			table.realmSlug,
 			table.characterName
 		)
+	})
+);
+
+// =============================================================================
+// SCORE GOALS
+// =============================================================================
+
+// A saved Mythic+ score target for one character. Migration: drizzle/user/0006.
+export const scoreGoals = pgTable(
+	'score_goals',
+	{
+		id: serial('id').primaryKey(),
+		userId: text('userId')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		region: varchar('region', { length: 4 }).notNull(),
+		/** Realm slug, lowercased. */
+		realm: text('realm').notNull(),
+		/** Lowercased for identity; the UI capitalizes it. */
+		characterName: text('character_name').notNull(),
+		className: text('class_name'),
+		targetScore: integer('target_score').notNull(),
+		/** Score when the goal was created. */
+		startScore: real('start_score').notNull(),
+		currentScore: real('current_score').notNull(),
+		scoreColor: text('score_color'),
+		lastCheckedAt: timestamp('last_checked_at', { mode: 'date' }).defaultNow().notNull(),
+		achievedAt: timestamp('achieved_at', { mode: 'date' }),
+		createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		userIdx: index('idx_score_goals_user').on(table.userId),
+		uniqueCharacter: uniqueIndex('idx_score_goals_unique').on(
+			table.userId,
+			table.region,
+			table.realm,
+			table.characterName
+		)
+	})
+);
+
+// One row per goal per weekly reset. `baselineScore` is the last score we knew
+// before the first check of that week (recorded at `baselineAt`), so the UI can
+// say "+85 since <date>" without a background job.
+export const scoreGoalWeeks = pgTable(
+	'score_goal_weeks',
+	{
+		id: serial('id').primaryKey(),
+		goalId: integer('goal_id')
+			.notNull()
+			.references(() => scoreGoals.id, { onDelete: 'cascade' }),
+		weekStart: timestamp('week_start', { mode: 'date' }).notNull(),
+		baselineScore: real('baseline_score').notNull(),
+		baselineAt: timestamp('baseline_at', { mode: 'date' }).notNull(),
+		endScore: real('end_score').notNull()
+	},
+	(table) => ({
+		uniqueWeek: uniqueIndex('idx_score_goal_weeks_unique').on(table.goalId, table.weekStart)
+	})
+);
+
+// =============================================================================
+// ANONYMOUS USAGE COUNTERS
+// =============================================================================
+
+// Daily aggregate counts only: no user id, IP, cookie or user agent is stored.
+export const analyticsDaily = pgTable(
+	'analytics_daily',
+	{
+		day: date('day', { mode: 'string' }).notNull(),
+		event: text('event').notNull(),
+		path: text('path').notNull(),
+		label: text('label').default('').notNull(),
+		count: integer('count').default(0).notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.day, table.event, table.path, table.label] })
 	})
 );

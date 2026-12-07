@@ -17,6 +17,7 @@
 	import { toast } from 'svelte-sonner';
 	import { myWowCharacters, type MyWowCharacter } from '$lib/data/myWowCharacters';
 	import { getClassColor } from '$lib/ui/classColors';
+	import { track } from '$lib/analytics/client';
 
 	let characters: RecentCharacter[] = $state([]);
 	let isLoading = $state(true);
@@ -182,6 +183,7 @@
 	}
 
 	async function loginWithBattleNet() {
+		track('sign_in_click', 'quick_import');
 		isSigningIn = true;
 		try {
 			await signIn('battlenet');

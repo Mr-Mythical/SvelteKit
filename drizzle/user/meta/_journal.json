@@ -43,6 +43,13 @@
 			"when": 1762613000000,
 			"tag": "0005_add_raid_analytics_tables",
 			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "7",
+			"when": 1762614000000,
+			"tag": "0006_add_score_goals_and_usage_counters",
+			"breakpoints": true
 		}
 	]
 }
