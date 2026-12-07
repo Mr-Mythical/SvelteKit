@@ -7,6 +7,8 @@
 	import { Input } from '$lib/components/ui/input';
 	import BossPreviewChart from '../components/charts/bossPreviewChart.svelte';
 	import ScorePlanner from '../components/calculator/scorePlanner.svelte';
+	import TeamPlanner from '../components/calculator/teamPlanner.svelte';
+	import { Toaster } from 'svelte-sonner';
 	import { currentSeasonBosses } from '$lib/types/bossData';
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
 	import { ADDONS, DISCORD_URL } from '$lib/data/addons';
@@ -102,6 +104,21 @@
 			</div>
 			<div class="tool-side tool-side--planner">
 				<ScorePlanner />
+			</div>
+		</article>
+
+		<!-- Team planner. Copy on top, tool full width below. -->
+		<article class="tool-row tool-row--team">
+			<div class="tool-copy">
+				<p class="tool-eyebrow">Team planner</p>
+				<h2 class="tool-title">Find the key that lifts the whole group.</h2>
+				<p class="tool-body">
+					Add up to five characters and see the dungeons ranked by total score gained. Copy the link
+					to share the plan with your group.
+				</p>
+			</div>
+			<div class="tool-side">
+				<TeamPlanner standalone urlSync={false} />
 			</div>
 		</article>
 
@@ -343,6 +360,7 @@
 			</svg>
 		</a>
 	</section>
+	<Toaster richColors />
 </main>
 
 <Footer />
@@ -434,6 +452,11 @@
 	.tool-row--reverse {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
 		align-items: start;
+	}
+
+	.tool-row--team {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 20px;
 	}
 
 	.tool-row--addons {

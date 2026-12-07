@@ -27,9 +27,11 @@
 	interface Props {
 		/** True on the dedicated /team page, false when embedded in the calculator. */
 		standalone?: boolean;
+		/** False on the home page: the team is not read from or written to the URL. */
+		urlSync?: boolean;
 	}
 
-	let { standalone = false }: Props = $props();
+	let { standalone = false, urlSync = true }: Props = $props();
 
 	// The /team page owns its URL and uses short names. Embedded, the planner
 	// shares the URL with the calculator, so its names are prefixed.
@@ -87,6 +89,7 @@
 
 	/** Rewrites only the planner's own params; anything else in the URL is left alone. */
 	function syncUrl() {
+		if (!urlSync) return;
 		try {
 			const url = new URL(window.location.href);
 			url.searchParams.delete(MEMBER_PARAM);
@@ -184,6 +187,8 @@
 	}
 
 	onMount(() => {
+		if (signedIn) void myWowCharacters.init();
+		if (!urlSync) return;
 		const fromUrl = page.url.searchParams
 			.getAll(MEMBER_PARAM)
 			.map(parseMemberKey)
@@ -194,7 +199,6 @@
 		if (Number.isInteger(urlLevel) && urlLevel >= MIN_LEVEL && urlLevel <= MAX_LEVEL) {
 			level = urlLevel;
 		}
-		if (signedIn) void myWowCharacters.init();
 		void load();
 	});
 </script>

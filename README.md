@@ -8,7 +8,7 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 - **Raid analytics** (`/raid`) — boss-by-boss log browsing, top-player leaderboards, healer-comp filtering, death hotspots, damage/healing/cast charts.
 - **Score goals** — signed-in players save a target score per character; the calculator shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
 - **Usage counters** — anonymous daily totals of page views, outbound clicks and key actions (`analytics_daily`, `/api/usage`, `$lib/analytics`). No visitor identifiers are stored. Run `npm run usage:report [days]` to print them.
-- **Team planner** (`/team`, also embedded on the calculator page) — up to five characters and a key level; dungeons ranked by total score gained across the group, shareable by link (`/api/team-plan`).
+- **Team planner** (`/team`, also embedded on the home and calculator pages) — up to five characters and a key level; dungeons ranked by total score gained across the group, shareable by link (`/api/team-plan`).
 - **Supporters** (`/support`) — connect Patreon; active patrons of the campaign get no ads. No feature is gated. See [Supporters](#supporters).
 - **Discord bot** — slash commands answered by `/api/discord/interactions` using the same server-side calculations as the site, plus a weekly reset message. See [Discord bot](#discord-bot).
 - **Account features** — Battle.net OAuth sign-in, recent characters/reports, persisted calculator state.
