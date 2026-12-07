@@ -18,7 +18,13 @@ export const USAGE_EVENTS = [
 	'character_import',
 	'share_link',
 	'goal_saved',
-	'goal_removed'
+	'goal_removed',
+	/** Server-side: a Discord slash command ran; label is the command name. */
+	'discord_command',
+	/** Server-side: a Discord account was linked to a site account. */
+	'discord_link',
+	/** Server-side: a weekly reset message was delivered by DM. */
+	'discord_reminder'
 ] as const;
 
 export type UsageEventName = (typeof USAGE_EVENTS)[number];

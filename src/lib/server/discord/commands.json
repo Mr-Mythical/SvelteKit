@@ -1,0 +1,80 @@
+[
+	{
+		"name": "score",
+		"description": "Show the keystone levels needed for a Mythic+ score",
+		"options": [
+			{
+				"type": 4,
+				"name": "target",
+				"description": "Target Mythic+ score, e.g. 3000",
+				"required": true,
+				"min_value": 1,
+				"max_value": 5000
+			}
+		]
+	},
+	{
+		"name": "plan",
+		"description": "Show which keys a character should time next to reach a score",
+		"options": [
+			{
+				"type": 3,
+				"name": "character",
+				"description": "Character name",
+				"required": true,
+				"max_length": 24
+			},
+			{
+				"type": 3,
+				"name": "realm",
+				"description": "Realm, e.g. Tarren Mill",
+				"required": true,
+				"max_length": 40
+			},
+			{
+				"type": 3,
+				"name": "region",
+				"description": "Region",
+				"required": true,
+				"choices": [
+					{ "name": "US", "value": "us" },
+					{ "name": "EU", "value": "eu" },
+					{ "name": "KR", "value": "kr" },
+					{ "name": "TW", "value": "tw" }
+				]
+			},
+			{
+				"type": 4,
+				"name": "target",
+				"description": "Target Mythic+ score, e.g. 3000",
+				"required": true,
+				"min_value": 1,
+				"max_value": 5000
+			}
+		]
+	},
+	{
+		"name": "goals",
+		"description": "Show progress and next keys for the score goals you saved on mrmythical.com"
+	},
+	{
+		"name": "link",
+		"description": "Link your Discord account to your mrmythical.com account"
+	},
+	{
+		"name": "remind",
+		"description": "Turn the weekly reset message for your score goals on or off",
+		"options": [
+			{
+				"type": 5,
+				"name": "enabled",
+				"description": "Send me my plan by DM at each weekly reset",
+				"required": true
+			}
+		]
+	},
+	{
+		"name": "unlink",
+		"description": "Remove the link between your Discord account and mrmythical.com"
+	}
+]

@@ -275,3 +275,34 @@ export const analyticsDaily = pgTable(
 		pk: primaryKey({ columns: [table.day, table.event, table.path, table.label] })
 	})
 );
+
+// =============================================================================
+// DISCORD
+// =============================================================================
+
+// Links a site account to a Discord user so the bot can show their goals.
+export const discordLinks = pgTable(
+	'discord_links',
+	{
+		userId: text('userId')
+			.notNull()
+			.primaryKey()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		discordUserId: text('discord_user_id').notNull(),
+		/** Weekly reset message by DM. */
+		remindersEnabled: boolean('reminders_enabled').default(true).notNull(),
+		lastReminderAt: timestamp('last_reminder_at', { mode: 'date' }),
+		linkedAt: timestamp('linked_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		discordIdx: uniqueIndex('idx_discord_links_discord_user').on(table.discordUserId)
+	})
+);
+
+// Short-lived codes handed out by `/link`, confirmed on the site while signed in.
+export const discordLinkCodes = pgTable('discord_link_codes', {
+	code: text('code').notNull().primaryKey(),
+	discordUserId: text('discord_user_id').notNull(),
+	discordUsername: text('discord_username').notNull(),
+	expiresAt: timestamp('expires_at', { mode: 'date' }).notNull()
+});

@@ -210,3 +210,17 @@ export function recordGoalScore(
 			.where(eq(scoreGoals.id, goal.id));
 	});
 }
+
+/** The stored week row for a goal, if any check happened in that week. */
+export function getGoalWeek(
+	goalId: number,
+	weekStart: Date
+): Promise<{ baselineScore: number; baselineAt: Date; endScore: number } | null> {
+	return dbOperation('getGoalWeek', async () => {
+		const [row] = await getUserDb()
+			.select()
+			.from(scoreGoalWeeks)
+			.where(and(eq(scoreGoalWeeks.goalId, goalId), eq(scoreGoalWeeks.weekStart, weekStart)));
+		return row ?? null;
+	});
+}

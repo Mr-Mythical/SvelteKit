@@ -38,6 +38,12 @@
 			it.
 		</p>
 
+		<p class="mt-4">
+			If you link your Discord account with the <code>/link</code> command, we store your Discord
+			user ID next to your account so the bot can show your goals and send you a weekly message. The
+			<code>/unlink</code> command deletes it.
+		</p>
+
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>
 		<p>This information is used to:</p>
 

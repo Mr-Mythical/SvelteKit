@@ -8,6 +8,7 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 - **Raid analytics** (`/raid`) — boss-by-boss log browsing, top-player leaderboards, healer-comp filtering, death hotspots, damage/healing/cast charts.
 - **Score goals** — signed-in players save a target score per character; the calculator shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
 - **Usage counters** — anonymous daily totals of page views, outbound clicks and key actions (`analytics_daily`, `/api/usage`, `$lib/analytics`). No visitor identifiers are stored. Run `npm run usage:report [days]` to print them.
+- **Discord bot** — slash commands answered by `/api/discord/interactions` using the same server-side calculations as the site, plus a weekly reset message. See [Discord bot](#discord-bot).
 - **Account features** — Battle.net OAuth sign-in, recent characters/reports, persisted calculator state.
 
 See `PRODUCT.md` for the product brief and `DESIGN.md` (and `DESIGN.json`) for the design system.
@@ -52,7 +53,37 @@ npm run test         # vitest
 npm run build        # production build
 ```
 
-Set `DATABASE_USER_URL`, `AUTH_BATTLENET_ID`, `AUTH_BATTLENET_SECRET`, and `AUTH_SECRET` in `.env` for local dev.
+Set `DATABASE_USER_URL`, `AUTH_BATTLENET_ID`, `AUTH_BATTLENET_SECRET`, and `AUTH_SECRET` in `.env` for local dev. The `DISCORD_*` variables are optional; without them the bot endpoints return 503.
+
+## Discord bot
+
+The bot has no separate process: Discord calls the site over HTTP.
+
+| Command                               | What it does                                                                                  |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `/score target`                       | Keystone levels needed for a score.                                                           |
+| `/plan character realm region target` | Keys a character should time next to reach a score.                                           |
+| `/link`                               | One-time link (15 minutes) to connect a Discord account to a site account at `/discord/link`. |
+| `/goals`                              | Linked users: progress and next keys for each saved score goal.                               |
+| `/remind enabled`                     | Turn the weekly reset DM on or off.                                                           |
+| `/unlink`                             | Remove the link.                                                                              |
+
+Setup:
+
+1. Create an application with a bot user in the Discord Developer Portal and add the bot to your server with the `applications.commands` and `bot` scopes.
+2. Set `DISCORD_PUBLIC_KEY`, `DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN` and `DISCORD_CRON_SECRET` (any long random string) in the Cloudflare Pages environment.
+3. Apply `drizzle/user/0007_add_discord_links.sql` and deploy.
+4. In the portal, set **Interactions Endpoint URL** to `https://mrmythical.com/api/discord/interactions`. Discord verifies it on save.
+5. Run `npm run discord:register` to publish the commands (re-run when `src/lib/server/discord/commands.json` changes).
+
+Weekly message: `POST /api/discord/weekly?region=<us|eu|kr|tw>` with `Authorization: Bearer $DISCORD_CRON_SECRET` DMs each linked user with an unreached goal in that region, at most once per week. Call it from any scheduler shortly after each region's reset (US Tuesday 15:00 UTC, EU Wednesday 04:00 UTC, KR/TW Wednesday 23:00 UTC) and repeat while the response has `"remaining": true`, since each call handles a small batch:
+
+```bash
+while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
+	"https://mrmythical.com/api/discord/weekly?region=eu" | grep -q '"remaining":true'; do sleep 2; done
+```
+
+Discord only delivers the DM to users who share a server with the bot and allow DMs from it.
 
 ## Deployment
 

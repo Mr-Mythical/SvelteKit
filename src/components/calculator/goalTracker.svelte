@@ -13,6 +13,7 @@
 	import { getClassColor } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
+	import { DISCORD_URL } from '$lib/data/addons';
 
 	interface Props {
 		/** Stored goals from the server load; scores are refreshed after mount. */
@@ -352,6 +353,15 @@
 			</ul>
 		{/if}
 
+		{#if goals.length > 0}
+			<p class="goals-note">
+				Get this plan by Discord message at every weekly reset: run <code>/link</code> in the
+				<a class="discord-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
+					>Mr. Mythical Discord</a
+				>.
+			</p>
+		{/if}
+
 		<form class="goal-form" onsubmit={saveGoal}>
 			{#if options.length === 0}
 				<p class="plan-muted">
@@ -440,6 +450,19 @@
 		line-height: 1.45;
 		color: hsl(var(--muted-foreground));
 		margin: 0;
+	}
+
+	.discord-link {
+		color: hsl(var(--link));
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.goals-note code {
+		padding: 1px 5px;
+		border-radius: 4px;
+		background: hsl(var(--muted));
+		color: hsl(var(--foreground));
 	}
 
 	.pitch {

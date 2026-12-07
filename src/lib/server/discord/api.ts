@@ -1,0 +1,54 @@
+/** Thin wrappers over the few Discord REST calls the bot needs. */
+
+const API = 'https://discord.com/api/v10';
+
+export interface DiscordMessage {
+	content: string;
+	/** 64 = ephemeral (only the invoking user sees it). */
+	flags?: number;
+}
+
+/** Never let message text ping anyone, whatever it contains. */
+function body(message: DiscordMessage): string {
+	return JSON.stringify({ ...message, allowed_mentions: { parse: [] } });
+}
+
+/** Fill in a deferred interaction response. */
+export async function editOriginalResponse(
+	applicationId: string,
+	interactionToken: string,
+	message: DiscordMessage
+): Promise<boolean> {
+	const response = await fetch(
+		`${API}/webhooks/${applicationId}/${interactionToken}/messages/@original`,
+		{ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: body(message) }
+	);
+	return response.ok;
+}
+
+/**
+ * Send a direct message as the bot. Returns false when Discord refuses, which
+ * is normal when the user blocks DMs or shares no server with the bot.
+ */
+export async function sendDirectMessage(
+	botToken: string,
+	discordUserId: string,
+	message: DiscordMessage
+): Promise<boolean> {
+	const headers = { 'Content-Type': 'application/json', Authorization: `Bot ${botToken}` };
+	const channelResponse = await fetch(`${API}/users/@me/channels`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({ recipient_id: discordUserId })
+	});
+	if (!channelResponse.ok) return false;
+	const channel = (await channelResponse.json()) as { id?: string };
+	if (!channel.id) return false;
+
+	const messageResponse = await fetch(`${API}/channels/${channel.id}/messages`, {
+		method: 'POST',
+		headers,
+		body: body(message)
+	});
+	return messageResponse.ok;
+}
