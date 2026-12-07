@@ -61,6 +61,40 @@ export async function lookupCharacterSeason(
 	return { season, result };
 }
 
+export interface CharacterSummary {
+	/** The name as Battle.net writes it. */
+	name: string;
+	className: string | null;
+}
+
+/**
+ * Battle.net's summary of a character: whether it exists, and its name and
+ * class. Null when there is no such character (or its profile is hidden);
+ * throws when Battle.net fails.
+ */
+export async function lookupCharacterSummary(
+	region: string,
+	realm: string,
+	name: string
+): Promise<CharacterSummary | null> {
+	if (!REGIONS.has(region)) return null;
+	const realmPart = encodeURIComponent(realmSlug(realm));
+	const namePart = encodeURIComponent(name.trim().toLowerCase());
+	const read = blizzardReader(region, 'profile');
+	const json = await read(`/profile/wow/character/${realmPart}/${namePart}`);
+	if (!json || typeof json !== 'object') return null;
+	const root = json as { name?: unknown; character_class?: { name?: unknown } };
+	return {
+		name: typeof root.name === 'string' && root.name ? root.name : name.trim(),
+		className: typeof root.character_class?.name === 'string' ? root.character_class.name : null
+	};
+}
+
+/** A character Battle.net has, with no Mythic+ runs this season: score 0. */
+export function emptyProfile(summary: CharacterSummary): SeasonProfile {
+	return { score: 0, runs: [], color: null, name: summary.name, className: summary.className };
+}
+
 export function runsFromProfile(profile: SeasonProfile, fallbackName: string): CharacterRuns {
 	return {
 		name: profile.name ?? fallbackName,
@@ -72,8 +106,9 @@ export function runsFromProfile(profile: SeasonProfile, fallbackName: string): C
 }
 
 /**
- * Null when the character has no Mythic+ runs this season, can't be found,
- * or Battle.net is unavailable.
+ * A character's score and best runs this season. A character with no runs
+ * this season (every character, early in a season) has score 0 and no runs.
+ * Null when there is no such character or Battle.net is unavailable.
  */
 export async function fetchCharacterRuns(
 	region: string,
@@ -81,7 +116,10 @@ export async function fetchCharacterRuns(
 	name: string
 ): Promise<CharacterRuns | null> {
 	const { result } = await lookupCharacterSeason(region, realm, name);
-	return result.status === 'ok' ? runsFromProfile(result.profile, name.trim()) : null;
+	if (result.status === 'ok') return runsFromProfile(result.profile, name.trim());
+	if (result.status === 'error') return null;
+	const summary = await lookupCharacterSummary(region, realm, name).catch(() => null);
+	return summary ? runsFromProfile(emptyProfile(summary), name.trim()) : null;
 }
 
 /** The newer of two stored copies of a character's runs. */
@@ -95,6 +133,11 @@ export function newerCopy(a: RunsCopy | null, b: RunsCopy | null): RunsCopy | nu
  * score rows. `previous` adds a stored copy of the runs kept elsewhere (a
  * character page snapshot); the newer copy is used. A failed store is
  * logged, not thrown: the lookup itself still answers.
+ *
+ * A character with no runs this season answers `ok` with score 0 and no
+ * runs, once Battle.net confirms the character exists; it is stored with
+ * no score, as guild lookups store it. `none` means there is no such
+ * character, and nothing is stored, so a misspelt name isn't kept.
  */
 export async function checkCharacter(
 	key: CharacterKey,
@@ -115,13 +158,22 @@ export async function checkCharacter(
 	]);
 	if (result.status === 'error') return result;
 	const profile = result.status === 'ok' ? result.profile : null;
+	let summary: CharacterSummary | null = null;
+	if (!profile) {
+		try {
+			summary = await lookupCharacterSummary(key.region, key.realm, key.name);
+		} catch {
+			return { status: 'error' };
+		}
+		if (!summary) return { status: 'none' };
+	}
 	try {
 		await saveCharacterLookups(
 			[
 				{
 					key,
-					displayName: profile?.name ?? opts.displayName ?? key.name,
-					className: opts.className ?? profile?.className ?? null,
+					displayName: profile?.name ?? summary?.name ?? opts.displayName ?? key.name,
+					className: opts.className ?? profile?.className ?? summary?.className ?? null,
 					specName: opts.specName ?? null,
 					previous: newerCopy(stored, opts.previous ?? null),
 					profile
@@ -133,7 +185,7 @@ export async function checkCharacter(
 	} catch (error) {
 		console.error('[characterRuns] could not store the lookup:', error);
 	}
-	return result;
+	return profile ? result : { status: 'ok', profile: emptyProfile(summary!) };
 }
 
 /**
