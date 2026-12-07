@@ -50,8 +50,8 @@
 						toast.error('No runs found for this character.');
 						apiPopup.set(false);
 					} else {
-						logClientError('apiForm', 'Failed to fetch Raider.io runs', runsResult.status);
-						toast.error('Failed to fetch data from Raider.io');
+						logClientError('apiForm', 'Failed to fetch runs', runsResult.status);
+						toast.error('Could not load runs from Battle.net. Try again shortly.');
 					}
 				});
 				fetchWowSummary<BlizzardCharacterFull>(region, realm, characterName).then(
@@ -118,9 +118,7 @@
 		<Card.Root class="api-dialog w-full max-w-md rounded-lg" size="sm">
 			<Card.Header class="api-dialog-head border-b">
 				<Card.Title class="api-dialog-title">Import character</Card.Title>
-				<p class="api-dialog-copy">
-					Powered by <a class="api-link" href="https://raider.io">Raider.io</a>
-				</p>
+				<p class="api-dialog-copy">Best runs this season, from Battle.net</p>
 			</Card.Header>
 
 			<Card.Content class="api-dialog-content">
@@ -223,13 +221,6 @@
 		line-height: 1.45;
 		color: hsl(var(--muted-foreground));
 		margin: 0;
-	}
-
-	:global(.api-link) {
-		color: hsl(var(--link));
-		font-weight: 500;
-		text-decoration: underline;
-		text-underline-offset: 3px;
 	}
 
 	:global(.api-dialog-content) {

@@ -120,8 +120,8 @@
 			toast.error('No runs found for this character.');
 			apiPopup.set(false);
 		} else {
-			logClientError('keystoneTable', 'Failed to fetch Raider.io runs', runsResult.status);
-			toast.error('Failed to fetch data from Raider.io');
+			logClientError('keystoneTable', 'Failed to fetch runs', runsResult.status);
+			toast.error('Could not load runs from Battle.net. Try again shortly.');
 		}
 
 		if (summaryResult.kind === 'ok') {
