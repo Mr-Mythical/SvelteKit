@@ -20,7 +20,7 @@
 	import type { AnnotationOptions } from 'chartjs-plugin-annotation';
 	import type { CastEvent, Series, Player, DeathEvent, BossAbility } from '$lib/types/apiTypes';
 	import { backgroundColorPlugin } from '$lib/ui/chartCanvasPlugin';
-	import { abilityColors, classColors, getClassColor } from '$lib/ui/classColors';
+	import { abilityColors, classColorVar, classColors } from '$lib/ui/classColors';
 	import { buildBossAbilityGroups } from '$lib/ui/abilityMetadata';
 	import { Label } from '$lib/components/ui/label/index';
 	import * as RadioGroup from '$lib/components/ui/radio-group/index';
@@ -400,7 +400,7 @@
 	}
 
 	function getDeathClassColor(className?: string): string {
-		return getClassColor(className);
+		return classColorVar(className);
 	}
 
 	let indexOffset = 0;

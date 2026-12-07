@@ -10,7 +10,7 @@
 	import { fetchRuns } from '$lib/data/characterData';
 	import { myWowCharacters } from '$lib/data/myWowCharacters';
 	import { activeCharacter, wowSummaryStore } from '$lib/stores/calculator';
-	import { getClassColor } from '$lib/ui/classColors';
+	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
 	import { DISCORD_URL } from '$lib/data/addons';
@@ -270,7 +270,7 @@
 								<a
 									class="goal-name"
 									href={calculatorHref(goal)}
-									style={`color: ${getClassColor(goal.className, 'inherit')};`}
+									style={`color: ${classColorVar(goal.className, 'inherit')};`}
 									title="Open in calculator"
 								>
 									{capitalize(goal.characterName)}

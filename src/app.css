@@ -114,6 +114,26 @@
 		--progress: 126 75% 81%;
 		--link: 348 80% 35%;
 		--radius: 0.5rem;
+
+		/*
+		 * Class colours for names and dots on the page (`classColorVar`). Light
+		 * mode: each official colour darkened in its own hue to 4.5:1 on --card.
+		 * Dark mode uses the official colours. Charts and the share image draw
+		 * on dark and use the official colours directly.
+		 */
+		--class-death-knight: #c41e3a;
+		--class-demon-hunter: #a330c9;
+		--class-druid: #ab5203;
+		--class-evoker: #077865;
+		--class-hunter: #527606;
+		--class-mage: #01748d;
+		--class-monk: #007b46;
+		--class-paladin: #a94977;
+		--class-priest: #6a6a6a;
+		--class-rogue: #746d06;
+		--class-shaman: #0369cf;
+		--class-warlock: #615fc1;
+		--class-warrior: #8b6336;
 	}
 
 	.dark {
@@ -139,6 +159,20 @@
 		--ring: 19 49% 60%;
 		--progress: 126 75% 19%;
 		--link: 348 80% 65%;
+
+		--class-death-knight: #c41e3a;
+		--class-demon-hunter: #a330c9;
+		--class-druid: #ff7d0a;
+		--class-evoker: #33937f;
+		--class-hunter: #aad372;
+		--class-mage: #3fc7eb;
+		--class-monk: #00ff96;
+		--class-paladin: #f48cba;
+		--class-priest: #ffffff;
+		--class-rogue: #fff468;
+		--class-shaman: #0070dd;
+		--class-warlock: #8788ee;
+		--class-warrior: #c69b6d;
 	}
 }
 

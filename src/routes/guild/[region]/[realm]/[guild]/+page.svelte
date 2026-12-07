@@ -5,7 +5,7 @@
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import SEO from '../../../../../components/seo.svelte';
 	import Footer from '../../../../../components/layout/footer.svelte';
-	import { getClassColor } from '$lib/ui/classColors';
+	import { classColorVar } from '$lib/ui/classColors';
 	import { track } from '$lib/analytics/client';
 	import { logClientError } from '$lib/clientLog';
 	import { isBotUserAgent } from '$lib/bots';
@@ -235,7 +235,7 @@
 						<a
 							class="member"
 							href={entry.href}
-							style={`--class-color: ${getClassColor(entry.className, 'currentColor')};`}
+							style={`--class-color: ${classColorVar(entry.className, 'currentColor')};`}
 						>
 							{entry.displayName}
 						</a>
@@ -296,7 +296,7 @@
 									<a class="chip" href={g.href}>
 										<span
 											class="class-dot"
-											style={`background: ${getClassColor(g.className, 'currentColor')};`}
+											style={`background: ${classColorVar(g.className, 'currentColor')};`}
 											aria-hidden="true"
 										></span>
 										{g.displayName}
@@ -350,7 +350,7 @@
 									<a
 										class="member"
 										href={entry.href}
-										style={`--class-color: ${getClassColor(entry.className, 'currentColor')};`}
+										style={`--class-color: ${classColorVar(entry.className, 'currentColor')};`}
 										>{entry.displayName}</a
 									>
 									{#if entry.specName || entry.className}
@@ -397,7 +397,7 @@
 							<a class="chip" href={m.href}>
 								<span
 									class="class-dot"
-									style={`background: ${getClassColor(m.className, 'currentColor')};`}
+									style={`background: ${classColorVar(m.className, 'currentColor')};`}
 									aria-hidden="true"
 								></span>
 								{m.displayName}
@@ -646,15 +646,11 @@
 		color: hsl(var(--muted-foreground));
 	}
 
-	/* Names in class colour; toned toward the text colour in light mode so white and yellow stay readable. */
+	/* Names in class colour (app.css darkens the light-mode shades so they stay readable). */
 	.member {
 		font-weight: 600;
 		color: var(--class-color, inherit);
 		text-decoration: none;
-	}
-
-	:global(html:not(.dark)) .member {
-		color: color-mix(in oklab, var(--class-color, currentColor) 55%, hsl(var(--foreground)));
 	}
 
 	.member:hover {

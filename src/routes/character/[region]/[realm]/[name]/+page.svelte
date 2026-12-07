@@ -6,7 +6,7 @@
 	import RefreshIcon from '@lucide/svelte/icons/refresh-cw';
 	import SEO from '../../../../../components/seo.svelte';
 	import Footer from '../../../../../components/layout/footer.svelte';
-	import { getClassColor } from '$lib/ui/classColors';
+	import { classColorVar } from '$lib/ui/classColors';
 	import { track } from '$lib/analytics/client';
 	import { logClientError } from '$lib/clientLog';
 	import { planKeysForGoal } from '$lib/calculations/goalPlan';
@@ -38,7 +38,7 @@
 	const runs = $derived(profile.data.runs);
 	const key = $derived(profile.key);
 
-	const classColor = $derived(getClassColor(armory.characterClass, 'inherit'));
+	const classColor = $derived(classColorVar(armory.characterClass, 'inherit'));
 	const guildHref = $derived.by(() => {
 		const guild = armory.guild;
 		if (!guild) return null;
@@ -422,7 +422,7 @@
 									<a class="chip" href={alt.href} title={alt.realmName}>
 										<span
 											class="class-dot"
-											style={`background: ${getClassColor(alt.className, 'currentColor')};`}
+											style={`background: ${classColorVar(alt.className, 'currentColor')};`}
 											aria-hidden="true"
 										></span>
 										{alt.name}
@@ -699,7 +699,7 @@
 						<a class="chip" href={mate.href}>
 							<span
 								class="class-dot"
-								style={`background: ${getClassColor(mate.className, 'currentColor')};`}
+								style={`background: ${classColorVar(mate.className, 'currentColor')};`}
 								aria-hidden="true"
 							></span>
 							{mate.displayName}

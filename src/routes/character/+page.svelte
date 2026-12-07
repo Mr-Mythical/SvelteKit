@@ -7,7 +7,7 @@
 	import RealmCombobox from '../../components/combobox/realmCombobox.svelte';
 	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { myWowCharacters } from '$lib/data/myWowCharacters';
-	import { getClassColor } from '$lib/ui/classColors';
+	import { classColorVar } from '$lib/ui/classColors';
 	import { characterPath } from '$lib/calculations/characterProfile';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 
@@ -99,7 +99,7 @@
 						<a class="chip" href={characterPath(c.region, c.realm, c.characterName)}>
 							<span
 								class="class-dot"
-								style={`background: ${getClassColor(c.className, 'currentColor')};`}
+								style={`background: ${classColorVar(c.className, 'currentColor')};`}
 								aria-hidden="true"
 							></span>
 							{c.characterName}

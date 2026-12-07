@@ -16,13 +16,35 @@ export const classColors: Record<string, string> = {
 	Warrior: '#C69B6D'
 };
 
+/** The `classColors` key for a class name in any spelling ("Death Knight", "death-knight", "DEATHKNIGHT"). */
+function classKey(className?: string | null): string | null {
+	if (!className) return null;
+	const compact = className.replace(/[\s_-]/g, '').toLowerCase();
+	return Object.keys(classColors).find((name) => name.toLowerCase() === compact) ?? null;
+}
+
+/**
+ * The official class colour. For canvas charts and the share image, which
+ * always draw on a dark background. Page text and dots use `classColorVar`.
+ */
 export function getClassColor(className?: string | null, fallback = 'inherit'): string {
-	if (!className) return fallback;
-	const compactClassName = className.replace(/[\s_-]/g, '').toLowerCase();
-	const matchedClass = Object.entries(classColors).find(
-		([name]) => name.toLowerCase() === compactClassName
-	);
-	return matchedClass?.[1] ?? fallback;
+	const key = classKey(className);
+	return key ? classColors[key] : fallback;
+}
+
+/** `DeathKnight` → `death-knight`, the suffix of the class's CSS variable. */
+export function classSlug(key: string): string {
+	return key.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+/**
+ * Class colour for names and dots on the page: a CSS variable from app.css
+ * that is the official colour in dark mode and a darker shade of the same
+ * hue in light mode, where the official yellows, greens and white can't be read.
+ */
+export function classColorVar(className?: string | null, fallback = 'inherit'): string {
+	const key = classKey(className);
+	return key ? `var(--class-${classSlug(key)})` : fallback;
 }
 
 export const abilityColors: Record<number, string> = {};

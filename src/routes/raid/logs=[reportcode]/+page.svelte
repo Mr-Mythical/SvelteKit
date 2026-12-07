@@ -34,7 +34,7 @@
 	import { logClientError } from '$lib/clientLog';
 	import { RaidDifficulty } from '$lib/raidDifficulty';
 	import { bosses } from '$lib/types/bossData';
-	import { getClassColor } from '$lib/ui/classColors';
+	import { classColorVar } from '$lib/ui/classColors';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 
 	let reportURL: string = $state('');
@@ -853,7 +853,7 @@
 													<TableCell class="font-medium"
 														>{formatRelativeTimestamp(event.timestamp)}</TableCell
 													>
-													<TableCell style={`color: ${getClassColor(event.targetClass)};`}>
+													<TableCell style={`color: ${classColorVar(event.targetClass)};`}>
 														{event.targetName}
 													</TableCell>
 												</TableRow>

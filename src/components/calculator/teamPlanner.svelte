@@ -10,7 +10,7 @@
 	import RealmCombobox from '../combobox/realmCombobox.svelte';
 	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { myWowCharacters } from '$lib/data/myWowCharacters';
-	import { getClassColor } from '$lib/ui/classColors';
+	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
 	import {
@@ -276,7 +276,7 @@
 							<a
 								class="member-name member-link"
 								href={characterPath(member.region, member.realm, member.name)}
-								style={`color: ${getClassColor(member.className, 'inherit')};`}
+								style={`color: ${classColorVar(member.className, 'inherit')};`}
 							>
 								{capitalize(member.name)}
 							</a>
@@ -349,7 +349,7 @@
 					<div class="roster-list">
 						{#each rosterOptions as option (option.key)}
 							<button type="button" class="chip" onclick={() => addKey(option.key)}>
-								<span style={`color: ${getClassColor(option.className, 'inherit')};`}>
+								<span style={`color: ${classColorVar(option.className, 'inherit')};`}>
 									{capitalize(option.label)}
 								</span>
 							</button>

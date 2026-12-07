@@ -17,7 +17,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { toast } from 'svelte-sonner';
 	import { myWowCharacters, type MyWowCharacter } from '$lib/data/myWowCharacters';
-	import { getClassColor } from '$lib/ui/classColors';
+	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
 
 	export type GearingRosterPick = {
@@ -190,7 +190,7 @@
 							<span class="bnet-char-main">
 								<span
 									class="bnet-char-name"
-									style={`color: ${getClassColor(char.className, 'inherit')};`}
+									style={`color: ${classColorVar(char.className, 'inherit')};`}
 								>
 									{displayName(char.characterName)}
 								</span>
