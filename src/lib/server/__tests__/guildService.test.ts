@@ -15,6 +15,8 @@ vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: vi.fn() }));
 
 import {
+	errorCode,
+	GuildLoadError,
 	JOB_MEMBER_FRESH_MS,
 	loadGuild,
 	MEMBER_FRESH_MS,
@@ -104,6 +106,54 @@ describe('loadGuild', () => {
 		expect(
 			await loadGuild(key, { now, readers: { profile: profileReader('other'), gameData } })
 		).toEqual({ kind: 'missing' });
+	});
+
+	it('says which step failed: Battle.net, with its status, or saving the roster', async () => {
+		db.getGuild.mockResolvedValue(null);
+		const blizzard503 = vi.fn(async () => {
+			throw new Error('Blizzard 503 for /data/wow/guild/tarren-mill/pugs-anonymous');
+		});
+		const fetchFailure = await loadGuild(key, {
+			now,
+			readers: { profile: blizzard503, gameData }
+		}).catch((error: unknown) => error);
+		expect(fetchFailure).toBeInstanceOf(GuildLoadError);
+		expect(fetchFailure).toMatchObject({ step: 'battlenet', code: '503' });
+
+		const postgresError = Object.assign(new Error('canceling statement due to statement timeout'), {
+			code: '57014'
+		});
+		db.saveGuildRoster.mockRejectedValueOnce(postgresError);
+		const saveFailure = await loadGuild(key, {
+			now,
+			readers: { profile: profileReader(), gameData }
+		}).catch((error: unknown) => error);
+		expect(saveFailure).toMatchObject({ step: 'save', code: '57014' });
+	});
+});
+
+describe('errorCode', () => {
+	it('finds a Postgres code under a Drizzle wrapper, never showing the query', () => {
+		const cause = Object.assign(new Error('duplicate key value'), { code: '23505' });
+		const wrapped = Object.assign(new Error('Failed query: insert into "guild_members" ...'), {
+			name: 'DrizzleQueryError',
+			cause
+		});
+		expect(errorCode(wrapped)).toBe('23505');
+	});
+
+	it('names runtime errors by a known message or their name', () => {
+		expect(errorCode(new Error('Network connection lost.'))).toBe('NETWORK_LOST');
+		expect(errorCode(new Error('Too many subrequests.'))).toBe('TOO_MANY_SUBREQUESTS');
+		expect(errorCode(Object.assign(new Error('x'), { name: 'AbortError' }))).toBe('AbortError');
+		expect(errorCode(Object.assign(new Error('closed'), { code: 'CONNECTION_CLOSED' }))).toBe(
+			'CONNECTION_CLOSED'
+		);
+		const query = Object.assign(new Error('Failed query: select 1 -- timeout'), {
+			name: 'DrizzleQueryError'
+		});
+		expect(errorCode(query)).toBe('unknown');
+		expect(errorCode('nope')).toBe('unknown');
 	});
 });
 

@@ -47,6 +47,67 @@ export function blizzardReaders(region: string): Readers {
 	};
 }
 
+/**
+ * Why a guild couldn't be loaded: Battle.net didn't answer, or storing the
+ * roster it sent failed. `code` is safe to show: Battle.net's HTTP status, a
+ * Postgres error code, or the name of the error.
+ */
+export class GuildLoadError extends Error {
+	constructor(
+		readonly step: 'battlenet' | 'save',
+		readonly code: string,
+		cause: unknown
+	) {
+		super(`guild ${step} failed (${code})`, { cause });
+		this.name = 'GuildLoadError';
+	}
+}
+
+/** Error names that say nothing about the cause. */
+const GENERIC_NAMES = new Set(['Error', 'DrizzleQueryError', 'GuildLoadError', 'TypeError']);
+
+/** Runtime errors known by their message, which is never shown as it is. */
+const KNOWN_MESSAGES: [RegExp, string][] = [
+	[/network connection lost/i, 'NETWORK_LOST'],
+	[/too many subrequests/i, 'TOO_MANY_SUBREQUESTS'],
+	[/timed out|timeout/i, 'TIMEOUT'],
+	[/exceeded/i, 'LIMIT_EXCEEDED']
+];
+
+/**
+ * A short code for an error, safe to show: a Postgres SQLSTATE or postgres.js
+ * code (e.g. 57014, CONNECTION_CLOSED), Battle.net's HTTP status, or a known
+ * runtime error. Looks through wrappers such as Drizzle's, whose message holds
+ * the query and its values and is never used.
+ */
+export function errorCode(error: unknown): string {
+	if (error instanceof GuildLoadError) return error.code;
+	const chain: Record<string, unknown>[] = [];
+	for (
+		let e = error;
+		e && typeof e === 'object' && chain.length < 5;
+		e = (e as { cause?: unknown }).cause
+	) {
+		chain.push(e as Record<string, unknown>);
+	}
+	for (const e of chain) {
+		if (typeof e.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(e.code)) return e.code;
+	}
+	for (const e of chain) {
+		const message = typeof e.message === 'string' ? e.message : '';
+		if (message.startsWith('Failed query:')) continue;
+		const status = message.match(/^Blizzard (\d{3}) /);
+		if (status) return status[1];
+		for (const [pattern, code] of KNOWN_MESSAGES) if (pattern.test(message)) return code;
+	}
+	for (const e of chain) {
+		if (typeof e.name === 'string' && /^\w{1,40}$/.test(e.name) && !GENERIC_NAMES.has(e.name)) {
+			return e.name;
+		}
+	}
+	return 'unknown';
+}
+
 export type LoadedGuild =
 	| { kind: 'ok'; guild: GuildRow; stale: boolean }
 	/** Found under another slug (e.g. without an apostrophe): send the visitor there. */
@@ -85,12 +146,16 @@ export async function loadGuild(
 		);
 	} catch (error) {
 		if (stored) return serveStored(stored);
-		throw error;
+		throw new GuildLoadError('battlenet', errorCode(error), error);
 	}
 	if (!fetched) return stored ? serveStored(stored) : { kind: 'missing' };
 	if (fetched.slug !== key.slug) return { kind: 'moved', key: { ...key, slug: fetched.slug } };
 
-	await saveGuildRoster(key, fetched, now, db);
+	try {
+		await saveGuildRoster(key, fetched, now, db);
+	} catch (error) {
+		throw new GuildLoadError('save', errorCode(error), error);
+	}
 	const saved = await getGuild(key, db);
 	return saved ? { kind: 'ok', guild: saved, stale: false } : { kind: 'missing' };
 }
