@@ -23,3 +23,21 @@ export async function dbOperation<T>(label: string, fn: () => Promise<T>): Promi
 		throw error;
 	}
 }
+
+/**
+ * Most values to send in one statement. On Cloudflare a 900-member guild
+ * roster written in one insert (about 8,000 values, some 150 KB) had its
+ * database connection closed (CONNECTION_CLOSED), while a 109-member roster
+ * (about 1,000 values) saved fine. Bulk writes stay within the size that works.
+ */
+export const MAX_STATEMENT_VALUES = 800;
+
+/** Rows in chunks of at most MAX_STATEMENT_VALUES values, counting the first row's fields. */
+export function statementChunks<T extends object>(rows: T[]): T[][] {
+	if (rows.length === 0) return [];
+	const columns = Math.max(1, Object.keys(rows[0]).length);
+	const size = Math.max(1, Math.floor(MAX_STATEMENT_VALUES / columns));
+	const chunks: T[][] = [];
+	for (let i = 0; i < rows.length; i += size) chunks.push(rows.slice(i, i + size));
+	return chunks;
+}

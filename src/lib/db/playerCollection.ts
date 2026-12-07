@@ -12,7 +12,7 @@ import {
 	leaderboardRunMembers,
 	leaderboardRuns
 } from './userSchema';
-import { dbOperation } from './_helpers';
+import { dbOperation, statementChunks } from './_helpers';
 import type { CharacterKey, UserDb } from './characterSnapshots';
 import type { LeaderboardRun } from '$lib/server/leaderboards';
 import { specById } from '$lib/data/specIds';
@@ -51,10 +51,6 @@ export function saveCollectorState(region: string, state: CollectorState): Promi
 	});
 }
 
-// Rows per insert statement, well under Postgres' 65,535 parameter limit.
-const RUN_CHUNK = 1000;
-const ROW_CHUNK = 2000;
-
 export const hiddenFilter = (region: unknown, realm: unknown, name: unknown) =>
 	sql`not exists (select 1 from character_hidden h where h.region = ${region} and h.realm = ${realm} and h.name = ${name})`;
 
@@ -79,20 +75,20 @@ export function saveLeaderboardRuns(
 		for (const run of runs) unique.set(runKey(run.dungeonId, run.completedAt, run.durationMs), run);
 		const allRuns = [...unique.values()];
 
+		const runRows = allRuns.map((run) => ({
+			region,
+			period,
+			dungeonId: run.dungeonId,
+			keystoneLevel: run.keystoneLevel,
+			durationMs: run.durationMs,
+			completedAt: run.completedAt
+		}));
+
 		const ids = new Map<string, number>();
-		for (let i = 0; i < allRuns.length; i += RUN_CHUNK) {
+		for (const chunk of statementChunks(runRows)) {
 			const stored = await db
 				.insert(leaderboardRuns)
-				.values(
-					allRuns.slice(i, i + RUN_CHUNK).map((run) => ({
-						region,
-						period,
-						dungeonId: run.dungeonId,
-						keystoneLevel: run.keystoneLevel,
-						durationMs: run.durationMs,
-						completedAt: run.completedAt
-					}))
-				)
+				.values(chunk)
 				.onConflictDoUpdate({
 					target: [
 						leaderboardRuns.region,
@@ -135,18 +131,15 @@ export function saveLeaderboardRuns(
 		}
 
 		const memberRows = [...members.values()];
-		for (let i = 0; i < memberRows.length; i += ROW_CHUNK) {
-			await db
-				.insert(leaderboardRunMembers)
-				.values(memberRows.slice(i, i + ROW_CHUNK))
-				.onConflictDoNothing();
+		for (const chunk of statementChunks(memberRows)) {
+			await db.insert(leaderboardRunMembers).values(chunk).onConflictDoNothing();
 		}
 
 		const characterRows = [...seen.values()];
-		for (let i = 0; i < characterRows.length; i += ROW_CHUNK) {
+		for (const chunk of statementChunks(characterRows)) {
 			await db
 				.insert(knownCharacters)
-				.values(characterRows.slice(i, i + ROW_CHUNK))
+				.values(chunk)
 				.onConflictDoUpdate({
 					target: [knownCharacters.region, knownCharacters.realm, knownCharacters.name],
 					set: {

@@ -14,7 +14,7 @@ import {
 	guilds,
 	knownCharacters
 } from './userSchema';
-import { dbOperation } from './_helpers';
+import { dbOperation, statementChunks } from './_helpers';
 import { hiddenFilter } from './playerCollection';
 import type { CharacterKey, UserDb } from './characterSnapshots';
 import type { BestRun } from '$lib/calculations/goalPlan';
@@ -26,7 +26,6 @@ import { weekStartFor } from '$lib/calculations/goalPlan';
 /** Max level this expansion: only these members are ranked and looked up. */
 export const GUILD_MIN_LEVEL = 90;
 
-const ROW_CHUNK = 1000;
 /** A score this old or older is no baseline for "this week". */
 const BASELINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -99,8 +98,8 @@ export function saveGuildRoster(
 				level: m.level,
 				rank: m.rank
 			}));
-			for (let i = 0; i < rows.length; i += ROW_CHUNK) {
-				await tx.insert(guildMembers).values(rows.slice(i, i + ROW_CHUNK));
+			for (const chunk of statementChunks(rows)) {
+				await tx.insert(guildMembers).values(chunk);
 			}
 
 			const known = members
@@ -114,10 +113,10 @@ export function saveGuildRoster(
 					level: m.level,
 					lastSeenAt: now
 				}));
-			for (let i = 0; i < known.length; i += ROW_CHUNK) {
+			for (const chunk of statementChunks(known)) {
 				await tx
 					.insert(knownCharacters)
-					.values(known.slice(i, i + ROW_CHUNK))
+					.values(chunk)
 					.onConflictDoUpdate({
 						target: [knownCharacters.region, knownCharacters.realm, knownCharacters.name],
 						set: {
