@@ -37,8 +37,8 @@
 		<p class="page-eyebrow">Guild lookup</p>
 		<h1 class="page-title">Who in your guild pushed most this week?</h1>
 		<p class="page-lede">
-			A Mythic+ leaderboard for every max-level member, this week's biggest gains, and the keys that
-			help the most members, on one page you can share.
+			A Mythic+ leaderboard for every max-level member and this week's biggest gains, on one page
+			you can share.
 		</p>
 	</header>
 

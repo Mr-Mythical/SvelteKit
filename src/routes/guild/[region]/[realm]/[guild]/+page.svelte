@@ -10,14 +10,7 @@
 	import { track } from '$lib/analytics/client';
 	import { logClientError } from '$lib/clientLog';
 	import { isBotUserAgent } from '$lib/bots';
-	import { KEYSTONE_SCORING } from '$lib/calculations/keystoneCalculations';
-	import {
-		guildKeysAtLevel,
-		KEY_REACH,
-		suggestGuildLevel,
-		teamLinkFor,
-		type GuildKey
-	} from '$lib/calculations/guildView';
+	import type { GuildKey } from '$lib/calculations/guildView';
 
 	let { data } = $props();
 
@@ -30,12 +23,8 @@
 	);
 
 	const BOARD_TOP = 25;
-	const KEY_ROWS = 6;
-	const CHIPS_PER_KEY = 8;
 	/** Refresh calls per visit: 20 members each, enough for a very large guild. */
 	const MAX_ROUNDS = 60;
-	const MIN_LEVEL = KEYSTONE_SCORING.MIN_TIMED_LEVEL;
-	const MAX_LEVEL = KEYSTONE_SCORING.MAX_LEVEL_SEARCH;
 
 	let showAll = $state(false);
 	const board = $derived(showAll ? view.leaderboard : view.leaderboard.slice(0, BOARD_TOP));
@@ -43,19 +32,6 @@
 		Math.round(view.leaderboard.reduce((sum, e) => sum + (e.weekGain ?? 0), 0))
 	);
 	const waiting = $derived(view.maxLevelCount - view.leaderboard.length - view.unscored.length);
-
-	// Key plan: follows the guild's usual level until the visitor picks one.
-	let chosenLevel = $state<number | null>(null);
-	const level = $derived(chosenLevel ?? suggestGuildLevel(view.players));
-	const keyRows = $derived(
-		guildKeysAtLevel(view.players, level)
-			.filter((row) => row.gainers.length > 0)
-			.slice(0, KEY_ROWS)
-	);
-
-	function stepLevel(delta: number) {
-		chosenLevel = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, level + delta));
-	}
 
 	/** Gains count from the reset, or from when the guild was first opened here. */
 	const gainsSince = $derived.by(() => {
@@ -132,7 +108,6 @@
 	$effect(() => {
 		void guildId;
 		untrack(() => {
-			chosenLevel = null;
 			showAll = false;
 			if (data.view.pendingCount > 0 && !isBotUserAgent(navigator.userAgent)) {
 				void fill(data.key);
@@ -146,7 +121,7 @@
 
 	const seoTitle = $derived(`${guild.name} Mythic+ Leaderboard | Mr. Mythical`);
 	const seoDescription = $derived(
-		`Mythic+ leaderboard for ${guild.name} on ${guild.realmName} (${regionLabel}): scores, this week's top gains, and the keys that help the most members.`
+		`Mythic+ leaderboard for ${guild.name} on ${guild.realmName} (${regionLabel}): every max-level member's score, best timed key and this week's gains.`
 	);
 </script>
 
@@ -254,74 +229,6 @@
 				No score gained yet this week. Gains show up once members time keys and their scores are
 				checked again, at least twice a day while the page is in use.
 			</p>
-		{/if}
-	</section>
-
-	<!-- Key plan -->
-	<section class="section" aria-labelledby="keys-heading">
-		<div class="section-head">
-			<h2 id="keys-heading" class="section-title">Keys that help the most members</h2>
-			<div class="stepper" role="group" aria-label="Key level">
-				<button
-					type="button"
-					class="step"
-					aria-label="Lower key level"
-					disabled={level <= MIN_LEVEL}
-					onclick={() => stepLevel(-1)}>−</button
-				>
-				<span class="step-value tabular" aria-live="polite">+{level}</span>
-				<button
-					type="button"
-					class="step"
-					aria-label="Higher key level"
-					disabled={level >= MAX_LEVEL}
-					onclick={() => stepLevel(1)}>+</button
-				>
-			</div>
-		</div>
-		<p class="section-note intro">
-			Members who gain score by timing each dungeon at +{level}. Members whose usual key is more
-			than {KEY_REACH} levels lower are left out.
-		</p>
-		{#if keyRows.length > 0}
-			<ul class="key-list">
-				{#each keyRows as row (row.dungeon)}
-					<li class="key-item">
-						<div class="key-head">
-							<p class="key-name">{row.dungeon}</p>
-							<p class="key-total muted tabular">
-								{row.gainers.length}
-								{row.gainers.length === 1 ? 'member' : 'members'} · +{fmt(row.total)} score in total
-							</p>
-							<a class="section-link" href={teamLinkFor(row, level)}>Plan this key</a>
-						</div>
-						<ul class="chips">
-							{#each row.gainers.slice(0, CHIPS_PER_KEY) as g (g.key)}
-								<li>
-									<a class="chip" href={g.href}>
-										<span
-											class="class-dot"
-											style={`background: ${classColorVar(g.className, 'currentColor')};`}
-											aria-hidden="true"
-										></span>
-										{g.displayName}
-										<span class="chip-count tabular">+{fmt(g.gain)}</span>
-									</a>
-								</li>
-							{/each}
-							{#if row.gainers.length > CHIPS_PER_KEY}
-								<li class="chip-more muted">and {row.gainers.length - CHIPS_PER_KEY} more</li>
-							{/if}
-						</ul>
-					</li>
-				{/each}
-			</ul>
-		{:else if view.players.length === 0}
-			<p class="empty">
-				Member runs are still loading. Dungeons show up here once members' best runs are known.
-			</p>
-		{:else}
-			<p class="empty">No member gains score from a +{level}. Try a higher key.</p>
 		{/if}
 	</section>
 
@@ -578,10 +485,8 @@
 	}
 
 	.btn:focus-visible,
-	.step:focus-visible,
 	.chip:focus-visible,
 	.member:focus-visible,
-	.section-link:focus-visible,
 	.unscored summary:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 2px;
@@ -616,17 +521,6 @@
 		margin: 0;
 		font-size: 0.875rem;
 		color: hsl(var(--muted-foreground));
-	}
-
-	.section-note.intro {
-		margin-bottom: 8px;
-	}
-
-	.section-link {
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: hsl(var(--link));
-		text-underline-offset: 3px;
 	}
 
 	.body-text {
@@ -672,7 +566,6 @@
 	}
 
 	.gain-list,
-	.key-list,
 	.chips {
 		list-style: none;
 		margin: 0;
@@ -714,60 +607,6 @@
 		color: hsl(var(--muted-foreground));
 	}
 
-	.stepper {
-		display: inline-flex;
-		align-items: center;
-		border: 1px solid hsl(var(--border));
-		border-radius: 6px;
-	}
-
-	.step {
-		width: 40px;
-		min-height: 40px;
-		border: none;
-		background: transparent;
-		color: hsl(var(--foreground));
-		font-size: 1.125rem;
-		cursor: pointer;
-	}
-
-	.step:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-
-	.step-value {
-		min-width: 44px;
-		text-align: center;
-		font-weight: 700;
-	}
-
-	.key-item {
-		padding: 14px 0;
-		border-top: 1px solid hsl(var(--border));
-	}
-
-	.key-head {
-		display: flex;
-		align-items: baseline;
-		gap: 6px 16px;
-		flex-wrap: wrap;
-		margin-bottom: 10px;
-	}
-
-	.key-name {
-		margin: 0;
-		font-family: var(--font-heading);
-		font-size: 1.0625rem;
-		font-weight: 600;
-	}
-
-	.key-total {
-		margin: 0;
-		font-size: 0.875rem;
-		flex: 1 1 auto;
-	}
-
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
@@ -788,17 +627,6 @@
 
 	.chip:hover {
 		border-color: hsl(var(--foreground));
-	}
-
-	.chip-count {
-		margin-left: 8px;
-		font-weight: 500;
-		color: hsl(var(--link));
-	}
-
-	.chip-more {
-		align-self: center;
-		font-size: 0.875rem;
 	}
 
 	.class-dot {

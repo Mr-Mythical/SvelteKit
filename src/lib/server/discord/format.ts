@@ -151,7 +151,7 @@ export function formatGuildWeekly(week: GuildWeekly): string {
 			lines.push(`${i + 1}. ${cleanText(t.displayName, 24)} ${score(t.score)}`)
 		);
 	}
-	const footer = `Full leaderboard and the keys that help the most members: <${week.url}>`;
+	const footer = `Full leaderboard: <${week.url}>`;
 	return `${lines.join('\n').slice(0, MAX_MESSAGE_LEN - footer.length - 2)}\n\n${footer}`;
 }
 

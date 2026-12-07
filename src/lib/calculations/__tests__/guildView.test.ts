@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-	buildGuildView,
-	guildKeyFrom,
-	guildKeysAtLevel,
-	guildPath,
-	suggestGuildLevel,
-	teamLinkFor,
-	usualLevel,
-	type GuildMemberData
-} from '../guildView';
+import { buildGuildView, guildKeyFrom, guildPath, type GuildMemberData } from '../guildView';
 import { scoreFormula } from '../keystoneCalculations';
-import { dungeons } from '$lib/types/dungeons';
 
 const now = new Date('2026-12-07T12:00:00Z');
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000);
@@ -100,48 +90,7 @@ describe('buildGuildView', () => {
 		expect(view.unscored.map((u) => u.displayName)).toEqual(['Velen']);
 	});
 
-	it('lists only real gains and compact runs for the key plan', () => {
+	it('lists only real gains', () => {
 		expect(view.gainers.map((g) => g.displayName)).toEqual(['Thrall']);
-		expect(view.players).toHaveLength(1);
-		const altar = dungeons.findIndex((d) => d.value === 'Altar of Fangs');
-		expect(view.players[0].levels[altar]).toBe(12);
-		expect(view.players[0].scores[altar]).toBe(scoreFormula(12, 1));
-	});
-});
-
-describe('guild key plan', () => {
-	const player = (name: string, level: number, skip: string[] = []) => {
-		const levels = dungeons.map((d) => (skip.includes(d.value) ? 0 : level));
-		return {
-			key: `eu:r:${name}`,
-			href: `/character/eu/r/${name}`,
-			displayName: name,
-			className: null,
-			levels,
-			scores: levels.map((l) => (l ? scoreFormula(l, 1) : 0))
-		};
-	};
-
-	it('suggests one above the typical usual key', () => {
-		const players = [player('a', 10), player('b', 12), player('c', 14)];
-		expect(usualLevel(players[1])).toBe(12);
-		expect(suggestGuildLevel(players)).toBe(13);
-		expect(suggestGuildLevel([])).toBe(2);
-	});
-
-	it('ranks dungeons by how many members in reach gain', () => {
-		const players = [
-			player('a', 12, ['Murder Row']),
-			player('b', 12, ['Murder Row']),
-			player('c', 12),
-			// Far below the key: left out.
-			player('d', 6)
-		];
-		const rows = guildKeysAtLevel(players, 13);
-		expect(rows[0].gainers).toHaveLength(3);
-		expect(rows[0].dungeon).toBe('Murder Row');
-		expect(rows[0].gainers.map((g) => g.key).slice(0, 2)).toEqual(['eu:r:a', 'eu:r:b']);
-		expect(rows.every((r) => !r.gainers.some((g) => g.key === 'eu:r:d'))).toBe(true);
-		expect(teamLinkFor(rows[0], 13)).toBe('/team?m=eu%3Ar%3Aa&m=eu%3Ar%3Ab&m=eu%3Ar%3Ac&level=13');
 	});
 });

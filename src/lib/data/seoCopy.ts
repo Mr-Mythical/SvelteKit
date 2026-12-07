@@ -29,7 +29,7 @@ export const PAGE_SEO = {
 	guild: {
 		title: 'WoW Guild Mythic+ Leaderboard | Mr. Mythical',
 		description:
-			"Look up any World of Warcraft guild: a Mythic+ leaderboard for every max-level member, this week's biggest gains, and the keys that help the most members."
+			"Look up any World of Warcraft guild: a Mythic+ leaderboard for every max-level member, with best timed keys and this week's biggest gains."
 	},
 	support: {
 		title: 'Support Mr. Mythical | Go Ad-Free',
