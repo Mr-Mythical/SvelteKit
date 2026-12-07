@@ -3,7 +3,7 @@
  * the Farm priority dashboard (Hero track, default rank), reduced to the best
  * few bosses. Runs in the browser after the gearing game data loads.
  */
-import { characterScoring, DAMAGE_SPECS_ONLY } from './characterPlans';
+import { characterScoring, unmodelledSpecReason } from './characterPlans';
 import type { ArmoryCharacterResponse } from './armory';
 import type { LoadedGameData } from './loadGameData';
 import {
@@ -42,7 +42,7 @@ export function computeFarmPicks(
 		return { kind: 'unavailable', reason: 'The season loot list failed to load.' };
 	}
 	const scoring = characterScoring(data, character);
-	if (!scoring) return { kind: 'unavailable', reason: DAMAGE_SPECS_ONLY };
+	if (!scoring) return { kind: 'unavailable', reason: unmodelledSpecReason(character) };
 	const { spec, state } = scoring;
 
 	const tracks = listSeasonTracks(seasonLoot);

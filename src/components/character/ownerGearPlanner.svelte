@@ -11,7 +11,7 @@
 		characterScoring,
 		crestCurrencies,
 		crestPlan,
-		DAMAGE_SPECS_ONLY,
+		unmodelledSpecReason,
 		vaultPlan,
 		type VaultPlan
 	} from '$lib/gearing/characterPlans';
@@ -126,7 +126,7 @@
 	{#if !gameData}
 		<p class="muted">Loading the gear model…</p>
 	{:else if !scoring}
-		<p class="muted">{DAMAGE_SPECS_ONLY}</p>
+		<p class="muted">{unmodelledSpecReason(character)}</p>
 	{:else}
 		<div class="planner-grid">
 			<form class="block" onsubmit={planCrests}>

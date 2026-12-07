@@ -6,7 +6,7 @@ import { loadItemDbFromJson, resolveItemStats, type ItemDbJson } from '../itemDb
 import { loadSeasonLootFromJson, type SeasonLootJson } from '../season';
 import type { ArmoryCharacterResponse } from '../armory';
 import type { LoadedGameData } from '../loadGameData';
-import { characterScoring, crestPlan, vaultPlan } from '../characterPlans';
+import { characterScoring, crestPlan, unmodelledSpecReason, vaultPlan } from '../characterPlans';
 import { computeFarmPicks } from '../farmPicks';
 
 function readJson<T>(file: string): T {
@@ -86,6 +86,18 @@ describe('character plans', () => {
 		expect(
 			characterScoring(data, { ...character, activeSpec: 'Holy', characterClass: 'Paladin' })
 		).toBeNull();
+	});
+
+	it('names the spec the gear model is missing, damage specs included', () => {
+		const balance = { ...character, activeSpec: 'Balance', characterClass: 'Druid' };
+		expect(characterScoring(data, balance)).toBeNull();
+		expect(computeFarmPicks(data, balance)).toEqual({
+			kind: 'unavailable',
+			reason: "Gear plans don't cover Balance Druid yet."
+		});
+		expect(unmodelledSpecReason({ activeSpec: null, characterClass: 'Druid' })).toBe(
+			"Gear plans need the character's spec, and Battle.net didn't say which one is active."
+		);
 	});
 
 	it('ranks bosses to farm with positive upgrades', () => {

@@ -25,8 +25,19 @@ export interface CharacterScoring {
 	state: CharacterState;
 }
 
-export const DAMAGE_SPECS_ONLY =
-	'Gear plans cover damage specs. Tank and healer specs are not modelled yet.';
+/**
+ * Why a character gets no gear plans: the gear model covers some specs only
+ * (none for Druid, Monk, Warrior or Evoker yet), so say which one is missing.
+ */
+export function unmodelledSpecReason(
+	character: Pick<ArmoryCharacterResponse, 'activeSpec' | 'characterClass'>
+): string {
+	if (!character.activeSpec) {
+		return "Gear plans need the character's spec, and Battle.net didn't say which one is active.";
+	}
+	const spec = [character.activeSpec, character.characterClass].filter(Boolean).join(' ');
+	return `Gear plans don't cover ${spec} yet.`;
+}
 
 /** Spec, stats and equipped gear in the model's terms; null for unmodelled specs. */
 export function characterScoring(
