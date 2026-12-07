@@ -15,7 +15,7 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 - **Guild pages** (`/guild/<region>/<realm>/<guild>`, lookup at `/guild`) — score leaderboard of max-level members, who gained the most score this week, and the keys that help the most members. The roster comes from Battle.net (`guilds`, `guild_members`, scores in `known_characters`); on a guild's first visit the page fills member scores in batches from the browser (`/api/guild/refresh`, crawlers excluded). Weekly gains count from the guild's first visit. Requires migration `0012`. See [Guild pages](#guild-pages).
 - **Site search** (header; `/` focuses it) — one box for characters, guilds and saved teams. It reads `Name`, `Name-Realm`, `Name realm region`, guild names, Raider.IO, Armory and site links, and `/t/<code>` team links (`$lib/calculations/siteSearch`). It searches the characters and guilds the site already knows (`known_characters`, `guilds`, by name prefix) and offers a Battle.net lookup for a name on a realm it hasn't seen yet (`/api/search?q=&r=`; `r` is a region hint from the browser's time zone, used when a realm name exists in more than one region). Requires migration `0013` for the prefix indexes.
 - **Profile menu and `/profile`** — signed-in visitors open a menu from their name in the header: characters (best score first), saved teams, guilds, and links to Discord, ad-free and sign out (`/api/account`, loaded when the button is hovered or focused, kept for a minute). `/profile` shows all of it, with a Battle.net roster refresh and the Discord and supporter status; signed-out visitors get a sign-in prompt there.
-- **Supporters** (`/support`) — connect Patreon; active patrons of the campaign get no ads. No feature is gated. See [Supporters](#supporters).
+- **Supporters** (`/support`) — connect Patreon; active patrons of the campaign get no ads and a supporter badge on their characters. No feature is gated. See [Supporters](#supporters).
 - **Discord bot** — slash commands answered by `/api/discord/interactions` using the same server-side calculations as the site, plus a weekly reset message. See [Discord bot](#discord-bot).
 - **Account features** — Battle.net OAuth sign-in, recent characters/reports, persisted calculator state. The Auth.js session callback runs on every signed-in request, so it writes the user's profile row (last seen, battletag) at most once an hour per user in each worker (`$lib/server/profileTouch`).
 
@@ -142,7 +142,9 @@ It covers guilds viewed in the last 14 days and guilds posted to Discord, oldest
 
 ## Supporters
 
-Supporter status only removes ads (the AdSense loader and the banner in the root layout). Every tool stays free for everyone.
+Supporter status removes ads (the AdSense loader and the banner in the root layout) and shows a supporter badge. Every tool stays free for everyone.
+
+The badge appears on the pages of the characters on the supporter's stored Battle.net roster, next to them in guild leaderboards, and in the supporter's own profile menu. It is on by default; supporters can hide it on `/support` (`user_profiles.preferences.showSupporterBadge`). Badged characters are read once per worker every 10 minutes (`$lib/server/supporterBadges`). A pledge Patreon hasn't confirmed for 35 days shows no badge, and each read re-checks up to 3 pledges not confirmed for a day, so a lapsed pledge loses its badge even if that supporter never comes back.
 
 1. Register an API client at Patreon (Creators → Developers) with redirect URI `https://mrmythical.com/api/patreon/callback`.
 2. Set `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET` and `PATREON_CAMPAIGN_ID` in the Cloudflare Pages environment. Without them `/support` hides the connect button.

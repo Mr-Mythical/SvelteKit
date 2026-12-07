@@ -4,10 +4,10 @@
 	import Shield from '@lucide/svelte/icons/shield';
 	import Users from '@lucide/svelte/icons/users';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Heart from '@lucide/svelte/icons/heart';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import UserRound from '@lucide/svelte/icons/user-round';
+	import SupporterBadge from '../supporterBadge.svelte';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
 	import {
@@ -84,7 +84,9 @@
 				{tagName}{#if tagNumber}<span class="who-number">#{tagNumber}</span>{/if}
 			</p>
 			{#if supporter}
-				<p class="who-note"><Heart size={12} aria-hidden="true" /> Supporter, no ads</p>
+				<p class="who-note">
+					<SupporterBadge size="small" /><span>No ads. Thank you.</span>
+				</p>
 			{:else}
 				<a class="who-note who-note--link" href="/support" onclick={onnavigate}>Go ad-free</a>
 			{/if}

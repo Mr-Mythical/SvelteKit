@@ -5,6 +5,7 @@
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import SEO from '../../../../../components/seo.svelte';
 	import Footer from '../../../../../components/layout/footer.svelte';
+	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { track } from '$lib/analytics/client';
 	import { logClientError } from '$lib/clientLog';
@@ -22,6 +23,7 @@
 
 	const guild = $derived(data.guild);
 	const view = $derived(data.view);
+	const supporters = $derived(new Set(data.supporters));
 	const regionLabel = $derived(data.key.region.toUpperCase());
 	const factionLabel = $derived(
 		guild.faction === 'HORDE' ? 'Horde' : guild.faction === 'ALLIANCE' ? 'Alliance' : null
@@ -232,13 +234,16 @@
 				{#each view.gainers as entry, i (entry.key)}
 					<li class="gain-item">
 						<span class="rank tabular">{i + 1}</span>
-						<a
-							class="member"
-							href={entry.href}
-							style={`--class-color: ${classColorVar(entry.className, 'currentColor')};`}
-						>
-							{entry.displayName}
-						</a>
+						<span class="member-cell">
+							<a
+								class="member"
+								href={entry.href}
+								style={`--class-color: ${classColorVar(entry.className, 'currentColor')};`}
+							>
+								{entry.displayName}
+							</a>
+							{#if supporters.has(entry.key)}<SupporterBadge size="small" iconOnNarrow />{/if}
+						</span>
 						<span class="gain tabular">+{fmt(entry.weekGain ?? 0)}</span>
 						<span class="muted tabular">{fmt(entry.score)}</span>
 					</li>
@@ -353,6 +358,9 @@
 										style={`--class-color: ${classColorVar(entry.className, 'currentColor')};`}
 										>{entry.displayName}</a
 									>
+									{#if supporters.has(entry.key)}<span class="badge-slot"
+											><SupporterBadge size="small" iconOnNarrow /></span
+										>{/if}
 									{#if entry.specName || entry.className}
 										<span class="spec muted"
 											>{[entry.specName, entry.className].filter(Boolean).join(' ')}</span
@@ -687,7 +695,15 @@
 		font-size: 0.9375rem;
 	}
 
+	.member-cell {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
 	.gain-item .member {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -829,8 +845,12 @@
 		width: 36px;
 	}
 
-	.spec {
+	.spec,
+	.badge-slot {
 		margin-left: 8px;
+	}
+
+	.spec {
 		font-size: 0.8125rem;
 		font-weight: 400;
 	}

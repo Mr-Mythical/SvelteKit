@@ -5,6 +5,7 @@
 	import Footer from '../../components/layout/footer.svelte';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { track } from '$lib/analytics/client';
+	import SupporterBadge from '../../components/supporterBadge.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	interface Props {
@@ -24,6 +25,10 @@
 			body: 'Connect Patreon below and ads and banners are gone on every page while your pledge is active.'
 		},
 		{
+			title: 'A supporter badge',
+			body: 'Your characters show a supporter badge on their pages and in guild leaderboards. You can hide it.'
+		},
+		{
 			title: 'Supporter role in Discord',
 			body: 'Link Discord in your Patreon settings to get the role automatically.'
 		},
@@ -38,6 +43,9 @@
 		form && 'isSupporter' in form && form.isSupporter !== undefined
 			? form.isSupporter
 			: data.isSupporter
+	);
+	const showBadge = $derived(
+		form && 'showBadge' in form && form.showBadge !== undefined ? form.showBadge : data.showBadge
 	);
 
 	async function signInFirst() {
@@ -90,6 +98,21 @@
 
 		{#if isSupporter && data.connected && !form?.disconnected}
 			<p class="status-line">You are a supporter. Ads are off. Thank you.</p>
+			<div class="badge-setting">
+				{#if showBadge}
+					<p class="note">
+						Your characters show <SupporterBadge size="small" /> on their pages and in guild leaderboards.
+					</p>
+				{:else}
+					<p class="note">Your supporter badge is hidden.</p>
+				{/if}
+				<form method="POST" action="?/badge" use:enhance={submitting}>
+					<input type="hidden" name="show" value={showBadge ? 'false' : 'true'} />
+					<button type="submit" class="btn btn-quiet" disabled={busy}>
+						{showBadge ? 'Hide my badge' : 'Show my badge'}
+					</button>
+				</form>
+			</div>
 		{:else if data.connected && !form?.disconnected}
 			<p class="status-line">Patreon is connected, but there is no active pledge on it.</p>
 			<p class="note">Just pledged? Check again and ads switch off straight away.</p>
@@ -232,6 +255,13 @@
 
 	.note--error {
 		color: hsl(var(--destructive));
+	}
+
+	.badge-setting {
+		display: flex;
+		align-items: center;
+		gap: 4px 12px;
+		flex-wrap: wrap;
 	}
 
 	.actions {

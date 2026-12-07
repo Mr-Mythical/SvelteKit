@@ -46,8 +46,10 @@
 
 		<p class="mt-4">
 			If you connect Patreon, we store your Patreon user ID, whether you have an active pledge to
-			Mr. Mythical, and the access tokens Patreon issues so we can re-check that. We use it only to
-			switch ads off for supporters. Disconnecting on the Support page deletes it.
+			Mr. Mythical, and the access tokens Patreon issues so we can re-check that. We use it to
+			switch ads off for supporters and to show a supporter badge on the characters on your
+			Battle.net account, on their pages and in guild leaderboards. You can hide the badge on the
+			Support page. Disconnecting there deletes it all.
 		</p>
 
 		<p class="mt-4">

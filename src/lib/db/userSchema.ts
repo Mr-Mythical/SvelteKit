@@ -312,7 +312,8 @@ export const discordLinkCodes = pgTable('discord_link_codes', {
 // =============================================================================
 
 // A site account's connected Patreon account and whether it currently supports
-// the campaign. Supporters get no ads; no feature depends on this.
+// the campaign. Supporters get no ads and a badge on their characters; no
+// feature depends on this.
 export const patreonLinks = pgTable(
 	'patreon_links',
 	{

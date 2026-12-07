@@ -243,7 +243,10 @@
 		<section class="section" id="support" aria-labelledby="support-heading">
 			<h2 class="section-title" id="support-heading">Supporter</h2>
 			{#if data.supporter}
-				<p class="body">Thanks for supporting the site. You see no ads while signed in.</p>
+				<p class="body">
+					Thanks for supporting the site. You see no ads while signed in, and your characters show a
+					supporter badge unless you hide it on the support page.
+				</p>
 				<p class="links"><a class="inline-link" href="/support">Manage on the support page</a></p>
 			{:else}
 				<p class="body">

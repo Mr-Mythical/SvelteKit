@@ -5,6 +5,7 @@ import { logServerError } from '$lib/server/logger';
 import { exchangePatreonCode, fetchPatreonIdentity, getPatreonConfig } from '$lib/server/patreon';
 import { savePatreonLink } from '$lib/db/patreonLinks';
 import { recordUsageEvents } from '$lib/db/analytics';
+import { forgetSupporterBadges } from '$lib/server/supporterBadges';
 
 /**
  * GET /api/patreon/callback — Patreon redirects here after authorization.
@@ -35,6 +36,7 @@ export const GET: RequestHandler = async ({ locals, url, cookies }) => {
 				refreshToken: tokens.refreshToken,
 				tokenExpiresAt: tokens.expiresAt
 			});
+			forgetSupporterBadges();
 			outcome = result.identity.isSupporter ? 'supporter' : 'linked';
 			await recordUsageEvents([
 				{

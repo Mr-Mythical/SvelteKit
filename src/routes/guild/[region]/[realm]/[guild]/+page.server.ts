@@ -7,6 +7,7 @@ import { GUILD_MIN_LEVEL, getGuildMemberRows, touchGuild } from '$lib/db/guilds'
 import { loadGuild, MEMBER_FRESH_MS, type LoadedGuild } from '$lib/server/guildService';
 import { discordInstallUrl } from '$lib/server/discord/api';
 import { logServerError } from '$lib/server/logger';
+import { supporterBadges } from '$lib/server/supporterBadges';
 
 const NOT_FOUND =
 	'No guild by that name on that realm. Check the spelling and the region; the guild may have been renamed or disbanded.';
@@ -14,7 +15,7 @@ const UNAVAILABLE = 'Battle.net is not responding right now. Try again in a minu
 /** Views keep a guild in the scheduled refresh; record one at most this often. */
 const TOUCH_EVERY_MS = 60 * 60 * 1000;
 
-export const load: PageServerLoad = async ({ params, url, depends }) => {
+export const load: PageServerLoad = async ({ params, url, depends, platform }) => {
 	depends('app:guild');
 	const key = guildKeyFrom(params.region, params.realm, params.guild);
 	if (!key) error(404, NOT_FOUND);
@@ -48,6 +49,10 @@ export const load: PageServerLoad = async ({ params, url, depends }) => {
 		minLevel: GUILD_MIN_LEVEL,
 		freshMs: MEMBER_FRESH_MS
 	});
+	const supporters = await supporterBadges(
+		view.leaderboard.map((entry) => entry.key),
+		(promise) => platform?.context?.waitUntil(promise)
+	);
 
 	return {
 		key,
@@ -59,6 +64,8 @@ export const load: PageServerLoad = async ({ params, url, depends }) => {
 		},
 		stale: loaded.stale,
 		view,
+		/** Leaderboard members whose player supports the site. */
+		supporters,
 		weekStart,
 		discordInstallUrl: discordInstallUrl(env.DISCORD_APPLICATION_ID)
 	};

@@ -16,6 +16,8 @@ import { deleteScoreGoal, getScoreGoalRows, saveScoreGoal } from '$lib/db/scoreG
 import { getLinkByUser, setReminders } from '$lib/db/discordLinks';
 import { getRegionTitle } from '$lib/server/raiderioSeason';
 import { isTitleRegion, titleOutlook } from '$lib/calculations/titleCutoff';
+import { memberKey } from '$lib/calculations/teamPlan';
+import { hasSupporterBadge } from '$lib/server/supporterBadges';
 
 const NOT_FOUND =
 	'No character by that name on that realm. Check the spelling and the region, or the character may have been renamed or moved.';
@@ -73,9 +75,10 @@ export const load: PageServerLoad = async (event) => {
 		}))
 	}));
 
-	const [community, regionTitle] = await Promise.all([
+	const [community, regionTitle, supporter] = await Promise.all([
 		loadCharacterCommunity(key, profile),
-		isTitleRegion(key.region) ? getRegionTitle(key.region) : Promise.resolve(null)
+		isTitleRegion(key.region) ? getRegionTitle(key.region) : Promise.resolve(null),
+		hasSupporterBadge(memberKey(key), (promise) => event.platform?.context?.waitUntil(promise))
 	]);
 	// How far the score is from the season title (top 0.1% of the region).
 	const title =
@@ -83,7 +86,15 @@ export const load: PageServerLoad = async (event) => {
 			? titleOutlook(profile.data.score, regionTitle.trend)
 			: null;
 
-	return { profile, raids, viewer, community, title, refreshAfterMs: REFRESH_AFTER_MS };
+	return {
+		profile,
+		raids,
+		viewer,
+		community,
+		title,
+		supporter,
+		refreshAfterMs: REFRESH_AFTER_MS
+	};
 };
 
 export const actions: Actions = {

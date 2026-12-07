@@ -28,6 +28,7 @@
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { SITE_ORIGIN } from '$lib/seo';
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
+	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 
 	let { data } = $props();
@@ -239,7 +240,10 @@
 	<header class="profile-header">
 		<div class="identity">
 			<p class="eyebrow">{regionLabel} · {realmName}</p>
-			<h1 class="name" style={`color: ${classColor};`}>{armory.name}</h1>
+			<div class="name-row">
+				<h1 class="name" style={`color: ${classColor};`}>{armory.name}</h1>
+				{#if data.supporter}<SupporterBadge href="/support" />{/if}
+			</div>
 			<p class="meta">
 				<span>{specLine}</span>
 				{#if armory.guild}
@@ -776,6 +780,14 @@
 
 	.eyebrow {
 		color: hsl(var(--link));
+	}
+
+	.name-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+		min-width: 0;
 	}
 
 	.name {
