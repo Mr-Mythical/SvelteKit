@@ -4,6 +4,7 @@
  * and stored again.
  */
 import type { BestRun } from '$lib/calculations/goalPlan';
+import type { WeekRun } from '$lib/calculations/mythicWeek';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import {
 	getCharacterSnapshot,
@@ -31,6 +32,8 @@ export interface CharacterProfileData {
 	runs: BestRun[];
 	/** False when Raider.IO had no Mythic+ data for the character. */
 	hasMythicPlus: boolean;
+	/** Highest keys this week when stored; copies stored before this field have none. */
+	weekRuns?: WeekRun[];
 	/** Latest-expansion raid progress; null when Battle.net didn't return it. */
 	raids?: RaidInstanceProgress[] | null;
 }
@@ -73,6 +76,7 @@ async function fetchProfileData(key: CharacterKey): Promise<CharacterProfileData
 		score: runs?.score ?? 0,
 		runs: runs?.runs ?? [],
 		hasMythicPlus: runs !== null,
+		weekRuns: runs?.weekRuns ?? [],
 		raids
 	};
 }

@@ -53,6 +53,8 @@
 	const regionLabel = $derived(key.region.toUpperCase());
 
 	const milestone = $derived(nextMilestone(score));
+	const titleScore = (n: number) =>
+		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 	const plan = $derived.by(() => {
 		// Plan on the run-sum scale: listed runs and the official score can differ slightly.
 		const runTotal = runs.reduce((sum, r) => sum + r.score, 0);
@@ -475,6 +477,26 @@
 					{/if}
 				</p>
 			</li>
+			{#if data.title}
+				<li class="next-item">
+					<span class="next-kind">Title</span>
+					<p class="next-text">
+						{#if data.title.inRange}
+							Above the season title cutoff of
+							<span class="tabular">{titleScore(data.title.cutoff)}</span>, the top 0.1% in
+							{regionLabel}. Stay there until the season ends.
+						{:else}
+							<span class="tabular">{Math.round(data.title.gap).toLocaleString('en-US')}</span>
+							below the season title cutoff of
+							<span class="tabular">{titleScore(data.title.cutoff)}</span
+							>{#if data.title.projectedGap !== null}, about <span class="tabular"
+									>{Math.round(data.title.projectedGap).toLocaleString('en-US')}</span
+								> below where it is heading{/if}.
+						{/if}
+						<a class="next-link" href={`/week?region=${key.region}`}>Title cutoff this week</a>
+					</p>
+				</li>
+			{/if}
 			<li class="next-item">
 				<span class="next-kind">Fixes</span>
 				<p class="next-text">
@@ -948,6 +970,14 @@
 		margin: 0;
 		font-size: 1rem;
 		line-height: 1.45;
+	}
+
+	.next-link {
+		margin-left: 6px;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: hsl(var(--link));
+		white-space: nowrap;
 	}
 
 	.muted {

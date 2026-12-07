@@ -16,6 +16,11 @@ export const PAGE_SEO = {
 		description:
 			'Add up to five characters and see which dungeons give your group the most Mythic+ score at a key level. Share the plan by link.'
 	},
+	week: {
+		title: 'Mythic+ This Week: Affixes and Title Cutoff | Mr. Mythical',
+		description:
+			"This week's Mythic+ affixes, reset times for every region, the season title cutoff with its trend and projection, and the highest keys timed this week."
+	},
 	character: {
 		title: 'WoW Character Lookup: Mythic+ and Gear | Mr. Mythical',
 		description:

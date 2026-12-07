@@ -118,19 +118,16 @@ Object.defineProperty(window, 'matchMedia', {
 	}))
 });
 
-// Mock IntersectionObserver for components that use it
-global.IntersectionObserver = vi.fn().mockImplementation(() => ({
-	observe: vi.fn(),
-	unobserve: vi.fn(),
-	disconnect: vi.fn()
-}));
-
-// Mock ResizeObserver
-global.ResizeObserver = vi.fn().mockImplementation(() => ({
-	observe: vi.fn(),
-	unobserve: vi.fn(),
-	disconnect: vi.fn()
-}));
+// Observers that never report, for components that use them. Classes, so
+// `new ResizeObserver(...)` works (Svelte's bind:clientWidth needs it).
+class MockObserver {
+	observe = vi.fn();
+	unobserve = vi.fn();
+	disconnect = vi.fn();
+	takeRecords = vi.fn(() => []);
+}
+global.IntersectionObserver = MockObserver as unknown as typeof IntersectionObserver;
+global.ResizeObserver = MockObserver as unknown as typeof ResizeObserver;
 
 // Enhanced cleanup for each test
 afterEach(() => {

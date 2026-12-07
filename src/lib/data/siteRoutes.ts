@@ -93,6 +93,14 @@ export const SITE_ROUTES: SiteRoute[] = [
 		inFeed: true
 	},
 	{
+		path: '/week',
+		lastmod: '2026-12-07',
+		changefreq: 'daily',
+		priority: 0.85,
+		...PAGE_SEO.week,
+		inFeed: true
+	},
+	{
 		path: '/character',
 		lastmod: '2026-12-07',
 		changefreq: 'weekly',

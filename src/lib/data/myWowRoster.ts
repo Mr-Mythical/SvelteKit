@@ -6,6 +6,7 @@ import {
 } from '$lib/data/myWow/userCharacters';
 import { logServerError } from '$lib/server/logger';
 import { fetchWithRateLimit, raiderIoScoreSource } from '$lib/server/scoreSources';
+import { RAIDERIO_SEASON } from '$lib/data/season';
 
 // Server-only helper that returns the signed-in user's WoW character roster.
 //
@@ -97,7 +98,7 @@ async function getScoreTiers(): Promise<RaiderScoreTier[]> {
 
 	try {
 		const response = await fetchWithRateLimit(
-			'https://raider.io/api/v1/mythic-plus/score-tiers?season=season-mn-2',
+			`https://raider.io/api/v1/mythic-plus/score-tiers?season=${RAIDERIO_SEASON}`,
 			undefined
 		);
 		if (!response.ok) {

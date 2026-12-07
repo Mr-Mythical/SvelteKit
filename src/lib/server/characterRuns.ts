@@ -1,8 +1,10 @@
 /**
- * One Raider.IO request for a character's current score and best run per
- * dungeon. Used where the caller needs both (Discord bot, weekly digest).
+ * One Raider.IO request for a character's current score, best run per
+ * dungeon and highest keys this week. Used where the caller needs the runs
+ * (character pages, Discord bot, weekly digest, team plans).
  */
 import type { BestRun } from '$lib/calculations/goalPlan';
+import type { WeekRun } from '$lib/calculations/mythicWeek';
 import { fetchWithRateLimit } from './scoreSources';
 
 export interface CharacterRuns {
@@ -10,6 +12,16 @@ export interface CharacterRuns {
 	className: string | null;
 	score: number;
 	runs: BestRun[];
+	/** Highest keys this week (Raider.IO lists up to 10). */
+	weekRuns: WeekRun[];
+}
+
+interface RaiderIoWeekRun {
+	dungeon?: string;
+	short_name?: string;
+	mythic_level?: number;
+	num_keystone_upgrades?: number;
+	completed_at?: string;
 }
 
 interface RaiderIoProfile {
@@ -22,6 +34,23 @@ interface RaiderIoProfile {
 		score?: number;
 	}[];
 	mythic_plus_scores_by_season?: { scores?: { all?: number } }[];
+	mythic_plus_weekly_highest_level_runs?: RaiderIoWeekRun[];
+}
+
+function weekRunsFrom(runs: RaiderIoWeekRun[] | undefined): WeekRun[] {
+	return (runs ?? []).flatMap((run) =>
+		run.dungeon && run.completed_at && typeof run.mythic_level === 'number'
+			? [
+					{
+						dungeon: run.dungeon,
+						shortName: run.short_name ?? run.dungeon,
+						level: run.mythic_level,
+						upgrades: run.num_keystone_upgrades ?? 0,
+						completedAt: run.completed_at
+					}
+				]
+			: []
+	);
 }
 
 export function realmSlug(realm: string): string {
@@ -38,7 +67,7 @@ export async function fetchCharacterRuns(
 		`https://raider.io/api/v1/characters/profile?region=${encodeURIComponent(region)}` +
 		`&realm=${encodeURIComponent(realmSlug(realm))}` +
 		`&name=${encodeURIComponent(name.trim())}` +
-		`&fields=mythic_plus_best_runs,mythic_plus_scores_by_season:current`;
+		`&fields=mythic_plus_best_runs,mythic_plus_scores_by_season:current,mythic_plus_weekly_highest_level_runs`;
 
 	try {
 		const response = await fetchWithRateLimit(url, undefined, { timeoutMs: 6000 });
@@ -55,7 +84,8 @@ export async function fetchCharacterRuns(
 				mythic_level: run.mythic_level ?? 0,
 				num_keystone_upgrades: run.num_keystone_upgrades ?? 0,
 				score: run.score ?? 0
-			}))
+			})),
+			weekRuns: weekRunsFrom(data.mythic_plus_weekly_highest_level_runs)
 		};
 	} catch {
 		return null;

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { userProfiles } from './userSchema';
 import { dbOperation } from './_helpers';
@@ -59,6 +59,20 @@ export function updateUserPreferences(
 	preferences: Record<string, unknown>
 ): Promise<void> {
 	return dbOperation('updateUserPreferences', async () => {
+		await getUserDb()
+			.update(userProfiles)
+			.set({ preferences, updatedAt: new Date() })
+			.where(eq(userProfiles.id, userId));
+	});
+}
+
+/** Set one preference and keep the rest; null removes it. */
+export function setUserPreference(userId: string, key: string, value: unknown): Promise<void> {
+	return dbOperation('setUserPreference', async () => {
+		const preferences =
+			value === null
+				? sql`${userProfiles.preferences} - ${key}::text`
+				: sql`${userProfiles.preferences} || jsonb_build_object(${key}::text, ${JSON.stringify(value)}::jsonb)`;
 		await getUserDb()
 			.update(userProfiles)
 			.set({ preferences, updatedAt: new Date() })

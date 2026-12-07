@@ -22,6 +22,8 @@ declare global {
 				waitUntil: (promise: Promise<unknown>) => void;
 			};
 			caches: CacheStorage & { default: Cache };
+			/** Cloudflare's details about the request, such as the visitor's country. */
+			cf?: { country?: string; continent?: string };
 		}
 	}
 }

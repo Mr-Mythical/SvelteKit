@@ -4,6 +4,9 @@
  */
 import type { GoalPlan } from '$lib/calculations/goalPlan';
 import type { KeystoneBreakdown } from '$lib/calculations/keystoneCalculations';
+import { clockTime } from '$lib/calculations/mythicWeek';
+import type { TitleOutlook } from '$lib/calculations/titleCutoff';
+import type { WeekSummary } from '$lib/server/weekSummary';
 import { SITE_ORIGIN } from '$lib/seo';
 
 const MAX_STEPS_SHOWN = 5;
@@ -200,4 +203,96 @@ export function formatTeamWeek(week: TeamWeek): string {
 	}
 	const footer = `Full plan: <${week.url}>`;
 	return `${lines.join('\n').slice(0, MAX_MESSAGE_LEN - footer.length - 1)}\n${footer}`;
+}
+
+/** Discord shows this as a time in each reader's own time zone and language. */
+function discordTime(iso: string, style: 'R' | 'f' | 'D'): string {
+	return `<t:${Math.floor(Date.parse(iso) / 1000)}:${style}>`;
+}
+
+function oneDecimal(n: number): string {
+	return n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+/** Text from another service: keep its punctuation, drop what breaks the message's formatting. */
+function plainText(input: string, maxLength = 60): string {
+	return input
+		.replace(/[`*_~|<>\\[\]]/g, '')
+		.trim()
+		.slice(0, maxLength);
+}
+
+/** Where a character stands against the season title cutoff, for `/plan`. */
+export function formatTitleLine(region: string, title: TitleOutlook): string {
+	const cutoff = `the cutoff of ${oneDecimal(title.cutoff)} (top 0.1% in ${region.toUpperCase()})`;
+	if (title.inRange) {
+		return title.projected !== null && title.projectedGap !== null && title.projectedGap > 0
+			? `Season title: above ${cutoff} today, but it is heading for about ${score(title.projected)}.`
+			: `Season title: above ${cutoff}. Stay there until the season ends.`;
+	}
+	const heading =
+		title.projectedGap === null
+			? ''
+			: `, about ${score(title.projectedGap)} below where it is heading`;
+	return `Season title: ${score(title.gap)} below ${cutoff}${heading}.`;
+}
+
+/** Keys listed by `/week`. */
+export const WEEK_KEYS_SHOWN = 5;
+
+/** This week in a region, for `/week`: the reset, affixes, the title cutoff and the highest keys. */
+export function formatWeek(summary: WeekSummary, url: string): string {
+	const region = summary.region.toUpperCase();
+	const reset = summary.resets.find((r) => r.region === summary.region);
+	const lines = [`**This week in Mythic+** · ${region}`];
+	if (reset) lines.push(`Resets ${discordTime(reset.at, 'R')} (${discordTime(reset.at, 'f')})`);
+	lines.push(
+		summary.affixes
+			? `Affixes: ${summary.affixes.map((a) => plainText(a.name)).join(' · ')}`
+			: "Affixes: Raider.IO can't be reached right now."
+	);
+
+	lines.push('');
+	const title = summary.title;
+	if (!title) {
+		lines.push("**Season title** (top 0.1%): the cutoff can't be loaded right now.");
+	} else {
+		const { trend, cutoffs } = title;
+		const change =
+			trend.thisWeek === null
+				? ''
+				: trend.thisWeek === 0
+					? ', no change since the reset'
+					: `, ${trend.thisWeek > 0 ? '+' : '−'}${oneDecimal(Math.abs(trend.thisWeek))} since the reset`;
+		const above =
+			cutoffs.title.players === 1 ? '1 player is' : `${score(cutoffs.title.players)} players are`;
+		lines.push(
+			`**Season title** (top 0.1%): **${oneDecimal(trend.current)}**${change}. ${above} above it.`
+		);
+		if (trend.projected !== null) {
+			lines.push(
+				trend.toSeasonEnd
+					? `At this pace it ends the season near **${score(trend.projected)}** (${discordTime(trend.projectedAt, 'D')}).`
+					: `At this pace it reaches about **${score(trend.projected)}** by ${discordTime(trend.projectedAt, 'D')}.`
+			);
+		}
+	}
+
+	lines.push('', '**Highest keys timed**');
+	const runs = summary.topRuns;
+	if (runs === null) {
+		lines.push("The keys can't be loaded right now.");
+	} else if (runs.length === 0) {
+		lines.push('No timed keys found yet. The leaderboards fill in over the hours after the reset.');
+	} else {
+		runs.slice(0, WEEK_KEYS_SHOWN).forEach((run, i) => {
+			const group = run.members.map((m) => cleanText(m.displayName, 24)).join(', ');
+			lines.push(
+				`${i + 1}. **+${run.level}** ${run.dungeon} (+${run.upgrades}, ${clockTime(run.durationMs)})${group ? ` · ${group}` : ''}`
+			);
+		});
+	}
+
+	const footer = `More keys, the title chart and your characters' distance to it: <${url}>`;
+	return `${lines.join('\n').slice(0, MAX_MESSAGE_LEN - footer.length - 2)}\n\n${footer}`;
 }

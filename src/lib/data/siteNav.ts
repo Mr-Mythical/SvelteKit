@@ -24,6 +24,11 @@ export const TEAM_PLANNER: NavLink = {
 	label: 'Team planner',
 	description: 'The keys that lift your whole group'
 };
+export const THIS_WEEK: NavLink = {
+	href: '/week',
+	label: 'This week',
+	description: 'Affixes, the title cutoff and the highest keys'
+};
 export const LOG_VISUALIZER: NavLink = {
 	href: '/raid',
 	label: 'Log visualizer',
@@ -40,7 +45,7 @@ export const CHARACTER_LOOKUP: NavLink = { href: '/character', label: 'Character
 export const GUILD_LOOKUP: NavLink = { href: '/guild', label: 'Guild lookup' };
 
 export const NAV_GROUPS: NavGroup[] = [
-	{ label: 'Mythic+', links: [SCORE_CALCULATOR, TEAM_PLANNER] },
+	{ label: 'Mythic+', links: [SCORE_CALCULATOR, TEAM_PLANNER, THIS_WEEK] },
 	{ label: 'Raid', links: [LOG_VISUALIZER, BOSS_GUIDES] }
 ];
 

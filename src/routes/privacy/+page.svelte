@@ -86,6 +86,13 @@
 			characters, but not who saved it. Deleting the team removes it and its link.
 		</p>
 
+		<p class="mt-4">
+			If you pick a main character on the home page, we store that choice with your account. The
+			This week in Mythic+ page (<code>/week</code>) picks a region from the country your connection
+			comes from, as our host Cloudflare reports it, and the Discord <code>/week</code> command may use
+			the language of your Discord app the same way. Neither is stored.
+		</p>
+
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>
 		<p>This information is used to:</p>
 

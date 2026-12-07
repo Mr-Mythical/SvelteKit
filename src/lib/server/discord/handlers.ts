@@ -22,6 +22,11 @@ import { getSavedTeam } from '$lib/db/savedTeams';
 import { parseTeamCode, teamPath } from '$lib/calculations/savedTeam';
 import { parseMemberKey, suggestTeamLevel, teamGainsAtLevel } from '$lib/calculations/teamPlan';
 import { loadTeamMembers } from '$lib/server/teamMembers';
+import { isTitleRegion, titleOutlook, type TitleRegion } from '$lib/calculations/titleCutoff';
+import { accountRegion } from '$lib/server/dashboard';
+import { getRegionTitle } from '$lib/server/raiderioSeason';
+import { loadWeekSummary } from '$lib/server/weekSummary';
+import { logServerError } from '$lib/server/logger';
 import type { DiscordMessage } from './api';
 import { buildGoalDigest } from './digest';
 import {
@@ -31,12 +36,16 @@ import {
 	formatGoalDigest,
 	formatPlanSteps,
 	formatScoreBreakdown,
-	formatTeamWeek
+	formatTeamWeek,
+	formatTitleLine,
+	formatWeek
 } from './format';
 
 export interface Interaction {
 	type: number;
 	token: string;
+	/** The invoking user's Discord language, e.g. "en-GB". */
+	locale?: string;
 	/** Set when the command runs in a server. */
 	guild_id?: string;
 	channel_id?: string;
@@ -138,7 +147,10 @@ function planCommand(interaction: Interaction): CommandResult {
 		kind: 'deferred',
 		ephemeral: false,
 		run: async () => {
-			const character = await fetchCharacterRuns(region, realm, name);
+			const [character, title] = await Promise.all([
+				fetchCharacterRuns(region, realm, name),
+				getRegionTitle(region as TitleRegion).catch(() => null)
+			]);
 			if (!character) {
 				return {
 					content: `Could not find ${capitalize(name)} on ${realm} (${region.toUpperCase()}). Check the spelling, or try again shortly.`
@@ -146,9 +158,12 @@ function planCommand(interaction: Interaction): CommandResult {
 			}
 			const who = `**${cleanText(character.name)}** · ${realm} ${region.toUpperCase()}`;
 			const link = calculatorUrl({ char: name, region, realm: realmSlug(realm) });
+			const titleLine = title
+				? `${formatTitleLine(region, titleOutlook(character.score, title.trend))}\n`
+				: '';
 			if (character.score >= target) {
 				return {
-					content: `${who} is at ${character.score.toFixed(0)}, already past ${target}.\n<${link}>`
+					content: `${who} is at ${character.score.toFixed(0)}, already past ${target}.\n${titleLine}<${link}>`
 				};
 			}
 			const plan = planKeysForGoal(
@@ -159,8 +174,71 @@ function planCommand(interaction: Interaction): CommandResult {
 				content:
 					`${who}: ${character.score.toFixed(0)} → ${target} (${Math.ceil(target - character.score)} to go)\n` +
 					`Keys to time: ${formatPlanSteps(plan)}\n` +
+					titleLine +
 					`Save this as a goal to track it each week: <${link}>`
 			};
+		}
+	};
+}
+
+/** European Discord languages: their speakers mostly play on the EU realms. */
+const EU_LOCALES = new Set([
+	'bg',
+	'cs',
+	'da',
+	'de',
+	'el',
+	'en-GB',
+	'es-ES',
+	'fi',
+	'fr',
+	'hr',
+	'hu',
+	'it',
+	'lt',
+	'nl',
+	'no',
+	'pl',
+	'ro',
+	'ru',
+	'sv-SE',
+	'tr',
+	'uk'
+]);
+
+/** The region a Discord user most likely plays in, from the language of their Discord app. */
+export function regionForLocale(locale: string | undefined): TitleRegion {
+	if (locale === 'ko') return 'kr';
+	if (locale === 'zh-TW') return 'tw';
+	return locale && EU_LOCALES.has(locale) ? 'eu' : 'us';
+}
+
+/** The region of a linked player's account, if they linked one. */
+async function linkedRegion(discordUserId: string): Promise<TitleRegion | null> {
+	try {
+		const link = await getLinkByDiscordUser(discordUserId);
+		return link ? await accountRegion(link.userId) : null;
+	} catch (error) {
+		logServerError('discord', 'linked region lookup failed', error);
+		return null;
+	}
+}
+
+function weekCommand(interaction: Interaction, user: DiscordUser | undefined): CommandResult {
+	const chosen = String(option<string>(interaction, 'region') ?? '').toLowerCase();
+	if (chosen && !isTitleRegion(chosen)) return privateReply('Pick a region: US, EU, KR or TW.');
+
+	return {
+		kind: 'deferred',
+		ephemeral: false,
+		run: async () => {
+			// The region asked for, else the player's own, else a guess from their Discord language.
+			const region: TitleRegion =
+				(isTitleRegion(chosen) ? chosen : null) ??
+				(user?.id ? await linkedRegion(user.id) : null) ??
+				regionForLocale(interaction.locale);
+			const summary = await loadWeekSummary(region);
+			return { content: formatWeek(summary, `${SITE_ORIGIN}/week?region=${region}`) };
 		}
 	};
 }
@@ -357,6 +435,7 @@ export function handleCommand(interaction: Interaction): CommandResult | null {
 	if (name === 'score') return scoreCommand(interaction);
 	if (name === 'plan') return planCommand(interaction);
 	if (name === 'team') return teamCommand(interaction);
+	if (name === 'week') return weekCommand(interaction, user);
 	if (!user?.id) return null;
 	if (name === 'goals') return goalsCommand(user);
 	if (name === 'link') return linkCommand(user);

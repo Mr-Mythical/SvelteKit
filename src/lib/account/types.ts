@@ -1,5 +1,6 @@
-/** What the profile menu and the profile page show of a signed-in account. */
+/** What the profile menu, the profile page and the home page show of a signed-in account. */
 import type { SavedTeamSummary } from '$lib/calculations/savedTeam';
+import type { MainSummary } from '$lib/calculations/dashboard';
 
 export interface AccountCharacter {
 	name: string;
@@ -31,4 +32,25 @@ export interface AccountSummary {
 	/** Most of the account's characters first. */
 	guilds: AccountGuild[];
 	discordLinked: boolean;
+}
+
+export interface DashboardCharacter extends AccountCharacter {
+	/** `region:realm:name`, lowercase. */
+	key: string;
+}
+
+export interface DashboardMain extends DashboardCharacter {
+	/** Null when the character couldn't be loaded. */
+	summary: MainSummary | null;
+	/** True when a refresh failed and an older copy is shown. */
+	stale: boolean;
+}
+
+/** The signed-in home page. */
+export interface Dashboard {
+	/** Highest score first. */
+	characters: DashboardCharacter[];
+	main: DashboardMain | null;
+	/** The latest saved team with the main in it, else the latest saved team. */
+	team: SavedTeamSummary | null;
 }

@@ -7,9 +7,13 @@ import {
 	formatPlanSteps,
 	formatScoreBreakdown,
 	formatTeamWeek,
+	formatTitleLine,
+	formatWeek,
 	type GoalLine
 } from '../format';
 import type { GoalPlan } from '$lib/calculations/goalPlan';
+import type { TitleOutlook } from '$lib/calculations/titleCutoff';
+import type { WeekSummary, WeekTopRun } from '$lib/server/weekSummary';
 
 const plan: GoalPlan = {
 	steps: [
@@ -180,5 +184,138 @@ describe('formatTeamWeek', () => {
 		expect(formatTeamWeek({ ...week, teamName: '@everyone **crew**' })).toMatch(
 			/^\*\*everyone crew\*\*/
 		);
+	});
+});
+
+describe('formatTitleLine', () => {
+	const below: TitleOutlook = {
+		cutoff: 3412.5,
+		gap: 452.5,
+		inRange: false,
+		projectedGap: 540,
+		projected: 3500,
+		projectedAt: '2027-01-04T00:00:00.000Z',
+		toSeasonEnd: false
+	};
+
+	it('gives the distance to the cutoff and to where it is heading', () => {
+		expect(formatTitleLine('eu', below)).toBe(
+			'Season title: 453 below the cutoff of 3,412.5 (top 0.1% in EU), about 540 below where it is heading.'
+		);
+		expect(formatTitleLine('us', { ...below, projectedGap: null, projected: null })).toBe(
+			'Season title: 453 below the cutoff of 3,412.5 (top 0.1% in US).'
+		);
+	});
+
+	it('warns a character in range when the cutoff is heading past it', () => {
+		const inRange = { ...below, gap: 0, inRange: true };
+		expect(formatTitleLine('eu', { ...inRange, projectedGap: 40 })).toBe(
+			'Season title: above the cutoff of 3,412.5 (top 0.1% in EU) today, but it is heading for about 3,500.'
+		);
+		expect(formatTitleLine('eu', { ...inRange, projectedGap: 0 })).toBe(
+			'Season title: above the cutoff of 3,412.5 (top 0.1% in EU). Stay there until the season ends.'
+		);
+	});
+});
+
+describe('formatWeek', () => {
+	const unix = (iso: string) => Date.parse(iso) / 1000;
+	const run = (id: number, level: number, names: string[]): WeekTopRun => ({
+		id,
+		dungeon: 'Den of Nalorakk',
+		shortName: 'DON',
+		level,
+		upgrades: 2,
+		durationMs: 1_302_000,
+		timerMs: 1_920_000,
+		completedAt: '2026-12-09T20:00:00.000Z',
+		members: names.map((displayName) => ({
+			displayName,
+			className: 'Mage',
+			specName: 'Frost',
+			role: 'dps',
+			realmName: 'Draenor',
+			href: `/character/eu/draenor/${displayName.toLowerCase()}`
+		}))
+	});
+	const summary: WeekSummary = {
+		region: 'eu',
+		weekStart: '2026-12-09T04:00:00.000Z',
+		resets: [
+			{ region: 'us', at: '2026-12-15T15:00:00.000Z' },
+			{ region: 'eu', at: '2026-12-16T04:00:00.000Z' }
+		],
+		affixes: [
+			{
+				id: 1,
+				name: "Xal'atath's Bargain: Ascendant",
+				description: '',
+				iconUrl: null,
+				wowheadUrl: null
+			},
+			{ id: 2, name: 'Tyrannical', description: '', iconUrl: null, wowheadUrl: null }
+		],
+		title: {
+			cutoffs: {
+				region: 'eu',
+				updatedAt: null,
+				population: 1_000_000,
+				title: { score: 3412.5, players: 1234 },
+				top1: null,
+				history: [],
+				milestones: []
+			},
+			trend: {
+				current: 3412.5,
+				thisWeek: 38.2,
+				perWeek: 40,
+				projected: 3570,
+				projectedAt: '2027-01-06T04:00:00.000Z',
+				toSeasonEnd: false
+			}
+		},
+		topRuns: [
+			run(1, 22, ['Thrall', 'Jaina', '`Sneaky*', 'Anduin', 'Sylvanas']),
+			...[21, 21, 20, 20, 19].map((level, i) => run(i + 2, level, ['Velen']))
+		]
+	};
+	const url = 'https://mrmythical.com/week?region=eu';
+
+	it("posts the region's reset, affixes, title cutoff and top five keys", () => {
+		const text = formatWeek(summary, url);
+		expect(text).toContain('**This week in Mythic+** · EU\n');
+		const reset = unix('2026-12-16T04:00:00.000Z');
+		expect(text).toContain(`Resets <t:${reset}:R> (<t:${reset}:f>)`);
+		expect(text).toContain("Affixes: Xal'atath's Bargain: Ascendant · Tyrannical");
+		expect(text).toContain(
+			'**Season title** (top 0.1%): **3,412.5**, +38.2 since the reset. 1,234 players are above it.'
+		);
+		expect(text).toContain(
+			`At this pace it reaches about **3,570** by <t:${unix('2027-01-06T04:00:00.000Z')}:D>.`
+		);
+		expect(text).toContain(
+			'1. **+22** Den of Nalorakk (+2, 21:42) · Thrall, Jaina, Sneaky, Anduin, Sylvanas'
+		);
+		expect(text).toContain('5. **+20** Den of Nalorakk');
+		expect(text).not.toContain('6. ');
+		expect(text.endsWith(`<${url}>`)).toBe(true);
+		expect(text.length).toBeLessThanOrEqual(2000);
+	});
+
+	it('names the season end when the projection runs to it', () => {
+		const title = summary.title!;
+		const text = formatWeek(
+			{ ...summary, title: { ...title, trend: { ...title.trend, toSeasonEnd: true } } },
+			url
+		);
+		expect(text).toContain('At this pace it ends the season near **3,570**');
+	});
+
+	it('says what is missing instead of failing', () => {
+		const text = formatWeek({ ...summary, affixes: null, title: null, topRuns: null }, url);
+		expect(text).toContain("Affixes: Raider.IO can't be reached right now.");
+		expect(text).toContain("the cutoff can't be loaded right now");
+		expect(text).toContain("The keys can't be loaded right now.");
+		expect(formatWeek({ ...summary, topRuns: [] }, url)).toContain('No timed keys found yet.');
 	});
 });

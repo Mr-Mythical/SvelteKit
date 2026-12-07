@@ -19,19 +19,32 @@ const guildPosts = vi.hoisted(() => ({
 const guildService = vi.hoisted(() => ({ loadGuild: vi.fn() }));
 const guildsDb = vi.hoisted(() => ({ getGuild: vi.fn() }));
 const teamsDb = vi.hoisted(() => ({ getSavedTeam: vi.fn() }));
+const season = vi.hoisted(() => ({ getRegionTitle: vi.fn(async () => null as unknown) }));
+const week = vi.hoisted(() => ({ loadWeekSummary: vi.fn() }));
+const dashboard = vi.hoisted(() => ({ accountRegion: vi.fn() }));
 
 vi.mock('$lib/db/discordLinks', () => db);
 vi.mock('$lib/db/discordGuildPosts', () => guildPosts);
 vi.mock('$lib/server/guildService', () => guildService);
 vi.mock('$lib/db/guilds', () => guildsDb);
 vi.mock('$lib/db/savedTeams', () => teamsDb);
+vi.mock('$lib/server/raiderioSeason', () => season);
+vi.mock('$lib/server/weekSummary', () => week);
+vi.mock('$lib/server/dashboard', () => dashboard);
 vi.mock('../digest', () => digest);
 vi.mock('$lib/server/characterRuns', async (original) => ({
 	...(await original<typeof import('$lib/server/characterRuns')>()),
 	fetchCharacterRuns: runs.fetchCharacterRuns
 }));
 
-import { canManageServer, handleCommand, type CommandResult, type Interaction } from '../handlers';
+import {
+	canManageServer,
+	handleCommand,
+	regionForLocale,
+	type CommandResult,
+	type Interaction
+} from '../handlers';
+import type { WeekSummary } from '$lib/server/weekSummary';
 
 const user = { id: '42', username: 'tester' };
 
@@ -89,6 +102,31 @@ describe('/plan', () => {
 		expect(message.content).toContain('2960 → 3000 (40 to go)');
 		expect(message.content).toContain('Keys to time: **+13**');
 		expect(message.content).toContain('realm=tarren-mill');
+	});
+
+	it("adds the character's distance to the season title when the cutoff is known", async () => {
+		runs.fetchCharacterRuns.mockResolvedValue({
+			name: 'Thrall',
+			className: 'Shaman',
+			score: 2960,
+			runs: []
+		});
+		season.getRegionTitle.mockResolvedValueOnce({
+			cutoffs: {},
+			trend: {
+				current: 3412.5,
+				thisWeek: 12,
+				perWeek: 20,
+				projected: 3500,
+				projectedAt: '2027-01-04T00:00:00.000Z',
+				toSeasonEnd: false
+			}
+		});
+		const message = await reply(handleCommand(command('plan', args)));
+		expect(season.getRegionTitle).toHaveBeenCalledWith('eu');
+		expect(message.content).toContain(
+			'Season title: 453 below the cutoff of 3,412.5 (top 0.1% in EU), about 540 below where it is heading.\nSave this as a goal'
+		);
 	});
 
 	it('explains when the character is not found', async () => {
@@ -324,5 +362,60 @@ describe('/team', () => {
 		expect((await reply(handleCommand(command('team', { code: 'k7m2qp' })))).content).toContain(
 			'Could not look up anyone on **Tuesday crew**'
 		);
+	});
+});
+
+describe('/week', () => {
+	const summary = (region: WeekSummary['region']): WeekSummary => ({
+		region,
+		weekStart: '2026-12-08T15:00:00.000Z',
+		resets: [{ region, at: '2026-12-15T15:00:00.000Z' }],
+		affixes: null,
+		title: null,
+		topRuns: []
+	});
+
+	beforeEach(() => {
+		week.loadWeekSummary.mockImplementation(async (region: WeekSummary['region']) =>
+			summary(region)
+		);
+	});
+
+	it('posts the region asked for, publicly', async () => {
+		const result = handleCommand(command('week', { region: 'kr' }));
+		expect(result?.kind === 'deferred' && result.ephemeral).toBe(false);
+		const message = await reply(result);
+		expect(week.loadWeekSummary).toHaveBeenCalledWith('kr');
+		expect(db.getLinkByDiscordUser).not.toHaveBeenCalled();
+		expect(message.content).toContain('**This week in Mythic+** · KR');
+		expect(message.content).toContain('<https://mrmythical.com/week?region=kr>');
+	});
+
+	it("uses the linked account's region when none is given", async () => {
+		db.getLinkByDiscordUser.mockResolvedValue({ userId: 'u1', discordUserId: '42' });
+		dashboard.accountRegion.mockResolvedValue('eu');
+		await reply(handleCommand({ ...command('week'), locale: 'ko' }));
+		expect(dashboard.accountRegion).toHaveBeenCalledWith('u1');
+		expect(week.loadWeekSummary).toHaveBeenCalledWith('eu');
+	});
+
+	it('guesses from the Discord language without a linked account, or when the lookup fails', async () => {
+		db.getLinkByDiscordUser.mockResolvedValueOnce(null);
+		await reply(handleCommand({ ...command('week'), locale: 'de' }));
+		expect(week.loadWeekSummary).toHaveBeenLastCalledWith('eu');
+
+		db.getLinkByDiscordUser.mockRejectedValueOnce(new Error('db down'));
+		await reply(handleCommand({ ...command('week'), locale: 'zh-TW' }));
+		expect(week.loadWeekSummary).toHaveBeenLastCalledWith('tw');
+	});
+
+	it('maps Discord languages to regions', () => {
+		expect(regionForLocale('ko')).toBe('kr');
+		expect(regionForLocale('zh-TW')).toBe('tw');
+		expect(regionForLocale('en-GB')).toBe('eu');
+		expect(regionForLocale('fr')).toBe('eu');
+		expect(regionForLocale('pt-BR')).toBe('us');
+		expect(regionForLocale('en-US')).toBe('us');
+		expect(regionForLocale(undefined)).toBe('us');
 	});
 });

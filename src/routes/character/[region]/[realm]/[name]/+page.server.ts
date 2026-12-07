@@ -14,6 +14,8 @@ import { getCharacterSnapshot, setCharacterHidden } from '$lib/db/characterSnaps
 import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { deleteScoreGoal, getScoreGoalRows, saveScoreGoal } from '$lib/db/scoreGoals';
 import { getLinkByUser, setReminders } from '$lib/db/discordLinks';
+import { getRegionTitle } from '$lib/server/raiderioSeason';
+import { isTitleRegion, titleOutlook } from '$lib/calculations/titleCutoff';
 
 const NOT_FOUND =
 	'No character by that name on that realm. Check the spelling and the region, or the character may have been renamed or moved.';
@@ -71,9 +73,17 @@ export const load: PageServerLoad = async (event) => {
 		}))
 	}));
 
-	const community = await loadCharacterCommunity(key, profile);
+	const [community, regionTitle] = await Promise.all([
+		loadCharacterCommunity(key, profile),
+		isTitleRegion(key.region) ? getRegionTitle(key.region) : Promise.resolve(null)
+	]);
+	// How far the score is from the season title (top 0.1% of the region).
+	const title =
+		regionTitle && profile.data.hasMythicPlus
+			? titleOutlook(profile.data.score, regionTitle.trend)
+			: null;
 
-	return { profile, raids, viewer, community, refreshAfterMs: REFRESH_AFTER_MS };
+	return { profile, raids, viewer, community, title, refreshAfterMs: REFRESH_AFTER_MS };
 };
 
 export const actions: Actions = {

@@ -8,7 +8,8 @@
 		GUILD_LOOKUP,
 		LOG_VISUALIZER,
 		SCORE_CALCULATOR,
-		TEAM_PLANNER
+		TEAM_PLANNER,
+		THIS_WEEK
 	} from '$lib/data/siteNav';
 
 	const currentYear = new Date().getFullYear();
@@ -17,6 +18,7 @@
 	const product = [
 		SCORE_CALCULATOR,
 		TEAM_PLANNER,
+		THIS_WEEK,
 		CHARACTER_LOOKUP,
 		GUILD_LOOKUP,
 		GEARING,

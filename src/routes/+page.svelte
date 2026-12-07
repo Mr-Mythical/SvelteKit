@@ -11,8 +11,35 @@
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
 	import { ADDONS, DISCORD_URL } from '$lib/data/addons';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import Dashboard from '../components/home/dashboard.svelte';
+	import type { Dashboard as DashboardData } from '$lib/account/types';
+	import type { PageData } from './$types';
 
-	let { data = { session: null, supporter: false, validation: null } } = $props();
+	let { data }: { data: PageData } = $props();
+
+	const signedIn = $derived(Boolean(data.session?.user));
+
+	// The last dashboard that loaded stays on screen while a new one loads
+	// (after switching mains), so the section never flashes empty.
+	let dashboard = $state<DashboardData | null>(null);
+	let dashboardSettled = $state(false);
+	$effect(() => {
+		const pending = data.dashboard;
+		if (!pending) {
+			dashboard = null;
+			dashboardSettled = false;
+			return;
+		}
+		let cancelled = false;
+		void Promise.resolve(pending).then((value) => {
+			if (cancelled) return;
+			dashboard = value;
+			dashboardSettled = true;
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	const seasonBosses = currentSeasonBosses();
 
@@ -79,11 +106,27 @@
 	<header class="page-header">
 		<p class="page-eyebrow">Mythic+ &amp; raid toolkit</p>
 		<h1 class="page-title">Mr. Mythical</h1>
-		<p class="page-lede">
-			Look up any character or guild, plan keys for yourself or your whole group, see what to farm
-			next, and read your raid logs. Quick answers between keys.
-		</p>
+		{#if !signedIn}
+			<p class="page-lede">
+				Look up any character or guild, plan keys for yourself or your whole group, see what to farm
+				next, and read your raid logs. Quick answers between keys.
+			</p>
+		{/if}
 	</header>
+
+	{#if signedIn}
+		{#if dashboard}
+			<Dashboard {dashboard} />
+		{:else if !dashboardSettled}
+			<div class="dash-loading" aria-busy="true" aria-label="Loading your week">
+				{#each [0, 1, 2, 3] as i (i)}
+					<div class="dash-placeholder"></div>
+				{/each}
+			</div>
+		{:else}
+			<p class="dash-failed">Your week can't be loaded right now. Reload the page to try again.</p>
+		{/if}
+	{/if}
 
 	<!-- TOOLKIT: editorial rows, not a card grid -->
 	<section class="tools">
@@ -904,5 +947,28 @@
 		.addon-link {
 			transition: none;
 		}
+	}
+
+	.dash-loading {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+		gap: 8px;
+		padding: 20px 0 28px;
+	}
+
+	.dash-placeholder {
+		height: 132px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 8px;
+		background: hsl(var(--card));
+		opacity: 0.6;
+	}
+
+	.dash-failed {
+		padding: 20px 0 28px;
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+		color: hsl(var(--muted-foreground));
 	}
 </style>

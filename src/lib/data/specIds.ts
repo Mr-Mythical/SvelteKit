@@ -54,6 +54,17 @@ export function specById(id: number | null | undefined): SpecInfo | null {
 	return id == null ? null : (SPECS[id] ?? null);
 }
 
+export type SpecRole = 'tank' | 'healer' | 'dps';
+
+const TANKS = new Set([66, 73, 104, 250, 268, 581]);
+const HEALERS = new Set([65, 105, 256, 257, 264, 270, 1468]);
+
+/** Group role of a spec; null for an unknown id. */
+export function specRole(id: number | null | undefined): SpecRole | null {
+	if (id == null || !SPECS[id]) return null;
+	return TANKS.has(id) ? 'tank' : HEALERS.has(id) ? 'healer' : 'dps';
+}
+
 /** Blizzard playable class ids → class names (guild rosters give only the id). */
 const CLASSES: Record<number, string> = {
 	1: 'Warrior',

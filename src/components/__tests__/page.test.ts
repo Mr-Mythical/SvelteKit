@@ -11,7 +11,8 @@ const homeData = {
 		dps_read_error_pct: 1.22,
 		spec_count: 36,
 		checked_label: '12 Aug 2026'
-	}
+	},
+	dashboard: null
 };
 
 function renderHome() {
