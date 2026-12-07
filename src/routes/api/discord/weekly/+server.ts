@@ -14,15 +14,19 @@ import { hasCronSecret } from '$lib/server/cronAuth';
 const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const DEFAULT_BATCH = 10;
 const MAX_BATCH = 20;
+/** Messages go out during this long after a region's reset. */
+const SEND_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * POST /api/discord/weekly?region=eu[&limit=10]
  * Authorization: Bearer <DISCORD_CRON_SECRET>
  *
  * Sends the weekly reset message to linked users with an unreached goal in the
- * region. Call it from a scheduler shortly after that region's reset, and keep
- * calling while `remaining` is true: each call handles one small batch so it
- * stays within request limits. Each user is messaged at most once per week.
+ * region. Call it from a scheduler after that region's reset (calling every
+ * hour is fine), and keep calling while `remaining` is true: each call handles
+ * one small batch so it stays within request limits. Each user is messaged at
+ * most once per week, and only in the first day after the reset, so someone
+ * who sets a goal mid-week isn't greeted with a "new week" message.
  */
 export const POST: RequestHandler = async ({ request, url }) => {
 	const secret = env.DISCORD_CRON_SECRET;
@@ -40,8 +44,12 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
 	try {
 		const now = new Date();
+		const weekStart = weekStartFor(region, now);
+		if (now.getTime() - weekStart.getTime() > SEND_WINDOW_MS) {
+			return apiOk({ region, processed: 0, sent: 0, remaining: false });
+		}
 		// Fetch one extra row to learn whether another call is needed.
-		const due = await getUsersDueReminder(region, weekStartFor(region, now), limit + 1);
+		const due = await getUsersDueReminder(region, weekStart, limit + 1);
 		const batch = due.slice(0, limit);
 		let sent = 0;
 
