@@ -53,24 +53,19 @@ describe('Homepage', () => {
 	it('staggers toolkit headlines left and right', () => {
 		const { container } = renderHome();
 
-		// The team planner row is full width, so it sits outside the left/right stagger.
-		const allRows = [...container.querySelectorAll('.tools > .tool-row')];
-		expect(allRows).toHaveLength(6);
-		expect(allRows[1]).toHaveClass('tool-row--team');
-		const rows = allRows.filter((row) => !row.classList.contains('tool-row--team'));
-		expect(rows[0]).not.toHaveClass('tool-row--reverse');
-		expect(rows[1]).toHaveClass('tool-row--reverse');
-		expect(rows[2]).not.toHaveClass('tool-row--reverse');
-		expect(rows[3]).toHaveClass('tool-row--reverse');
-		expect(rows[4]).not.toHaveClass('tool-row--reverse');
-		expect(container.querySelector('.discord')).toHaveClass('discord--reverse');
+		const rows = [...container.querySelectorAll('.tools > .tool-row')];
+		expect(rows).toHaveLength(6);
+		rows.forEach((row, i) => {
+			if (i % 2 === 0) expect(row).not.toHaveClass('tool-row--reverse');
+			else expect(row).toHaveClass('tool-row--reverse');
+		});
+		expect(container.querySelector('.discord')).not.toHaveClass('discord--reverse');
 
 		const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
 		expect(headings).toEqual([
 			'Mr. Mythical',
 			'See the keys you need.',
 			'Find the key that lifts the whole group.',
-			'Team (0/5)',
 			'See what to farm first, instantly.',
 			'Visualize your raid logs.',
 			'Read the spikes that decide pulls.',
