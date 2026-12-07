@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { characterPath, dungeonRows, findGearFixes, nextMilestone } from '../characterProfile';
+import {
+	characterPath,
+	currentRaidSummaries,
+	dungeonRows,
+	findGearFixes,
+	nextMilestone
+} from '../characterProfile';
 import { scoreFormula } from '../keystoneCalculations';
 
 describe('nextMilestone', () => {
@@ -97,5 +103,53 @@ describe('characterPath', () => {
 		expect(characterPath('us', 'Area 52', 'Ålvä')).toBe(
 			`/character/us/area-52/${encodeURIComponent('ålvä')}`
 		);
+	});
+});
+
+describe('currentRaidSummaries', () => {
+	const raids = [
+		{
+			name: 'The Venomous Abyss',
+			modes: [
+				{
+					difficulty: 'HEROIC',
+					completed: 1,
+					total: 2,
+					encounters: [
+						{ name: 'Queen Ansurek', kills: 2 },
+						{ name: 'The Last Boss', kills: 0 }
+					]
+				},
+				{
+					difficulty: 'NORMAL',
+					completed: 2,
+					total: 2,
+					encounters: [
+						{ name: 'Queen Ansurek', kills: 5 },
+						{ name: 'The Last Boss', kills: 1 }
+					]
+				}
+			]
+		},
+		{ name: 'Old Raid', modes: [] }
+	];
+
+	it('keeps current raids, orders difficulties and reports the best one', () => {
+		const [summary, ...rest] = currentRaidSummaries(
+			raids,
+			['The Venomous Abyss'],
+			[{ name: 'Queen Ansurek', slug: 'queen-ansurek' }]
+		);
+		expect(rest).toEqual([]);
+		expect(summary.modes.map((m) => m.difficulty)).toEqual(['NORMAL', 'HEROIC']);
+		expect(summary.best).toBe('1/2 H');
+		expect(summary.bosses).toEqual([
+			{ name: 'Queen Ansurek', slug: 'queen-ansurek', kills: { HEROIC: 2, NORMAL: 5 } },
+			{ name: 'The Last Boss', slug: null, kills: { NORMAL: 1 } }
+		]);
+	});
+
+	it('returns nothing without raid data', () => {
+		expect(currentRaidSummaries(null, ['The Venomous Abyss'], [])).toEqual([]);
 	});
 });

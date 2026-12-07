@@ -11,7 +11,12 @@ import {
 	saveCharacterSnapshot,
 	type CharacterKey
 } from '$lib/db/characterSnapshots';
-import { fetchArmoryProfile, type ArmoryProfile } from './armory';
+import {
+	fetchArmoryProfile,
+	fetchRaidProgress,
+	type ArmoryProfile,
+	type RaidInstanceProgress
+} from './armory';
 import { fetchCharacterRuns } from './characterRuns';
 
 /** A stored copy younger than this is served without calling the APIs. */
@@ -25,6 +30,8 @@ export interface CharacterProfileData {
 	runs: BestRun[];
 	/** False when Raider.IO had no Mythic+ data for the character. */
 	hasMythicPlus: boolean;
+	/** Latest-expansion raid progress; null when Battle.net didn't return it. */
+	raids?: RaidInstanceProgress[] | null;
 }
 
 export interface CharacterProfile {
@@ -54,16 +61,18 @@ export function characterKeyFrom(region: string, realm: string, name: string): C
 }
 
 async function fetchProfileData(key: CharacterKey): Promise<CharacterProfileData | null> {
-	const [armory, runs] = await Promise.all([
+	const [armory, runs, raids] = await Promise.all([
 		fetchArmoryProfile(key.region, key.realm, key.name),
-		fetchCharacterRuns(key.region, key.realm, key.name)
+		fetchCharacterRuns(key.region, key.realm, key.name),
+		fetchRaidProgress(key.region, key.realm, key.name)
 	]);
 	if (!armory) return null;
 	return {
 		armory,
 		score: runs?.score ?? 0,
 		runs: runs?.runs ?? [],
-		hasMythicPlus: runs !== null
+		hasMythicPlus: runs !== null,
+		raids
 	};
 }
 

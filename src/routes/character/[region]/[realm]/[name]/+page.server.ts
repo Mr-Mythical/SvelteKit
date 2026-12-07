@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { characterPath } from '$lib/calculations/characterProfile';
+import { characterPath, currentRaidSummaries } from '$lib/calculations/characterProfile';
+import { RAIDS, bossGuidePath, currentSeasonBosses } from '$lib/types/bossData';
 import {
 	characterKeyFrom,
 	loadCharacterProfile,
@@ -35,7 +36,22 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	}
 	if (!profile) error(404, NOT_FOUND);
 
-	return { profile, refreshAfterMs: REFRESH_AFTER_MS };
+	// Boss names link to our guides: Mythic once Heroic is down, otherwise Heroic.
+	const raids = currentRaidSummaries(
+		profile.data.raids,
+		Object.values(RAIDS)
+			.filter((raid) => raid.current)
+			.map((raid) => raid.name),
+		currentSeasonBosses().map((boss) => ({ name: boss.name, slug: boss.slug }))
+	).map((raid) => ({
+		...raid,
+		bosses: raid.bosses.map((boss) => ({
+			...boss,
+			href: boss.slug ? bossGuidePath(boss.slug, boss.kills.HEROIC ? 'mythic' : 'heroic') : null
+		}))
+	}));
+
+	return { profile, raids, refreshAfterMs: REFRESH_AFTER_MS };
 };
 
 export const actions: Actions = {

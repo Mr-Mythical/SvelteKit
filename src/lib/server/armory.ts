@@ -332,3 +332,82 @@ export async function fetchArmoryProfile(
 		notes: []
 	};
 }
+
+// ---- Raid progress ----------------------------------------------------------
+
+export interface RaidEncounterProgress {
+	name: string;
+	kills: number;
+}
+
+export interface RaidModeProgress {
+	/** LFR, NORMAL, HEROIC or MYTHIC. */
+	difficulty: string;
+	completed: number;
+	total: number;
+	encounters: RaidEncounterProgress[];
+}
+
+export interface RaidInstanceProgress {
+	name: string;
+	modes: RaidModeProgress[];
+}
+
+type BlizzardRaidEncountersResponse = {
+	expansions?: Array<{
+		expansion?: { name?: string };
+		instances?: Array<{
+			instance?: { name?: string };
+			modes?: Array<{
+				difficulty?: { type?: string };
+				progress?: {
+					completed_count?: number;
+					total_count?: number;
+					encounters?: Array<{ encounter?: { name?: string }; completed_count?: number }>;
+				};
+			}>;
+		}>;
+	}>;
+};
+
+/** Instances of the latest expansion the character has raided, from Battle.net. */
+export function parseRaidProgress(body: BlizzardRaidEncountersResponse): RaidInstanceProgress[] {
+	const expansions = body.expansions ?? [];
+	const latest = expansions[expansions.length - 1];
+	return (latest?.instances ?? [])
+		.map((instance) => ({
+			name: instance.instance?.name ?? '',
+			modes: (instance.modes ?? []).map((mode) => ({
+				difficulty: mode.difficulty?.type ?? 'UNKNOWN',
+				completed: mode.progress?.completed_count ?? 0,
+				total: mode.progress?.total_count ?? 0,
+				encounters: (mode.progress?.encounters ?? []).map((e) => ({
+					name: e.encounter?.name ?? '',
+					kills: e.completed_count ?? 0
+				}))
+			}))
+		}))
+		.filter((instance) => instance.name);
+}
+
+/** Raid progress, or null when Battle.net doesn't return it (never fatal for a profile). */
+export async function fetchRaidProgress(
+	region: string,
+	realm: string,
+	name: string
+): Promise<RaidInstanceProgress[] | null> {
+	const regionLc = region.toLowerCase();
+	const realmLc = realm.toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	try {
+		const token = await getOrRefreshBlizzardAccessToken();
+		const url =
+			`https://${encodeURIComponent(regionLc)}.api.blizzard.com/profile/wow/character/` +
+			`${encodeURIComponent(realmLc)}/${encodeURIComponent(name.toLowerCase())}/encounters/raids` +
+			`?namespace=profile-${encodeURIComponent(regionLc)}&locale=en_US`;
+		const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+		if (!res.ok) return null;
+		return parseRaidProgress((await res.json()) as BlizzardRaidEncountersResponse);
+	} catch {
+		return null;
+	}
+}

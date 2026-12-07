@@ -20,6 +20,8 @@
 	} from '$lib/calculations/characterProfile';
 	import { formatDelta } from '$lib/gearing/model';
 	import type { FarmPicksResult } from '$lib/gearing/farmPicks';
+	import type { TierSummary } from '$lib/gearing/tierSummary';
+	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 
 	let { data } = $props();
@@ -114,15 +116,18 @@
 	// ---- Farm picks (browser only: the DPS model loads after the page) ------------
 
 	let farm = $state<FarmPicksResult | null>(null);
+	let tier = $state<TierSummary | null>(null);
 	let farmLoading = $state(true);
 
 	async function loadFarmPicks() {
 		try {
-			const [{ loadGearingGameData }, { computeFarmPicks }] = await Promise.all([
+			const [{ loadGearingGameData }, { computeFarmPicks }, { tierSummary }] = await Promise.all([
 				import('$lib/gearing/loadGameData'),
-				import('$lib/gearing/farmPicks')
+				import('$lib/gearing/farmPicks'),
+				import('$lib/gearing/tierSummary')
 			]);
 			const gameData = await loadGearingGameData();
+			tier = tierSummary(armory.characterClass, armory.equipped);
 			farm = computeFarmPicks(gameData, armory as ArmoryCharacterResponse);
 		} catch (error) {
 			logClientError('characterProfile', 'farm picks failed', error);
@@ -350,11 +355,7 @@
 		{#if history.length >= 2}
 			<div class="history">
 				<h3 class="sub-title">Score by week</h3>
-				<ol class="history-list tabular">
-					{#each history.slice(-8) as week (week.weekStart)}
-						<li><span class="muted">{shortDate(week.weekStart)}</span> {week.score.toFixed(0)}</li>
-					{/each}
-				</ol>
+				<ScoreHistoryChart weeks={history} target={milestone} />
 			</div>
 		{/if}
 	</section>
@@ -399,6 +400,16 @@
 
 			<div>
 				<h3 class="sub-title">Equipped</h3>
+				{#if tier}
+					<p class="tier-line" class:tier-line--done={tier.count >= tier.needed}>
+						<span class="tabular">Tier set {tier.count}/5</span>
+						{#if tier.count >= tier.needed}
+							· set bonus active
+						{:else}
+							· {tier.needed - tier.count} more for the {tier.needed}-piece bonus{#if tier.missingSlots.length > 0}{` (open: ${tier.missingSlots.join(', ')})`}{/if}
+						{/if}
+					</p>
+				{/if}
 				<ul class="gear-list">
 					{#each armory.equipped as piece (piece.slot)}
 						{@const slotFixes = fixesBySlot.get(piece.slot) ?? []}
@@ -423,6 +434,55 @@
 			</div>
 		</div>
 	</section>
+
+	<!-- Raid -->
+	{#if data.raids.length > 0}
+		<section class="section" aria-labelledby="raid-heading">
+			<h2 id="raid-heading" class="section-title">Raid</h2>
+			{#each data.raids as raid (raid.name)}
+				<div class="raid">
+					<div class="raid-head">
+						<h3 class="raid-name">{raid.name}</h3>
+						<ul class="raid-modes tabular">
+							{#each raid.modes as mode (mode.difficulty)}
+								<li class:muted={mode.completed === 0}>
+									{mode.label}
+									<strong>{mode.completed}/{mode.total}</strong>
+								</li>
+							{/each}
+						</ul>
+					</div>
+					{#if raid.bosses.length > 0}
+						<ul class="raid-bosses">
+							{#each raid.bosses as boss (boss.name)}
+								{@const top = boss.kills.MYTHIC
+									? 'Mythic'
+									: boss.kills.HEROIC
+										? 'Heroic'
+										: boss.kills.NORMAL
+											? 'Normal'
+											: boss.kills.LFR
+												? 'LFR'
+												: null}
+								<li class="raid-boss">
+									{#if boss.href}
+										<a class="boss-link" href={boss.href}>{boss.name}</a>
+									{:else}
+										<span>{boss.name}</span>
+									{/if}
+									<span class:muted={!top}>{top ?? 'Not killed'}</span>
+								</li>
+							{/each}
+						</ul>
+						<p class="footnote">
+							Boss names link to their damage and death guides: Mythic once Heroic is down,
+							otherwise Heroic.
+						</p>
+					{/if}
+				</div>
+			{/each}
+		</section>
+	{/if}
 
 	<Toaster richColors />
 </main>
@@ -679,14 +739,74 @@
 		margin-top: 20px;
 	}
 
-	.history-list {
+	.tier-line {
+		margin: 0 0 10px;
+		font-size: 0.875rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.tier-line--done {
+		color: hsl(var(--link));
+		font-weight: 600;
+	}
+
+	.raid + .raid {
+		margin-top: 24px;
+	}
+
+	.raid-head {
 		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
 		flex-wrap: wrap;
-		gap: 8px 20px;
+		margin-bottom: 8px;
+	}
+
+	.raid-name {
+		font-family: var(--font-heading);
+		font-size: 1.0625rem;
+		font-weight: 600;
+		margin: 0;
+	}
+
+	.raid-modes {
+		display: flex;
+		gap: 16px;
+		flex-wrap: wrap;
 		list-style: none;
-		margin: 8px 0 0;
+		margin: 0;
 		padding: 0;
+		font-size: 0.875rem;
+	}
+
+	.raid-bosses {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+		gap: 0 32px;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.raid-boss {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 8px 0;
+		border-top: 1px solid hsl(var(--border));
 		font-size: 0.9375rem;
+	}
+
+	.boss-link {
+		color: hsl(var(--foreground));
+		text-decoration: underline;
+		text-decoration-color: hsl(var(--border));
+		text-underline-offset: 3px;
+	}
+
+	.boss-link:hover {
+		text-decoration-color: currentColor;
 	}
 
 	.text-link {

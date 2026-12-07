@@ -11,7 +11,10 @@ const apis = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/db/characterSnapshots', () => db);
-vi.mock('../armory', () => ({ fetchArmoryProfile: apis.fetchArmoryProfile }));
+vi.mock('../armory', () => ({
+	fetchArmoryProfile: apis.fetchArmoryProfile,
+	fetchRaidProgress: vi.fn().mockResolvedValue(null)
+}));
 vi.mock('../characterRuns', () => ({ fetchCharacterRuns: apis.fetchCharacterRuns }));
 
 import { characterKeyFrom, loadCharacterProfile } from '../characterProfile';

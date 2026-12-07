@@ -150,3 +150,93 @@ export function characterPath(region: string, realm: string, name: string): stri
 	const slug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
 	return `/character/${encodeURIComponent(region.toLowerCase())}/${encodeURIComponent(slug)}/${encodeURIComponent(name.trim().toLowerCase())}`;
 }
+
+// ---- Raid progress ----------------------------------------------------------
+
+export interface RaidProgressInput {
+	name: string;
+	modes: {
+		difficulty: string;
+		completed: number;
+		total: number;
+		encounters: { name: string; kills: number }[];
+	}[];
+}
+
+export interface RaidSummary {
+	name: string;
+	/** Difficulties in order LFR → Mythic, only those Battle.net reported. */
+	modes: { difficulty: string; label: string; completed: number; total: number }[];
+	/** e.g. "6/8 H"; null with no kills. */
+	best: string | null;
+	bosses: { name: string; slug: string | null; kills: Record<string, number> }[];
+}
+
+const DIFFICULTIES: [string, string, string][] = [
+	['LFR', 'LFR', 'LFR'],
+	['NORMAL', 'Normal', 'N'],
+	['HEROIC', 'Heroic', 'H'],
+	['MYTHIC', 'Mythic', 'M']
+];
+
+function normalizeName(name: string): string {
+	return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Progress in the current raids only, with bosses linked to their guide pages
+ * when the name matches one of ours.
+ */
+export function currentRaidSummaries(
+	raids: RaidProgressInput[] | null | undefined,
+	currentRaidNames: string[],
+	guideBosses: { name: string; slug: string }[]
+): RaidSummary[] {
+	if (!raids) return [];
+	const wanted = new Set(currentRaidNames.map(normalizeName));
+	const slugByName = new Map(guideBosses.map((b) => [normalizeName(b.name), b.slug]));
+
+	return raids
+		.filter((raid) => wanted.has(normalizeName(raid.name)))
+		.map((raid) => {
+			const modes = DIFFICULTIES.flatMap(([type, label]) => {
+				const mode = raid.modes.find((m) => m.difficulty === type);
+				return mode
+					? [{ difficulty: type, label, completed: mode.completed, total: mode.total }]
+					: [];
+			});
+			const bestMode = [...DIFFICULTIES]
+				.reverse()
+				.map(([type, , short]) => ({ mode: raid.modes.find((m) => m.difficulty === type), short }))
+				.find(({ mode }) => mode && mode.completed > 0);
+
+			// Boss order from the difficulty that lists the most encounters.
+			const longest = raid.modes.reduce<RaidProgressInput['modes'][number] | null>(
+				(best, m) => (!best || m.encounters.length > best.encounters.length ? m : best),
+				null
+			);
+			const bosses = (longest?.encounters ?? []).map((encounter) => {
+				const kills: Record<string, number> = {};
+				for (const mode of raid.modes) {
+					const hit = mode.encounters.find(
+						(e) => normalizeName(e.name) === normalizeName(encounter.name)
+					);
+					if (hit && hit.kills > 0) kills[mode.difficulty] = hit.kills;
+				}
+				return {
+					name: encounter.name,
+					slug: slugByName.get(normalizeName(encounter.name)) ?? null,
+					kills
+				};
+			});
+
+			return {
+				name: raid.name,
+				modes,
+				best: bestMode?.mode
+					? `${bestMode.mode.completed}/${bestMode.mode.total} ${bestMode.short}`
+					: null,
+				bosses
+			};
+		});
+}
