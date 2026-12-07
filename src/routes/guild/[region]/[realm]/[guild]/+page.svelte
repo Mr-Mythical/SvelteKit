@@ -226,8 +226,8 @@
 			</ol>
 		{:else}
 			<p class="empty">
-				No score gained yet this week. Gains show up once members time keys and their scores are
-				checked again, at least twice a day while the page is in use.
+				No score gained yet this week. A gain shows up after a member times a key and their score is
+				looked up again.
 			</p>
 		{/if}
 	</section>
@@ -323,8 +323,8 @@
 			</details>
 		{/if}
 		<p class="footnote">
-			Scores and runs come from Battle.net and are checked at least twice a day while the page is in
-			use. Characters whose owners hid their page are left out.
+			Scores and runs come from Battle.net. While this page is open, it looks up again every member
+			whose score is more than 12 hours old. Characters whose owners hid their page are left out.
 		</p>
 	</section>
 
