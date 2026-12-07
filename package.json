@@ -23,7 +23,8 @@
 		"cleanup:under90-recents": "node scripts/cleanup-under90-recents.mjs",
 		"db:copy-raid-to-user": "node scripts/copy-raid-to-user-db.mjs",
 		"usage:report": "node scripts/usage-report.mjs",
-		"discord:register": "node scripts/register-discord-commands.mjs"
+		"discord:register": "node scripts/register-discord-commands.mjs",
+		"card:fonts": "node scripts/build-card-fonts.mjs"
 	},
 	"devDependencies": {
 		"@cloudflare/workers-types": "^4.20250109.0",
@@ -51,6 +52,7 @@
 		"jiti": "^2.6.1",
 		"jsdom": "^29.0.2",
 		"mode-watcher": "^1.1.0",
+		"opentype.js": "^2.0.0",
 		"prettier": "~3.4.2",
 		"prettier-plugin-svelte": "^3.2.6",
 		"prettier-plugin-tailwindcss": "^0.6.14",
@@ -76,7 +78,6 @@
 		"chartjs-plugin-zoom": "^2.2.0",
 		"clsx": "^2.1.0",
 		"drizzle-orm": "^0.45.2",
-		"opentype.js": "^2.0.0",
 		"postgres": "^3.4.5",
 		"sveltekit-superforms": "^2.30.1",
 		"tailwind-merge": "^3.5.0",

@@ -20,3 +20,6 @@ static/
 
 # Node modules
 node_modules/
+
+# Generated glyph outlines for the share image (npm run card:fonts)
+src/lib/server/og/fonts/

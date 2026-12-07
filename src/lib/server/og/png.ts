@@ -1,6 +1,8 @@
 /**
- * PNG encoder for an RGB canvas, compressed with the platform's
+ * PNG encoder for the palette canvas, compressed with the platform's
  * CompressionStream (zlib "deflate"), available in Workers and Node 18+.
+ * The canvas already holds its pixels in PNG scanline layout, so the only
+ * work here is the compression itself.
  */
 import type { Canvas } from './raster';
 
@@ -36,25 +38,18 @@ async function deflate(data: Uint8Array): Promise<Uint8Array> {
 }
 
 export async function encodePng(canvas: Canvas): Promise<Uint8Array> {
-	const { width, height, pixels } = canvas;
-	const stride = width * 3;
-	// Each row: filter byte 0 (none), then the RGB bytes.
-	const raw = new Uint8Array((stride + 1) * height);
-	for (let y = 0; y < height; y++) {
-		raw.set(pixels.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
-	}
-
 	const header = new Uint8Array(13);
 	const view = new DataView(header.buffer);
-	view.setUint32(0, width);
-	view.setUint32(4, height);
+	view.setUint32(0, canvas.width);
+	view.setUint32(4, canvas.height);
 	header[8] = 8; // bit depth
-	header[9] = 2; // truecolour RGB
+	header[9] = 3; // palette
 
 	const parts = [
 		new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
 		chunk('IHDR', header),
-		chunk('IDAT', await deflate(raw)),
+		chunk('PLTE', Uint8Array.from(canvas.palette)),
+		chunk('IDAT', await deflate(canvas.data)),
 		chunk('IEND', new Uint8Array(0))
 	];
 	const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));

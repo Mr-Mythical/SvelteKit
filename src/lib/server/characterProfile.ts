@@ -9,7 +9,8 @@ import {
 	getCharacterSnapshot,
 	getCharacterWeeks,
 	saveCharacterSnapshot,
-	type CharacterKey
+	type CharacterKey,
+	type UserDb
 } from '$lib/db/characterSnapshots';
 import {
 	fetchArmoryProfile,
@@ -86,11 +87,13 @@ export async function loadCharacterProfile(
 		refresh?: boolean;
 		/** Never call the APIs: serve the stored copy or nothing (share images). */
 		storedOnly?: boolean;
+		/** Share one database connection with the caller's other queries. */
+		db?: UserDb;
 		now?: Date;
 	} = {}
 ): Promise<CharacterProfile | null> {
 	const now = opts.now ?? new Date();
-	const stored = await getCharacterSnapshot<CharacterProfileData>(key);
+	const stored = await getCharacterSnapshot<CharacterProfileData>(key, opts.db);
 	const age = stored ? now.getTime() - stored.fetchedAt.getTime() : Infinity;
 	const wantsFetch =
 		!opts.storedOnly && (opts.refresh ? age >= REFRESH_AFTER_MS : age >= FRESH_FOR_MS);
@@ -120,7 +123,7 @@ export async function loadCharacterProfile(
 	}
 	if (!data) return null;
 
-	const weeks = await getCharacterWeeks(key);
+	const weeks = await getCharacterWeeks(key, opts.db);
 	const currentWeek = weekStartFor(key.region, now).getTime();
 	const thisWeek = weeks.find((w) => w.weekStart.getTime() === currentWeek);
 	const week =

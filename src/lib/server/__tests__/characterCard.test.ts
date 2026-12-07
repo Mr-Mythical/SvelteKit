@@ -60,28 +60,55 @@ describe('cardFacts', () => {
 });
 
 describe('renderCharacterCard', () => {
-	it('draws a valid 1200×630 PNG', async () => {
-		const started = performance.now();
-		const png = await renderCharacterCard(cardFacts(profile(), null));
-		const ms = performance.now() - started;
-		expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+	/** Decode the palette PNG into its palette and one palette index per pixel. */
+	function decode(png: Uint8Array) {
 		const view = new DataView(png.buffer, png.byteOffset);
-		expect(view.getUint32(16)).toBe(1200);
-		expect(view.getUint32(20)).toBe(630);
+		const chunks = new Map<string, Uint8Array>();
+		for (let offset = 8; offset < png.length; ) {
+			const length = view.getUint32(offset);
+			const type = String.fromCharCode(...png.subarray(offset + 4, offset + 8));
+			chunks.set(type, png.subarray(offset + 8, offset + 8 + length));
+			offset += 12 + length;
+		}
+		return {
+			width: view.getUint32(16),
+			height: view.getUint32(20),
+			colourType: png[25],
+			palette: chunks.get('PLTE')!,
+			rows: inflateSync(chunks.get('IDAT')!)
+		};
+	}
 
-		// The decompressed image has the expected size and the name is drawn in the class colour.
-		const idatLength = view.getUint32(33);
-		const raw = inflateSync(png.subarray(41, 41 + idatLength));
-		expect(raw.length).toBe((1200 * 3 + 1) * 630);
+	it('draws a valid 1200×630 palette PNG', async () => {
+		const png = await renderCharacterCard(cardFacts(profile(), null));
+		expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+		const image = decode(png);
+		expect(image).toMatchObject({ width: 1200, height: 630, colourType: 3 });
+		expect(image.palette.length % 3).toBe(0);
+		expect(image.palette.length).toBeLessThanOrEqual(256 * 3);
+		expect(image.rows.length).toBe((1200 + 1) * 630);
+
+		// The name is drawn in the class colour, on the dark background.
+		const colourAt = (x: number, y: number) => {
+			const index = image.rows[y * 1201 + 1 + x];
+			return [...image.palette.subarray(index * 3, index * 3 + 3)];
+		};
+		expect(colourAt(1100, 300)).toEqual([0x11, 0x0a, 0x0b]);
 		let classPixels = 0;
 		for (let y = 150; y < 230; y++) {
 			for (let x = 72; x < 400; x++) {
-				const i = y * 3601 + 1 + x * 3;
-				if (raw[i] === 0x3f && raw[i + 1] === 0xc7 && raw[i + 2] === 0xeb) classPixels++;
+				const [r, g, b] = colourAt(x, y);
+				if (r === 0x3f && g === 0xc7 && b === 0xeb) classPixels++;
 			}
 		}
 		expect(classPixels).toBeGreaterThan(1000);
-		console.log(`card rendered in ${ms.toFixed(0)} ms, ${png.length} bytes`);
+	});
+
+	it('draws names in extended Latin, Cyrillic and Greek', async () => {
+		for (const name of ['Ålvä', 'Гордунни', 'Ωμέγα']) {
+			const png = await renderCharacterCard({ ...cardFacts(profile(), null), name });
+			expect(png.length).toBeGreaterThan(5000);
+		}
 	});
 
 	it('knows which names the bundled fonts can draw', () => {

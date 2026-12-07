@@ -13,7 +13,7 @@ import {
 	leaderboardRuns
 } from './userSchema';
 import { dbOperation } from './_helpers';
-import type { CharacterKey } from './characterSnapshots';
+import type { CharacterKey, UserDb } from './characterSnapshots';
 import type { LeaderboardRun } from '$lib/server/leaderboards';
 import { specById } from '$lib/data/specIds';
 
@@ -239,10 +239,10 @@ export interface CharacterRanks {
 export function characterRanks(
 	key: CharacterKey,
 	score: number,
-	spec: { className: string; specName: string } | null
+	spec: { className: string; specName: string } | null,
+	db: UserDb = getUserDb()
 ): Promise<CharacterRanks> {
 	return dbOperation('characterRanks', async () => {
-		const db = getUserDb();
 		const k = knownCharacters;
 		const notSelf = sql`not (${k.realm} = ${key.realm} and ${k.name} = ${key.name})`;
 		const visible = hiddenFilter(k.region, k.realm, k.name);

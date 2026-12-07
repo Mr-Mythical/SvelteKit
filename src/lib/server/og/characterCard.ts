@@ -83,47 +83,51 @@ export function canRenderName(name: string): boolean {
 export async function renderCharacterCard(facts: CardFacts): Promise<Uint8Array> {
 	const { display, bold, regular } = fontStacks();
 	const canvas = new Canvas(CARD_WIDTH, CARD_HEIGHT, BG);
-	const classColor = hexToRgb(facts.classColor);
+	const classInk = canvas.ink(hexToRgb(facts.classColor));
+	const fg = canvas.ink(FG);
+	const muted = canvas.ink(MUTED);
+	const accent = canvas.ink(ACCENT);
+	const rule = canvas.ink(RULE);
 	const contentWidth = CARD_WIDTH - PAD * 2;
 
-	canvas.fillRect(0, 0, CARD_WIDTH, 10, classColor);
+	canvas.fillRect(0, 0, CARD_WIDTH, 10, classInk);
 
-	layoutText(facts.eyebrow.toUpperCase(), bold, 24, 3).draw(canvas, PAD, 116, ACCENT);
-	fitText(facts.name, display, 112, 64, contentWidth).run.draw(canvas, PAD, 220, classColor);
-	truncateText(facts.meta, regular, 30, contentWidth).draw(canvas, PAD, 274, MUTED);
+	layoutText(facts.eyebrow.toUpperCase(), bold, 24, 3).draw(canvas, PAD, 116, accent);
+	fitText(facts.name, display, 112, 64, contentWidth).run.draw(canvas, PAD, 220, classInk);
+	truncateText(facts.meta, regular, 30, contentWidth).draw(canvas, PAD, 274, muted);
 
-	canvas.fillRect(PAD, 314, contentWidth, 2, RULE);
+	canvas.fillRect(PAD, 314, contentWidth, 2, rule);
 
 	// Score, with this week's gain beside it.
-	layoutText('MYTHIC+ SCORE', bold, 22, 3).draw(canvas, PAD, 378, MUTED);
+	layoutText('MYTHIC+ SCORE', bold, 22, 3).draw(canvas, PAD, 378, muted);
 	const score = layoutText(facts.score === null ? '—' : facts.score.toFixed(0), display, 140);
-	score.draw(canvas, PAD, 505, FG);
+	score.draw(canvas, PAD, 505, fg);
 	if (facts.weekGain !== null) {
 		const x = PAD + score.width + 28;
 		const sign = facts.weekGain > 0 ? '+' : '';
-		layoutText(`${sign}${facts.weekGain.toFixed(0)}`, bold, 40).draw(canvas, x, 458, ACCENT);
-		layoutText('this week', regular, 24).draw(canvas, x, 494, MUTED);
+		layoutText(`${sign}${facts.weekGain.toFixed(0)}`, bold, 40).draw(canvas, x, 458, accent);
+		layoutText('this week', regular, 24).draw(canvas, x, 494, muted);
 	}
 
 	if (facts.rank) {
-		truncateText(facts.rank, regular, 26, RIGHT_COL - PAD - 20).draw(canvas, PAD, 572, MUTED);
+		truncateText(facts.rank, regular, 26, RIGHT_COL - PAD - 20).draw(canvas, PAD, 572, muted);
 	}
 
 	// The next key worth running.
 	if (facts.next) {
 		const width = CARD_WIDTH - PAD - RIGHT_COL;
-		layoutText('NEXT KEY', bold, 22, 3).draw(canvas, RIGHT_COL, 378, MUTED);
-		fitText(facts.next.dungeon, display, 50, 30, width).run.draw(canvas, RIGHT_COL, 440, FG);
+		layoutText('NEXT KEY', bold, 22, 3).draw(canvas, RIGHT_COL, 378, muted);
+		fitText(facts.next.dungeon, display, 50, 30, width).run.draw(canvas, RIGHT_COL, 440, fg);
 		truncateText(
 			`+${facts.next.level} for +${facts.next.gain.toFixed(0)} score`,
 			bold,
 			32,
 			width
-		).draw(canvas, RIGHT_COL, 490, ACCENT);
+		).draw(canvas, RIGHT_COL, 490, accent);
 	}
 
 	const site = layoutText('mrmythical.com', bold, 24);
-	site.draw(canvas, CARD_WIDTH - PAD - site.width, 572, MUTED);
+	site.draw(canvas, CARD_WIDTH - PAD - site.width, 572, muted);
 
 	return encodePng(canvas);
 }

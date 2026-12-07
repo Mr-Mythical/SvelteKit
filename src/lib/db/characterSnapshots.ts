@@ -34,9 +34,15 @@ function keyMatches(key: CharacterKey) {
 	);
 }
 
-export function getCharacterSnapshot<T>(key: CharacterKey): Promise<StoredSnapshot<T> | null> {
+/** A database handle to share between calls, so they use one connection. */
+export type UserDb = ReturnType<typeof getUserDb>;
+
+export function getCharacterSnapshot<T>(
+	key: CharacterKey,
+	db: UserDb = getUserDb()
+): Promise<StoredSnapshot<T> | null> {
 	return dbOperation('getCharacterSnapshot', async () => {
-		const [row] = await getUserDb().select().from(characterSnapshots).where(keyMatches(key));
+		const [row] = await db.select().from(characterSnapshots).where(keyMatches(key));
 		return row ? { data: row.data as T, score: row.score, fetchedAt: row.fetchedAt } : null;
 	});
 }
@@ -83,9 +89,12 @@ export function saveCharacterSnapshot<T>(
 }
 
 /** Recorded weeks for a character, newest first. */
-export function getCharacterWeeks(key: CharacterKey): Promise<CharacterWeek[]> {
+export function getCharacterWeeks(
+	key: CharacterKey,
+	db: UserDb = getUserDb()
+): Promise<CharacterWeek[]> {
 	return dbOperation('getCharacterWeeks', () =>
-		getUserDb()
+		db
 			.select({
 				weekStart: characterScoreWeeks.weekStart,
 				baselineScore: characterScoreWeeks.baselineScore,
@@ -105,9 +114,9 @@ export function getCharacterWeeks(key: CharacterKey): Promise<CharacterWeek[]> {
 	);
 }
 
-export function isCharacterHidden(key: CharacterKey): Promise<boolean> {
+export function isCharacterHidden(key: CharacterKey, db: UserDb = getUserDb()): Promise<boolean> {
 	return dbOperation('isCharacterHidden', async () => {
-		const [row] = await getUserDb()
+		const [row] = await db
 			.select({ name: characterHidden.name })
 			.from(characterHidden)
 			.where(

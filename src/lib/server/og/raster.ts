@@ -1,24 +1,23 @@
 /**
- * A tiny RGB canvas: anti-aliased fills of vector paths (glyph outlines,
- * rounded rectangles) with the nonzero rule. Pure JS so it runs the same in
- * Node and in Cloudflare Workers, with no WebAssembly.
+ * A tiny palette canvas for the share image: solid rectangles and anti-aliased
+ * glyph outlines on a plain background. Pure JS, no WebAssembly, and built to
+ * use little CPU on Cloudflare Workers:
+ *
+ * - One byte per pixel. Each ink owns a ramp of palette entries from the
+ *   background colour to the ink colour, so anti-aliasing is a table index
+ *   and the PNG is written as a palette image without any conversion.
+ * - Outlines are filled in one pass with a signed-area accumulation buffer
+ *   (as in font-rs / stb_truetype): cost grows with the outline length and
+ *   the glyph's bounding box, not with a supersampling factor.
  */
 
 export type Rgb = [number, number, number];
 
-export interface PathCommand {
-	type: 'M' | 'L' | 'Q' | 'C' | 'Z';
-	x?: number;
-	y?: number;
-	x1?: number;
-	y1?: number;
-	x2?: number;
-	y2?: number;
-}
-
-/** Sub-scanlines per pixel row; horizontal coverage is exact. */
-const SAMPLES = 4;
-const CURVE_STEPS = 10;
+/** Anti-aliasing steps per ink. 5 inks × 50 levels + background fit in 256 entries. */
+const LEVELS = 50;
+const MAX_INKS = 5;
+/** Curves are split until they are within this many pixels of the true outline. */
+const TOLERANCE = 0.1;
 
 export function hexToRgb(hex: string): Rgb {
 	const value = hex.replace('#', '');
@@ -33,220 +32,247 @@ export function hexToRgb(hex: string): Rgb {
 	return Number.isNaN(n) ? [255, 255, 255] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** Flatten a path into closed polygons. */
-export function flatten(commands: PathCommand[]): number[][] {
-	const polygons: number[][] = [];
-	let current: number[] = [];
-	let x = 0;
-	let y = 0;
-	let startX = 0;
-	let startY = 0;
+// Scratch coverage buffer, reused between glyphs.
+let scratch = new Float32Array(64 * 64);
+let scratchWidth = 0;
 
-	const close = () => {
-		if (current.length >= 6) polygons.push(current);
-		current = [];
-	};
-
-	for (const c of commands) {
-		switch (c.type) {
-			case 'M':
-				close();
-				x = startX = c.x ?? 0;
-				y = startY = c.y ?? 0;
-				current.push(x, y);
-				break;
-			case 'L':
-				x = c.x ?? x;
-				y = c.y ?? y;
-				current.push(x, y);
-				break;
-			case 'Q': {
-				const [cx, cy, ex, ey] = [c.x1 ?? x, c.y1 ?? y, c.x ?? x, c.y ?? y];
-				for (let i = 1; i <= CURVE_STEPS; i++) {
-					const t = i / CURVE_STEPS;
-					const u = 1 - t;
-					current.push(
-						u * u * x + 2 * u * t * cx + t * t * ex,
-						u * u * y + 2 * u * t * cy + t * t * ey
-					);
-				}
-				x = ex;
-				y = ey;
-				break;
-			}
-			case 'C': {
-				const [ax, ay, bx, by, ex, ey] = [
-					c.x1 ?? x,
-					c.y1 ?? y,
-					c.x2 ?? x,
-					c.y2 ?? y,
-					c.x ?? x,
-					c.y ?? y
-				];
-				for (let i = 1; i <= CURVE_STEPS; i++) {
-					const t = i / CURVE_STEPS;
-					const u = 1 - t;
-					current.push(
-						u * u * u * x + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * ex,
-						u * u * u * y + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * ey
-					);
-				}
-				x = ex;
-				y = ey;
-				break;
-			}
-			case 'Z':
-				x = startX;
-				y = startY;
-				close();
-				break;
-		}
+/** Add the signed area of one edge to the scratch buffer (coordinates relative to it). */
+function accumulate(x0: number, y0: number, x1: number, y1: number, rows: number): void {
+	if (y0 === y1) return;
+	let dir = 1;
+	if (y0 > y1) {
+		dir = -1;
+		let t = x0;
+		x0 = x1;
+		x1 = t;
+		t = y0;
+		y0 = y1;
+		y1 = t;
 	}
-	close();
-	return polygons;
+	const dxdy = (x1 - x0) / (y1 - y0);
+	let x = x0;
+	if (y0 < 0) x -= y0 * dxdy;
+	const a = scratch;
+	const yEnd = Math.min(rows, Math.ceil(y1));
+	for (let y = Math.max(0, Math.floor(y0)); y < yEnd; y++) {
+		const row = y * scratchWidth;
+		const dy = Math.min(y + 1, y1) - Math.max(y, y0);
+		const xNext = x + dxdy * dy;
+		const d = dy * dir;
+		const xa = x < xNext ? x : xNext;
+		const xb = x < xNext ? xNext : x;
+		const xaFloor = Math.floor(xa);
+		const xbCeil = Math.ceil(xb);
+		if (xbCeil <= xaFloor + 1) {
+			const mid = 0.5 * (x + xNext) - xaFloor;
+			a[row + xaFloor] += d - d * mid;
+			a[row + xaFloor + 1] += d * mid;
+		} else {
+			const s = 1 / (xb - xa);
+			const fa = xa - xaFloor;
+			const a0 = 0.5 * s * (1 - fa) * (1 - fa);
+			const fb = xb - xbCeil + 1;
+			const am = 0.5 * s * fb * fb;
+			a[row + xaFloor] += d * a0;
+			if (xbCeil === xaFloor + 2) {
+				a[row + xaFloor + 1] += d * (1 - a0 - am);
+			} else {
+				const a1 = s * (1.5 - fa);
+				a[row + xaFloor + 1] += d * (a1 - a0);
+				for (let xi = xaFloor + 2; xi < xbCeil - 1; xi++) a[row + xi] += d * s;
+				const a2 = a1 + (xbCeil - xaFloor - 3) * s;
+				a[row + xbCeil - 1] += d * (1 - a2 - am);
+			}
+			a[row + xbCeil] += d * am;
+		}
+		x = xNext;
+	}
 }
 
 export class Canvas {
 	readonly width: number;
 	readonly height: number;
-	/** RGB, row-major. */
-	readonly pixels: Uint8Array;
+	/**
+	 * Palette indices in PNG scanline layout: each row is one filter byte (0)
+	 * followed by `width` pixels, so the encoder can compress it as it is.
+	 */
+	readonly data: Uint8Array;
+	/** RGB triples; entry 0 is the background. */
+	readonly palette: number[];
+	private readonly background: Rgb;
+	private readonly inks = new Map<string, number>();
 
 	constructor(width: number, height: number, background: Rgb) {
 		this.width = width;
 		this.height = height;
-		this.pixels = new Uint8Array(width * height * 3);
-		for (let i = 0; i < this.pixels.length; i += 3) {
-			this.pixels[i] = background[0];
-			this.pixels[i + 1] = background[1];
-			this.pixels[i + 2] = background[2];
-		}
+		this.background = background;
+		this.data = new Uint8Array((width + 1) * height);
+		this.palette = [...background];
 	}
 
-	/** Axis-aligned rectangle on whole pixels (lines, bars). */
-	fillRect(x: number, y: number, w: number, h: number, color: Rgb, alpha = 1): void {
+	/** Register a colour and return its ink id (the palette index before its ramp). */
+	ink(color: Rgb): number {
+		const key = color.join(',');
+		const known = this.inks.get(key);
+		if (known !== undefined) return known;
+		if (this.inks.size >= MAX_INKS) throw new Error('Too many colours for one card');
+		const base = this.inks.size * LEVELS;
+		for (let level = 1; level <= LEVELS; level++) {
+			const t = level / LEVELS;
+			for (let c = 0; c < 3; c++) {
+				this.palette.push(Math.round(this.background[c] + (color[c] - this.background[c]) * t));
+			}
+		}
+		this.inks.set(key, base);
+		return base;
+	}
+
+	/** Solid rectangle on whole pixels (bars, rules). */
+	fillRect(x: number, y: number, w: number, h: number, ink: number): void {
 		const x0 = Math.max(0, Math.round(x));
 		const y0 = Math.max(0, Math.round(y));
 		const x1 = Math.min(this.width, Math.round(x + w));
 		const y1 = Math.min(this.height, Math.round(y + h));
+		if (x1 <= x0) return;
 		for (let py = y0; py < y1; py++) {
-			for (let px = x0; px < x1; px++) this.blend((py * this.width + px) * 3, color, alpha);
+			const row = py * (this.width + 1) + 1;
+			this.data.fill(ink + LEVELS, row + x0, row + x1);
 		}
 	}
 
-	fillRoundRect(x: number, y: number, w: number, h: number, r: number, color: Rgb, alpha = 1) {
-		const k = 0.5523 * r;
-		this.fillPath(
-			[
-				{ type: 'M', x: x + r, y },
-				{ type: 'L', x: x + w - r, y },
-				{ type: 'C', x1: x + w - r + k, y1: y, x2: x + w, y2: y + r - k, x: x + w, y: y + r },
-				{ type: 'L', x: x + w, y: y + h - r },
-				{
-					type: 'C',
-					x1: x + w,
-					y1: y + h - r + k,
-					x2: x + w - r + k,
-					y2: y + h,
-					x: x + w - r,
-					y: y + h
-				},
-				{ type: 'L', x: x + r, y: y + h },
-				{ type: 'C', x1: x + r - k, y1: y + h, x2: x, y2: y + h - r + k, x, y: y + h - r },
-				{ type: 'L', x, y: y + r },
-				{ type: 'C', x1: x, y1: y + r - k, x2: x + r - k, y2: y, x: x + r, y },
-				{ type: 'Z' }
-			],
-			color,
-			alpha
-		);
-	}
-
-	/** Fill a path with the nonzero winding rule, anti-aliased. */
-	fillPath(commands: PathCommand[], color: Rgb, alpha = 1): void {
-		const edges: number[] = []; // x0, y0, x1, y1, dir
+	/**
+	 * Fill one outline: `ops` holds a letter per command (M, L, Q, C, Z) and
+	 * `coords` their numbers, scaled by `scale` and placed at (ox, oy).
+	 */
+	fillOutline(
+		ops: string,
+		coords: ArrayLike<number>,
+		scale: number,
+		ox: number,
+		oy: number,
+		ink: number
+	): void {
+		if (coords.length < 6) return;
 		let minX = Infinity;
 		let minY = Infinity;
 		let maxX = -Infinity;
 		let maxY = -Infinity;
-		for (const poly of flatten(commands)) {
-			const n = poly.length / 2;
-			for (let i = 0; i < n; i++) {
-				const ax = poly[i * 2];
-				const ay = poly[i * 2 + 1];
-				const bx = poly[((i + 1) % n) * 2];
-				const by = poly[((i + 1) % n) * 2 + 1];
-				minX = Math.min(minX, ax);
-				maxX = Math.max(maxX, ax);
-				minY = Math.min(minY, ay);
-				maxY = Math.max(maxY, ay);
-				if (ay === by) continue;
-				if (ay < by) edges.push(ax, ay, bx, by, 1);
-				else edges.push(bx, by, ax, ay, -1);
+		for (let i = 0; i < coords.length; i += 2) {
+			const cx = coords[i];
+			const cy = coords[i + 1];
+			if (cx < minX) minX = cx;
+			if (cx > maxX) maxX = cx;
+			if (cy < minY) minY = cy;
+			if (cy > maxY) maxY = cy;
+		}
+		// Buffer origin and size in pixels; control points bound the curves.
+		const left = Math.floor(ox + minX * scale);
+		const top = Math.floor(oy + minY * scale);
+		const cols = Math.ceil(ox + maxX * scale) - left + 2;
+		const rows = Math.ceil(oy + maxY * scale) - top + 1;
+		if (left >= this.width || top >= this.height || left + cols <= 0 || top + rows <= 0) return;
+		if (scratch.length < cols * rows) scratch = new Float32Array(cols * rows * 2);
+		scratch.fill(0, 0, cols * rows);
+		scratchWidth = cols;
+
+		const tx = ox - left;
+		const ty = oy - top;
+		let x = 0;
+		let y = 0;
+		let startX = 0;
+		let startY = 0;
+		let c = 0;
+		for (let i = 0; i < ops.length; i++) {
+			const op = ops.charCodeAt(i);
+			if (op === 77 /* M */) {
+				if (x !== startX || y !== startY) accumulate(x, y, startX, startY, rows);
+				x = startX = coords[c++] * scale + tx;
+				y = startY = coords[c++] * scale + ty;
+			} else if (op === 76 /* L */) {
+				const ex = coords[c++] * scale + tx;
+				const ey = coords[c++] * scale + ty;
+				accumulate(x, y, ex, ey, rows);
+				x = ex;
+				y = ey;
+			} else if (op === 81 /* Q */) {
+				const qx = coords[c++] * scale + tx;
+				const qy = coords[c++] * scale + ty;
+				const ex = coords[c++] * scale + tx;
+				const ey = coords[c++] * scale + ty;
+				const dev = Math.hypot(x - 2 * qx + ex, y - 2 * qy + ey);
+				const n = Math.min(16, Math.max(1, Math.ceil(Math.sqrt(dev / (4 * TOLERANCE)))));
+				let px = x;
+				let py = y;
+				for (let k = 1; k <= n; k++) {
+					const t = k / n;
+					const u = 1 - t;
+					const nx = u * u * x + 2 * u * t * qx + t * t * ex;
+					const ny = u * u * y + 2 * u * t * qy + t * t * ey;
+					accumulate(px, py, nx, ny, rows);
+					px = nx;
+					py = ny;
+				}
+				x = ex;
+				y = ey;
+			} else if (op === 67 /* C */) {
+				const ax = coords[c++] * scale + tx;
+				const ay = coords[c++] * scale + ty;
+				const bx = coords[c++] * scale + tx;
+				const by = coords[c++] * scale + ty;
+				const ex = coords[c++] * scale + tx;
+				const ey = coords[c++] * scale + ty;
+				const dev = Math.max(
+					Math.hypot(x - 2 * ax + bx, y - 2 * ay + by),
+					Math.hypot(ax - 2 * bx + ex, ay - 2 * by + ey)
+				);
+				const n = Math.min(16, Math.max(1, Math.ceil(Math.sqrt((0.75 * dev) / TOLERANCE))));
+				let px = x;
+				let py = y;
+				for (let k = 1; k <= n; k++) {
+					const t = k / n;
+					const u = 1 - t;
+					const nx = u * u * u * x + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * ex;
+					const ny = u * u * u * y + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * ey;
+					accumulate(px, py, nx, ny, rows);
+					px = nx;
+					py = ny;
+				}
+				x = ex;
+				y = ey;
+			} else {
+				// Z
+				if (x !== startX || y !== startY) accumulate(x, y, startX, startY, rows);
+				x = startX;
+				y = startY;
 			}
 		}
-		if (edges.length === 0) return;
+		if (x !== startX || y !== startY) accumulate(x, y, startX, startY, rows);
 
-		const left = Math.max(0, Math.floor(minX));
-		const right = Math.min(this.width, Math.ceil(maxX) + 1);
-		const top = Math.max(0, Math.floor(minY));
-		const bottom = Math.min(this.height, Math.ceil(maxY) + 1);
-		if (left >= right || top >= bottom) return;
-
-		const span = right - left;
-		const coverage = new Float32Array(span + 1);
-		const crossings: { x: number; dir: number }[] = [];
-		const step = 1 / SAMPLES;
-
-		for (let py = top; py < bottom; py++) {
-			coverage.fill(0);
-			let any = false;
-			for (let s = 0; s < SAMPLES; s++) {
-				const sy = py + (s + 0.5) * step;
-				crossings.length = 0;
-				for (let e = 0; e < edges.length; e += 5) {
-					const y0 = edges[e + 1];
-					const y1 = edges[e + 3];
-					if (sy < y0 || sy >= y1) continue;
-					const x0 = edges[e];
-					const x = x0 + ((sy - y0) * (edges[e + 2] - x0)) / (y1 - y0);
-					crossings.push({ x, dir: edges[e + 4] });
+		// Running sum of each row is the coverage; write it as a palette level.
+		const data = this.data;
+		const stride = this.width + 1;
+		const rowFrom = Math.max(0, -top);
+		const rowTo = Math.min(rows, this.height - top);
+		const colTo = Math.min(cols, this.width - left);
+		for (let r = rowFrom; r < rowTo; r++) {
+			let sum = 0;
+			const src = r * cols;
+			const dst = (top + r) * stride + 1 + left;
+			for (let k = 0; k < colTo; k++) {
+				sum += scratch[src + k];
+				const coverage = sum < 0 ? -sum : sum;
+				if (coverage < 0.01 || left + k < 0) continue;
+				let level = Math.round((coverage > 1 ? 1 : coverage) * LEVELS);
+				if (level === 0) continue;
+				const existing = data[dst + k];
+				if (existing > ink && existing <= ink + LEVELS) {
+					// Same ink already here (neighbouring glyph edge): add up.
+					level = Math.min(LEVELS, existing - ink + level);
+				} else if (existing !== 0 && level < LEVELS / 2) {
+					continue;
 				}
-				if (crossings.length < 2) continue;
-				crossings.sort((a, b) => a.x - b.x);
-				let winding = 0;
-				for (let i = 0; i < crossings.length - 1; i++) {
-					winding += crossings[i].dir;
-					if (winding === 0) continue;
-					const xa = Math.max(left, crossings[i].x) - left;
-					const xb = Math.min(right, crossings[i + 1].x) - left;
-					if (xb <= xa) continue;
-					any = true;
-					const ia = Math.floor(xa);
-					const ib = Math.floor(xb);
-					if (ia === ib) {
-						coverage[ia] += (xb - xa) * step;
-					} else {
-						coverage[ia] += (ia + 1 - xa) * step;
-						for (let k = ia + 1; k < ib; k++) coverage[k] += step;
-						if (ib < coverage.length) coverage[ib] += (xb - ib) * step;
-					}
-				}
-			}
-			if (!any) continue;
-			const row = py * this.width;
-			for (let k = 0; k < span; k++) {
-				const c = coverage[k];
-				if (c <= 0.002) continue;
-				this.blend((row + left + k) * 3, color, Math.min(1, c) * alpha);
+				data[dst + k] = ink + level;
 			}
 		}
-	}
-
-	private blend(i: number, color: Rgb, a: number): void {
-		const p = this.pixels;
-		p[i] = p[i] + (color[0] - p[i]) * a + 0.5;
-		p[i + 1] = p[i + 1] + (color[1] - p[i + 1]) * a + 0.5;
-		p[i + 2] = p[i + 2] + (color[2] - p[i + 2]) * a + 0.5;
 	}
 }
