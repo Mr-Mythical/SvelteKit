@@ -55,7 +55,7 @@ export function saveCollectorState(region: string, state: CollectorState): Promi
 const RUN_CHUNK = 1000;
 const ROW_CHUNK = 2000;
 
-const hiddenFilter = (region: unknown, realm: unknown, name: unknown) =>
+export const hiddenFilter = (region: unknown, realm: unknown, name: unknown) =>
 	sql`not exists (select 1 from character_hidden h where h.region = ${region} and h.realm = ${realm} and h.name = ${name})`;
 
 /**

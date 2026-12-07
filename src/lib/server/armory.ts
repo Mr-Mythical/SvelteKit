@@ -3,6 +3,7 @@
  * gearing dashboard API and the character profile pages.
  */
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
+import { guildSlugCandidates, guildSlugFromHref } from './guildRoster';
 
 const SLOT_TYPES = [
 	'HEAD',
@@ -222,7 +223,7 @@ type BlizzardSummaryResponse = {
 	character_class?: { name?: string };
 	active_spec?: { name?: string };
 	realm?: { slug?: string; name?: string };
-	guild?: { name?: string; realm?: { slug?: string } };
+	guild?: { name?: string; realm?: { slug?: string }; key?: { href?: string } };
 	average_item_level?: number;
 	equipped_item_level?: number;
 };
@@ -230,7 +231,8 @@ type BlizzardSummaryResponse = {
 /** Summary, equipment and statistics for one character, as the site uses them. */
 export type ArmoryProfile = GearingCharacterResponse & {
 	realmSlug: string;
-	guild: { name: string; realmSlug: string } | null;
+	/** `slug` is Battle.net's guild slug, absent in copies stored before it was kept. */
+	guild: { name: string; realmSlug: string; slug?: string } | null;
 	equippedItemLevel: number | null;
 };
 
@@ -323,7 +325,12 @@ export async function fetchArmoryProfile(
 		characterClass: summary.character_class?.name ?? null,
 		activeSpec: summary.active_spec?.name ?? null,
 		guild: summary.guild?.name
-			? { name: summary.guild.name, realmSlug: summary.guild.realm?.slug ?? realmLc }
+			? {
+					name: summary.guild.name,
+					realmSlug: summary.guild.realm?.slug ?? realmLc,
+					slug:
+						guildSlugFromHref(summary.guild.key?.href) ?? guildSlugCandidates(summary.guild.name)[0]
+				}
 			: null,
 		equippedItemLevel:
 			typeof summary.equipped_item_level === 'number' ? summary.equipped_item_level : null,

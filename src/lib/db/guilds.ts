@@ -1,0 +1,438 @@
+/**
+ * Guilds, their rosters, and the member lookups that fill in scores and runs.
+ * Members are also stored in known_characters, so guild members get character
+ * pages, ranks and sitemap entries like collected players. Hidden characters
+ * are left out of everything a guild page shows.
+ */
+import { and, asc, desc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
+import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { getUserDb } from './userDb';
+import {
+	characterScoreWeeks,
+	discordGuildPosts,
+	guildMembers,
+	guilds,
+	knownCharacters
+} from './userSchema';
+import { dbOperation } from './_helpers';
+import { hiddenFilter } from './playerCollection';
+import type { CharacterKey, UserDb } from './characterSnapshots';
+import type { BestRun } from '$lib/calculations/goalPlan';
+import type { FetchedGuild, GuildKey } from '$lib/server/guildRoster';
+import type { SeasonProfile } from '$lib/server/seasonProfile';
+import { weekStartFor } from '$lib/calculations/goalPlan';
+
+/** Max level this expansion: only these members are ranked and looked up. */
+export const GUILD_MIN_LEVEL = 90;
+
+const ROW_CHUNK = 1000;
+/** A score this old or older is no baseline for "this week". */
+const BASELINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface GuildRow {
+	region: string;
+	realm: string;
+	slug: string;
+	name: string;
+	realmName: string;
+	faction: string | null;
+	rosterAt: Date;
+	firstSeenAt: Date;
+	lastViewedAt: Date;
+}
+
+const guildMatches = (key: GuildKey) =>
+	and(eq(guilds.region, key.region), eq(guilds.realm, key.realm), eq(guilds.slug, key.slug));
+
+const memberOf = (key: GuildKey) =>
+	and(
+		eq(guildMembers.region, key.region),
+		eq(guildMembers.guildRealm, key.realm),
+		eq(guildMembers.guildSlug, key.slug)
+	);
+
+export function getGuild(key: GuildKey, db: UserDb = getUserDb()): Promise<GuildRow | null> {
+	return dbOperation('getGuild', async () => {
+		const [row] = await db.select().from(guilds).where(guildMatches(key));
+		return row ?? null;
+	});
+}
+
+/**
+ * Store a freshly fetched guild: its summary, the whole roster (replacing the
+ * old one), and max-level members as known characters.
+ */
+export function saveGuildRoster(
+	key: GuildKey,
+	fetched: FetchedGuild,
+	now: Date = new Date(),
+	db: UserDb = getUserDb()
+): Promise<void> {
+	return dbOperation('saveGuildRoster', async () => {
+		const unique = new Map(
+			fetched.members.map((m) => [`${m.realmSlug}/${m.name.toLowerCase()}`, m] as const)
+		);
+		const members = [...unique.values()];
+
+		await db.transaction(async (tx) => {
+			const info = {
+				name: fetched.info.name,
+				realmName: fetched.info.realmName || key.realm,
+				faction: fetched.info.faction,
+				rosterAt: now
+			};
+			await tx
+				.insert(guilds)
+				.values({ ...key, ...info, firstSeenAt: now, lastViewedAt: now })
+				.onConflictDoUpdate({ target: [guilds.region, guilds.realm, guilds.slug], set: info });
+
+			await tx.delete(guildMembers).where(memberOf(key));
+			const rows = members.map((m) => ({
+				region: key.region,
+				guildRealm: key.realm,
+				guildSlug: key.slug,
+				realm: m.realmSlug,
+				name: m.name.toLowerCase(),
+				displayName: m.name,
+				className: m.className,
+				level: m.level,
+				rank: m.rank
+			}));
+			for (let i = 0; i < rows.length; i += ROW_CHUNK) {
+				await tx.insert(guildMembers).values(rows.slice(i, i + ROW_CHUNK));
+			}
+
+			const known = members
+				.filter((m) => m.level >= GUILD_MIN_LEVEL)
+				.map((m) => ({
+					region: key.region,
+					realm: m.realmSlug,
+					name: m.name.toLowerCase(),
+					displayName: m.name,
+					className: m.className,
+					level: m.level,
+					lastSeenAt: now
+				}));
+			for (let i = 0; i < known.length; i += ROW_CHUNK) {
+				await tx
+					.insert(knownCharacters)
+					.values(known.slice(i, i + ROW_CHUNK))
+					.onConflictDoUpdate({
+						target: [knownCharacters.region, knownCharacters.realm, knownCharacters.name],
+						set: {
+							displayName: sql`excluded.display_name`,
+							className: sql`coalesce(excluded.class_name, ${knownCharacters.className})`,
+							level: sql`excluded.level`,
+							lastSeenAt: sql`excluded.last_seen_at`
+						}
+					});
+			}
+		});
+	});
+}
+
+export function touchGuild(key: GuildKey, now: Date, db: UserDb = getUserDb()): Promise<void> {
+	return dbOperation('touchGuild', async () => {
+		await db.update(guilds).set({ lastViewedAt: now }).where(guildMatches(key));
+	});
+}
+
+export interface ClaimedMember extends CharacterKey {
+	displayName: string;
+	/** Known score before this lookup, for the weekly baseline. */
+	score: number | null;
+	scoreAt: Date | null;
+}
+
+function staleOrUnchecked(column: AnyPgColumn, staleBefore: Date) {
+	return or(isNull(column), lt(column, staleBefore));
+}
+
+/**
+ * Pick up to `limit` max-level members not checked since `staleBefore` and
+ * mark them checked now, so a second viewer (or the scheduled job) doesn't
+ * look up the same members at the same time.
+ */
+export function claimStaleMembers(
+	key: GuildKey,
+	staleBefore: Date,
+	limit: number,
+	now: Date,
+	db: UserDb = getUserDb()
+): Promise<ClaimedMember[]> {
+	return dbOperation('claimStaleMembers', async () => {
+		const kc = alias(knownCharacters, 'kc_pick');
+		const picked = db
+			.select({ region: kc.region, realm: kc.realm, name: kc.name })
+			.from(guildMembers)
+			.innerJoin(
+				kc,
+				and(
+					eq(kc.region, guildMembers.region),
+					eq(kc.realm, guildMembers.realm),
+					eq(kc.name, guildMembers.name)
+				)
+			)
+			.where(
+				and(
+					memberOf(key),
+					gte(guildMembers.level, GUILD_MIN_LEVEL),
+					staleOrUnchecked(kc.runsCheckedAt, staleBefore),
+					hiddenFilter(kc.region, kc.realm, kc.name)
+				)
+			)
+			.orderBy(sql`${kc.runsCheckedAt} asc nulls first`, asc(guildMembers.rank), asc(kc.name))
+			.limit(limit)
+			.for('update', { of: kc, skipLocked: true });
+
+		return db
+			.update(knownCharacters)
+			.set({ runsCheckedAt: now })
+			.where(
+				sql`(${knownCharacters.region}, ${knownCharacters.realm}, ${knownCharacters.name}) in ${picked}`
+			)
+			.returning({
+				region: knownCharacters.region,
+				realm: knownCharacters.realm,
+				name: knownCharacters.name,
+				displayName: knownCharacters.displayName,
+				score: knownCharacters.score,
+				scoreAt: knownCharacters.scoreAt
+			});
+	});
+}
+
+/** Max-level members still waiting for a check since `staleBefore`. */
+export function countStaleMembers(
+	key: GuildKey,
+	staleBefore: Date,
+	db: UserDb = getUserDb()
+): Promise<number> {
+	return dbOperation('countStaleMembers', async () => {
+		const [row] = await db
+			.select({ n: sql<number>`count(*)::int` })
+			.from(guildMembers)
+			.leftJoin(
+				knownCharacters,
+				and(
+					eq(knownCharacters.region, guildMembers.region),
+					eq(knownCharacters.realm, guildMembers.realm),
+					eq(knownCharacters.name, guildMembers.name)
+				)
+			)
+			.where(
+				and(
+					memberOf(key),
+					gte(guildMembers.level, GUILD_MIN_LEVEL),
+					staleOrUnchecked(knownCharacters.runsCheckedAt, staleBefore),
+					hiddenFilter(guildMembers.region, guildMembers.realm, guildMembers.name)
+				)
+			);
+		return Number(row?.n ?? 0);
+	});
+}
+
+export interface MemberLookup {
+	member: ClaimedMember;
+	/** Null when Battle.net has no Mythic+ profile for the character this season. */
+	profile: SeasonProfile | null;
+}
+
+/**
+ * Store looked-up scores and runs, and update each member's row for this
+ * week. The week's baseline is the previous known score when it is recent
+ * (at most a week old), so "this week" never stretches back further.
+ */
+export function saveMemberLookups(
+	lookups: MemberLookup[],
+	now: Date,
+	db: UserDb = getUserDb()
+): Promise<void> {
+	return dbOperation('saveMemberLookups', async () => {
+		if (lookups.length === 0) return;
+		await db
+			.insert(knownCharacters)
+			.values(
+				lookups.map(({ member, profile }) => ({
+					region: member.region,
+					realm: member.realm,
+					name: member.name,
+					displayName: member.displayName,
+					score: profile?.score ?? null,
+					scoreAt: now,
+					runs: profile?.runs ?? [],
+					runsAt: now,
+					runsCheckedAt: now
+				}))
+			)
+			.onConflictDoUpdate({
+				target: [knownCharacters.region, knownCharacters.realm, knownCharacters.name],
+				set: {
+					score: sql`excluded.score`,
+					scoreAt: sql`excluded.score_at`,
+					runs: sql`excluded.runs`,
+					runsAt: sql`excluded.runs_at`,
+					runsCheckedAt: sql`excluded.runs_checked_at`
+				}
+			});
+
+		const weeks = lookups
+			.filter((l): l is MemberLookup & { profile: SeasonProfile } => l.profile !== null)
+			.map(({ member, profile }) => {
+				const weekStart = weekStartFor(member.region, now);
+				const recent =
+					member.score !== null &&
+					member.scoreAt !== null &&
+					member.scoreAt.getTime() >= weekStart.getTime() - BASELINE_MAX_AGE_MS;
+				return {
+					region: member.region,
+					realm: member.realm,
+					name: member.name,
+					weekStart,
+					baselineScore: recent ? member.score! : profile.score,
+					baselineAt: recent ? member.scoreAt! : now,
+					endScore: profile.score
+				};
+			});
+		if (weeks.length === 0) return;
+		await db
+			.insert(characterScoreWeeks)
+			.values(weeks)
+			.onConflictDoUpdate({
+				target: [
+					characterScoreWeeks.region,
+					characterScoreWeeks.realm,
+					characterScoreWeeks.name,
+					characterScoreWeeks.weekStart
+				],
+				set: { endScore: sql`excluded.end_score` }
+			});
+	});
+}
+
+export interface GuildMemberRow {
+	realm: string;
+	name: string;
+	displayName: string;
+	className: string | null;
+	specName: string | null;
+	level: number;
+	rank: number;
+	score: number | null;
+	runs: BestRun[] | null;
+	checkedAt: Date | null;
+	/** This week's (or the given week's) score row, when recorded. */
+	week: { baselineScore: number; baselineAt: Date; endScore: number } | null;
+}
+
+/** Every visible member with known score, runs and the score row for `weekStart`. */
+export function getGuildMemberRows(
+	key: GuildKey,
+	weekStart: Date,
+	db: UserDb = getUserDb()
+): Promise<GuildMemberRow[]> {
+	return dbOperation('getGuildMemberRows', async () => {
+		const rows = await db
+			.select({
+				realm: guildMembers.realm,
+				name: guildMembers.name,
+				displayName: guildMembers.displayName,
+				className: guildMembers.className,
+				level: guildMembers.level,
+				rank: guildMembers.rank,
+				specName: knownCharacters.specName,
+				score: knownCharacters.score,
+				runs: knownCharacters.runs,
+				checkedAt: knownCharacters.runsCheckedAt,
+				baselineScore: characterScoreWeeks.baselineScore,
+				baselineAt: characterScoreWeeks.baselineAt,
+				endScore: characterScoreWeeks.endScore
+			})
+			.from(guildMembers)
+			.leftJoin(
+				knownCharacters,
+				and(
+					eq(knownCharacters.region, guildMembers.region),
+					eq(knownCharacters.realm, guildMembers.realm),
+					eq(knownCharacters.name, guildMembers.name)
+				)
+			)
+			.leftJoin(
+				characterScoreWeeks,
+				and(
+					eq(characterScoreWeeks.region, guildMembers.region),
+					eq(characterScoreWeeks.realm, guildMembers.realm),
+					eq(characterScoreWeeks.name, guildMembers.name),
+					eq(characterScoreWeeks.weekStart, weekStart)
+				)
+			)
+			.where(
+				and(memberOf(key), hiddenFilter(guildMembers.region, guildMembers.realm, guildMembers.name))
+			);
+		return rows.map((r) => ({
+			realm: r.realm,
+			name: r.name,
+			displayName: r.displayName,
+			className: r.className,
+			specName: r.specName,
+			level: r.level,
+			rank: r.rank,
+			score: r.score,
+			runs: (r.runs as BestRun[] | null) ?? null,
+			checkedAt: r.checkedAt,
+			week:
+				r.baselineScore !== null && r.endScore !== null && r.baselineAt !== null
+					? { baselineScore: r.baselineScore, baselineAt: r.baselineAt, endScore: r.endScore }
+					: null
+		}));
+	});
+}
+
+/**
+ * Guilds to keep fresh in the background: opened since `viewedAfter`, or
+ * posted to a Discord channel each week. Least recently refreshed first.
+ */
+export function trackedGuilds(
+	region: string,
+	viewedAfter: Date,
+	db: UserDb = getUserDb()
+): Promise<GuildRow[]> {
+	return dbOperation('trackedGuilds', async () => {
+		return db
+			.select()
+			.from(guilds)
+			.where(
+				and(
+					eq(guilds.region, region),
+					or(
+						gte(guilds.lastViewedAt, viewedAfter),
+						sql`exists (select 1 from ${discordGuildPosts} p where p.region = ${guilds.region} and p.guild_realm = ${guilds.realm} and p.guild_slug = ${guilds.slug})`
+					)
+				)
+			)
+			.orderBy(asc(guilds.rosterAt));
+	});
+}
+
+export interface SitemapGuild {
+	region: string;
+	realm: string;
+	slug: string;
+	rosterAt: Date;
+}
+
+/** Stored guilds for the sitemap, most recently viewed first. */
+export function sitemapGuilds(limit: number, db: UserDb = getUserDb()): Promise<SitemapGuild[]> {
+	return dbOperation('sitemapGuilds', async () => {
+		return db
+			.select({
+				region: guilds.region,
+				realm: guilds.realm,
+				slug: guilds.slug,
+				rosterAt: guilds.rosterAt
+			})
+			.from(guilds)
+			.orderBy(desc(guilds.lastViewedAt))
+			.limit(limit);
+	});
+}

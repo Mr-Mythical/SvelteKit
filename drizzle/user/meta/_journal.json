@@ -85,6 +85,13 @@
 			"when": 1796622593703,
 			"tag": "0011_add_player_collection",
 			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "7",
+			"when": 1796626031016,
+			"tag": "0012_add_guilds_and_teams",
+			"breakpoints": true
 		}
 	]
 }

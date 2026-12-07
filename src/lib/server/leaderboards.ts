@@ -114,10 +114,19 @@ export async function fetchRealmRuns(
 
 /** Game Data reader for a region, with the site's Blizzard client token. */
 export function blizzardGameData(region: string): GameDataGet {
+	return blizzardReader(region, 'dynamic');
+}
+
+/**
+ * Reader for one Blizzard API namespace of a region (`dynamic` for game data
+ * such as leaderboards, `profile` for characters and guilds). Resolves null on
+ * 404 and throws on other errors.
+ */
+export function blizzardReader(region: string, namespace: 'dynamic' | 'profile'): GameDataGet {
 	return async (path) => {
 		const token = await getOrRefreshBlizzardAccessToken();
 		const sep = path.includes('?') ? '&' : '?';
-		const url = `https://${region}.api.blizzard.com${path}${sep}namespace=dynamic-${region}&locale=en_US`;
+		const url = `https://${region}.api.blizzard.com${path}${sep}namespace=${namespace}-${region}&locale=en_US`;
 		const response = await fetchWithRateLimit(url, {
 			headers: { Authorization: `Bearer ${token}` }
 		});

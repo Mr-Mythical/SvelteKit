@@ -53,3 +53,24 @@ const SPECS: Record<number, SpecInfo> = {
 export function specById(id: number | null | undefined): SpecInfo | null {
 	return id == null ? null : (SPECS[id] ?? null);
 }
+
+/** Blizzard playable class ids → class names (guild rosters give only the id). */
+const CLASSES: Record<number, string> = {
+	1: 'Warrior',
+	2: 'Paladin',
+	3: 'Hunter',
+	4: 'Rogue',
+	5: 'Priest',
+	6: 'Death Knight',
+	7: 'Shaman',
+	8: 'Mage',
+	9: 'Warlock',
+	10: 'Monk',
+	11: 'Druid',
+	12: 'Demon Hunter',
+	13: 'Evoker'
+};
+
+export function classById(id: number | null | undefined): string | null {
+	return id == null ? null : (CLASSES[id] ?? null);
+}

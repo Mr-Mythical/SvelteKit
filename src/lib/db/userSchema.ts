@@ -412,7 +412,13 @@ export const knownCharacters = pgTable(
 		specName: text('spec_name'),
 		score: real('score'),
 		scoreAt: timestamp('score_at', { mode: 'date' }),
-		lastSeenAt: timestamp('last_seen_at', { mode: 'date' }).defaultNow().notNull()
+		lastSeenAt: timestamp('last_seen_at', { mode: 'date' }).defaultNow().notNull(),
+		level: integer('level'),
+		/** Best run per dungeon this season (BestRun[]), from Blizzard's season profile. */
+		runs: jsonb('runs'),
+		runsAt: timestamp('runs_at', { mode: 'date' }),
+		/** Last lookup attempt; claimed before the lookup so viewers don't repeat it. */
+		runsCheckedAt: timestamp('runs_checked_at', { mode: 'date' })
 	},
 	(table) => ({
 		pk: primaryKey({ columns: [table.region, table.realm, table.name] }),
@@ -484,3 +490,96 @@ export const collectorState = pgTable('collector_state', {
 	cursor: integer('cursor').default(0).notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull()
 });
+
+// =============================================================================
+// GUILDS
+// =============================================================================
+
+// Guilds someone opened on the site (or follows from Discord). The roster is
+// refreshed from Battle.net at most once a day.
+export const guilds = pgTable(
+	'guilds',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		/** Battle.net guild slug, e.g. "pugs-anonymous". */
+		slug: text('slug').notNull(),
+		name: text('name').notNull(),
+		realmName: text('realm_name').notNull(),
+		faction: text('faction'),
+		rosterAt: timestamp('roster_at', { mode: 'date' }).notNull(),
+		firstSeenAt: timestamp('first_seen_at', { mode: 'date' }).defaultNow().notNull(),
+		lastViewedAt: timestamp('last_viewed_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.slug] }),
+		viewedIdx: index('idx_guilds_last_viewed').on(table.region, table.lastViewedAt)
+	})
+);
+
+export const guildMembers = pgTable(
+	'guild_members',
+	{
+		region: text('region').notNull(),
+		guildRealm: text('guild_realm').notNull(),
+		guildSlug: text('guild_slug').notNull(),
+		/** The character's own realm slug (members can be on connected realms). */
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		displayName: text('display_name').notNull(),
+		className: text('class_name'),
+		level: integer('level').notNull(),
+		rank: integer('rank').notNull()
+	},
+	(table) => ({
+		pk: primaryKey({
+			columns: [table.region, table.guildRealm, table.guildSlug, table.realm, table.name]
+		}),
+		characterIdx: index('idx_guild_members_character').on(table.region, table.realm, table.name)
+	})
+);
+
+// A Discord channel that gets a guild's weekly leaderboard after each reset.
+export const discordGuildPosts = pgTable(
+	'discord_guild_posts',
+	{
+		channelId: text('channel_id').notNull().primaryKey(),
+		discordGuildId: text('discord_guild_id').notNull(),
+		region: text('region').notNull(),
+		guildRealm: text('guild_realm').notNull(),
+		guildSlug: text('guild_slug').notNull(),
+		createdBy: text('created_by').notNull(),
+		createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+		/** Week start of the last post, so each week is posted once. */
+		lastPostedWeek: timestamp('last_posted_week', { mode: 'date' }),
+		lastError: text('last_error')
+	},
+	(table) => ({
+		regionIdx: index('idx_discord_guild_posts_region').on(table.region, table.lastPostedWeek),
+		discordGuildIdx: index('idx_discord_guild_posts_discord_guild').on(table.discordGuildId)
+	})
+);
+
+// =============================================================================
+// SAVED TEAMS
+// =============================================================================
+
+// A named group with a short link (/t/<code>) that keeps the same address all season.
+export const savedTeams = pgTable(
+	'saved_teams',
+	{
+		code: text('code').notNull().primaryKey(),
+		userId: text('userId')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** Member keys, `region:realm:name`. */
+		members: jsonb('members').notNull(),
+		level: integer('level'),
+		createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		userIdx: index('idx_saved_teams_user').on(table.userId)
+	})
+);
