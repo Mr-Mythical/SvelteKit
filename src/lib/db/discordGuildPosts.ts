@@ -2,10 +2,12 @@
  * Discord channels that get a WoW guild's Mythic+ leaderboard after each
  * weekly reset: one guild per channel, a few channels per Discord server.
  */
-import { and, asc, count, eq, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
-import { discordGuildPosts } from './userSchema';
+import { discordGuildPosts, guildMembers, knownCharacters } from './userSchema';
 import { dbOperation } from './_helpers';
+import { hiddenFilter } from './playerCollection';
+import { GUILD_MIN_LEVEL } from './guilds';
 import type { GuildKey } from '$lib/calculations/guildView';
 
 /** Weekly guild posts one Discord server can have. */
@@ -81,14 +83,42 @@ export function removeGuildPost(channelId: string): Promise<GuildPost | null> {
 	});
 }
 
-/** Channels in a region not yet posted to for the week starting `weekStart`. */
+/**
+ * Channels not posted to this week, oldest first. A guild's post waits until
+ * every max-level member has been looked up since the reset, which closes
+ * last week's numbers, unless `waitUntil` has passed.
+ */
 export function dueGuildPosts(
 	region: string,
 	weekStart: Date,
-	limit: number
+	limit: number,
+	opts: { now?: Date; waitUntil?: Date } = {}
 ): Promise<GuildPost[]> {
 	return dbOperation('dueGuildPosts', async () => {
-		const rows = await getUserDb()
+		const db = getUserDb();
+		const waited = opts.waitUntil && (opts.now ?? new Date()) >= opts.waitUntil;
+		const unchecked = db
+			.select({ one: sql`1` })
+			.from(guildMembers)
+			.innerJoin(
+				knownCharacters,
+				and(
+					eq(knownCharacters.region, guildMembers.region),
+					eq(knownCharacters.realm, guildMembers.realm),
+					eq(knownCharacters.name, guildMembers.name)
+				)
+			)
+			.where(
+				and(
+					eq(guildMembers.region, discordGuildPosts.region),
+					eq(guildMembers.guildRealm, discordGuildPosts.guildRealm),
+					eq(guildMembers.guildSlug, discordGuildPosts.guildSlug),
+					gte(guildMembers.level, GUILD_MIN_LEVEL),
+					or(isNull(knownCharacters.runsAt), lt(knownCharacters.runsAt, weekStart)),
+					hiddenFilter(guildMembers.region, guildMembers.realm, guildMembers.name)
+				)
+			);
+		const rows = await db
 			.select()
 			.from(discordGuildPosts)
 			.where(
@@ -97,7 +127,8 @@ export function dueGuildPosts(
 					or(
 						isNull(discordGuildPosts.lastPostedWeek),
 						lt(discordGuildPosts.lastPostedWeek, weekStart)
-					)
+					),
+					waited ? undefined : notExists(unchecked)
 				)
 			)
 			.orderBy(asc(discordGuildPosts.createdAt))

@@ -9,6 +9,7 @@ import {
 	GuildLoadError,
 	loadGuild,
 	MEMBER_FRESH_MS,
+	RETRY_AFTER_MS,
 	type LoadedGuild
 } from '$lib/server/guildService';
 import { discordInstallUrl } from '$lib/server/discord/api';
@@ -61,7 +62,9 @@ export const load: PageServerLoad = async ({ params, url, depends, platform }) =
 	const view = buildGuildView(key.region, members, {
 		now,
 		minLevel: GUILD_MIN_LEVEL,
-		freshMs: MEMBER_FRESH_MS
+		weekStart,
+		freshMs: MEMBER_FRESH_MS,
+		retryMs: RETRY_AFTER_MS
 	});
 	const supporters = await supporterBadges(
 		view.leaderboard.map((entry) => entry.key),

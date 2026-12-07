@@ -1,7 +1,7 @@
 /** The weekly guild leaderboard message, from stored guild data only. */
 import { buildGuildView, guildPath, type GuildKey } from '$lib/calculations/guildView';
 import { GUILD_MIN_LEVEL, getGuild, getGuildMemberRows } from '$lib/db/guilds';
-import { MEMBER_FRESH_MS } from '$lib/server/guildService';
+import { MEMBER_FRESH_MS, RETRY_AFTER_MS } from '$lib/server/guildService';
 import { SITE_ORIGIN } from '$lib/seo';
 import type { DiscordMessage } from './api';
 import { formatGuildWeekly } from './format';
@@ -25,7 +25,9 @@ export async function buildGuildWeekly(
 	const view = buildGuildView(key.region, await getGuildMemberRows(key, lastWeek), {
 		now,
 		minLevel: GUILD_MIN_LEVEL,
+		weekStart: lastWeek,
 		freshMs: MEMBER_FRESH_MS,
+		retryMs: RETRY_AFTER_MS,
 		maxGainers: GAINERS_SHOWN
 	});
 	return {

@@ -2,7 +2,6 @@ import { and, desc, eq } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { characterHidden, characterScoreWeeks, characterSnapshots } from './userSchema';
 import { dbOperation } from './_helpers';
-import { weekStartFor } from '$lib/calculations/goalPlan';
 
 /** Lowercase region, realm slug and character name. */
 export interface CharacterKey {
@@ -48,42 +47,23 @@ export function getCharacterSnapshot<T>(
 }
 
 /**
- * Store the latest copy and update this week's score row. The week's baseline
- * is the previous stored score, so the gain covers the time since that check.
+ * Store the latest copy. Weekly score rows are written with the lookup (see
+ * $lib/db/characterLookups).
  */
 export function saveCharacterSnapshot<T>(
 	key: CharacterKey,
 	data: T,
 	score: number,
-	previous: { score: number; fetchedAt: Date } | null,
-	now: Date = new Date()
+	now: Date = new Date(),
+	db: UserDb = getUserDb()
 ): Promise<void> {
 	return dbOperation('saveCharacterSnapshot', async () => {
-		const db = getUserDb();
 		await db
 			.insert(characterSnapshots)
 			.values({ ...key, data, score, fetchedAt: now })
 			.onConflictDoUpdate({
 				target: [characterSnapshots.region, characterSnapshots.realm, characterSnapshots.name],
 				set: { data, score, fetchedAt: now }
-			});
-		await db
-			.insert(characterScoreWeeks)
-			.values({
-				...key,
-				weekStart: weekStartFor(key.region, now),
-				baselineScore: previous?.score ?? score,
-				baselineAt: previous?.fetchedAt ?? now,
-				endScore: score
-			})
-			.onConflictDoUpdate({
-				target: [
-					characterScoreWeeks.region,
-					characterScoreWeeks.realm,
-					characterScoreWeeks.name,
-					characterScoreWeeks.weekStart
-				],
-				set: { endScore: score }
 			});
 	});
 }

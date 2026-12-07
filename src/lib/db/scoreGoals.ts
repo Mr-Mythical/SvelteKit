@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
-import { scoreGoals, scoreGoalWeeks } from './userSchema';
+import { characterScoreWeeks, scoreGoals, scoreGoalWeeks } from './userSchema';
 import { dbOperation } from './_helpers';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 
@@ -35,7 +35,30 @@ export interface GoalWeekHistory {
 const MAX_HISTORY_WEEKS = 12;
 
 type GoalRow = typeof scoreGoals.$inferSelect;
-type WeekRow = typeof scoreGoalWeeks.$inferSelect;
+type WeekRow = Pick<
+	typeof scoreGoalWeeks.$inferSelect,
+	'weekStart' | 'baselineScore' | 'baselineAt' | 'endScore'
+>;
+
+/** The goal's character as weekly score rows are keyed: lowercase realm slug and name. */
+function goalCharacter(row: Pick<GoalRow, 'region' | 'realm' | 'characterName'>) {
+	return {
+		region: row.region.toLowerCase(),
+		realm: row.realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, ''),
+		name: row.characterName.trim().toLowerCase()
+	};
+}
+
+/**
+ * A goal's weeks: the character's weekly score rows (worked out from its runs,
+ * shared by every page that checks it), and the goal's own rows for weeks
+ * recorded before those existed.
+ */
+function mergeWeeks(characterWeeks: WeekRow[], goalWeeks: WeekRow[]): WeekRow[] {
+	const byWeek = new Map(goalWeeks.map((w) => [w.weekStart.getTime(), w]));
+	for (const w of characterWeeks) byWeek.set(w.weekStart.getTime(), w);
+	return [...byWeek.values()];
+}
 
 function round1(n: number): number {
 	return Math.round(n * 10) / 10;
@@ -105,11 +128,29 @@ export function listScoreGoals(userId: string, now: Date = new Date()): Promise<
 					rows.map((r) => r.id)
 				)
 			);
+		const w = characterScoreWeeks;
+		const characterWeeks = await db
+			.select()
+			.from(w)
+			.where(
+				or(
+					...rows.map((row) => {
+						const c = goalCharacter(row);
+						return and(eq(w.region, c.region), eq(w.realm, c.realm), eq(w.name, c.name));
+					})
+				)
+			);
 
 		return rows.map((row) => {
 			const start = weekStartFor(row.region, now).getTime();
-			const goalWeeks = weeks.filter((w) => w.goalId === row.id);
-			const week = goalWeeks.find((w) => w.weekStart.getTime() === start);
+			const c = goalCharacter(row);
+			const goalWeeks = mergeWeeks(
+				characterWeeks.filter(
+					(x) => x.region === c.region && x.realm === c.realm && x.name === c.name
+				),
+				weeks.filter((x) => x.goalId === row.id)
+			);
+			const week = goalWeeks.find((x) => x.weekStart.getTime() === start);
 			return toGoal(row, week, goalWeeks);
 		});
 	});

@@ -11,16 +11,20 @@ import { buildGuildWeekly } from '$lib/server/discord/guildPost';
 const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const DEFAULT_BATCH = 10;
 const MAX_BATCH = 20;
+/** A guild whose members aren't all checked since the reset is posted anyway after this long. */
+const MAX_WAIT_MS = 12 * 60 * 60 * 1000;
 
 /**
  * POST /api/discord/guild-weekly?region=eu[&limit=10]
  * Authorization: Bearer <DISCORD_CRON_SECRET>
  *
  * Posts last week's guild leaderboard to each channel set up with
- * `/guild-post set` in the region. Call it shortly after the region's reset
- * (after a run of /api/collect/guilds) and keep calling while `remaining` is
- * true. Each channel gets one attempt per week; failures are kept in
- * `last_error` (e.g. `http_403` when the bot may not post there).
+ * `/guild-post set` in the region, once every max-level member of the guild
+ * has been looked up since the reset (that closes last week's numbers), or 12
+ * hours after the reset. Call it every hour or so after the reset, with
+ * /api/collect/guilds, and keep calling while `remaining` is true. Each
+ * channel gets one attempt per week; failures are kept in `last_error` (e.g.
+ * `http_403` when the bot may not post there).
  */
 export const POST: RequestHandler = async ({ request, url }) => {
 	const secret = env.DISCORD_CRON_SECRET;
@@ -39,7 +43,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		const now = new Date();
 		const weekStart = weekStartFor(region, now);
 		// One extra row tells whether another call is needed.
-		const due = await dueGuildPosts(region, weekStart, limit + 1);
+		const due = await dueGuildPosts(region, weekStart, limit + 1, {
+			now,
+			waitUntil: new Date(weekStart.getTime() + MAX_WAIT_MS)
+		});
 		let posted = 0;
 		let failed = 0;
 		for (const post of due.slice(0, limit)) {

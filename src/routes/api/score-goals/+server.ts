@@ -3,7 +3,9 @@ import { apiError, apiOk } from '$lib/server/apiResponses';
 import { requireSession } from '$lib/server/requireSession';
 import { handleApiError, logServerWarn } from '$lib/server/logger';
 import { parseJsonBody, parseScoreGoalBody } from '$lib/server/requestBody';
-import { blizzardScoreSource, raiderIoScoreSource, resolveScore } from '$lib/server/scoreSources';
+import { blizzardScoreSource, resolveScore } from '$lib/server/scoreSources';
+import { checkCharacter } from '$lib/server/characterRuns';
+import { characterKeyFrom } from '$lib/server/characterProfile';
 import {
 	deleteScoreGoal,
 	getScoreGoalRows,
@@ -13,17 +15,33 @@ import {
 	saveScoreGoal
 } from '$lib/db/scoreGoals';
 
-const SCORE_SOURCES = [blizzardScoreSource, raiderIoScoreSource] as const;
-
 /** Scores older than this are re-fetched when the goal list is read. */
 const SCORE_STALE_MS = 10 * 60 * 1000;
 
 /**
+ * Score and colour of a character from Battle.net. The season profile is
+ * stored, which also keeps the character's weekly rows; a character without
+ * runs this season falls back to its Mythic+ profile.
+ */
+async function lookUpScore(
+	region: string,
+	realm: string,
+	characterName: string,
+	now: Date
+): Promise<{ score: number | null; color: string | null }> {
+	const key = characterKeyFrom(region, realm, characterName);
+	const check = key ? await checkCharacter(key, { now }) : null;
+	if (check?.status === 'ok') return { score: check.profile.score, color: check.profile.color };
+	const { result } = await resolveScore([blizzardScoreSource], region, realm, characterName);
+	return { score: result.score, color: result.color };
+}
+
+/**
  * GET /api/score-goals
  *
- * The signed-in user's goals. Stale scores are refreshed from Blizzard /
- * Raider.IO first, which is also what records weekly progress. A failed
- * refresh keeps the stored score rather than failing the request.
+ * The signed-in user's goals. Stale scores are refreshed from Battle.net
+ * first, which is also what records weekly progress. A failed refresh keeps
+ * the stored score rather than failing the request.
  */
 export const GET: RequestHandler = async ({ locals }) => {
 	const auth = await requireSession(locals);
@@ -38,12 +56,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		await Promise.all(
 			stale.map(async (row) => {
 				try {
-					const { result } = await resolveScore(
-						SCORE_SOURCES,
-						row.region,
-						row.realm,
-						row.characterName
-					);
+					const result = await lookUpScore(row.region, row.realm, row.characterName, now);
 					if (result.score === null) return;
 					await recordGoalScore(row, result.score, result.color ?? row.scoreColor, now);
 				} catch (error) {
@@ -72,12 +85,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const parsed = await parseJsonBody(request, parseScoreGoalBody);
 		if (parsed instanceof Response) return parsed;
 
-		const { result } = await resolveScore(
-			SCORE_SOURCES,
-			parsed.region,
-			parsed.realm,
-			parsed.characterName
-		);
+		const result = await lookUpScore(parsed.region, parsed.realm, parsed.characterName, new Date());
 		if (result.score === null) {
 			return apiError('Could not find a Mythic+ score for that character', 422);
 		}

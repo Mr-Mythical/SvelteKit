@@ -53,14 +53,14 @@
 		</p>
 
 		<p class="mt-4">
-			Character pages (<code>/character/…</code>) show public game data from Battle.net and
-			Raider.IO: class, spec, guild, equipped gear, and Mythic+ runs, score and ranks. When a
-			character page is opened, we keep a copy of that public data and the character's weekly score
-			so the page loads quickly and can show progress over time. It is not linked to any account. If
-			you sign in with Battle.net and the character is on your account, you can hide its page;
-			hidden pages are only shown to you and are left out of guild leaderboards and search. Crest
-			counts and addon exports you enter on a character page stay in your browser and are not sent
-			to us.
+			Character pages (<code>/character/…</code>) show public game data from Battle.net (class,
+			spec, guild, equipped gear, and Mythic+ runs and score) and Raider.IO (ranks and this week's
+			keys). When a character page is opened, we keep a copy of that public data and the character's
+			weekly score so the page loads quickly and can show progress over time. It is not linked to
+			any account. If you sign in with Battle.net and the character is on your account, you can hide
+			its page; hidden pages are only shown to you and are left out of guild leaderboards and
+			search. Crest counts and addon exports you enter on a character page stay in your browser and
+			are not sent to us.
 		</p>
 
 		<p class="mt-4">
@@ -74,7 +74,8 @@
 			Guild pages (<code>/guild/…</code>) show a guild's public Battle.net roster with each member's
 			public Mythic+ score and runs. When a guild page is opened, we keep that roster (character
 			names, realms, classes, levels and guild ranks) and the members' scores and weekly score
-			changes, and refresh them while the page is in use. Hidden characters are left out.
+			changes. They are refreshed while the page is open, and every few hours for guilds viewed in
+			the last two weeks or posted to Discord. Hidden characters are left out.
 		</p>
 
 		<p class="mt-4">

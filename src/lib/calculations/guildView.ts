@@ -3,6 +3,7 @@
  * week's biggest gains. Pure, so it is tested without a database.
  */
 import type { BestRun } from './goalPlan';
+import { weekStartFor } from './goalPlan';
 import { characterPath } from './characterProfile';
 import { memberKey } from './teamPlan';
 
@@ -61,6 +62,11 @@ export interface LeaderboardEntry {
 	score: number;
 	/** Score gained this week, when recorded and above zero. */
 	weekGain: number | null;
+	/**
+	 * When the gain counts from, if not from the reset: the member was first
+	 * checked after playing this week (or by a check shortly before the reset).
+	 */
+	gainSince: Date | null;
 	/** Highest timed key this season. */
 	bestTimed: number | null;
 }
@@ -70,9 +76,9 @@ export interface GuildView {
 	memberCount: number;
 	/** Max-level members (the ones ranked and looked up). */
 	maxLevelCount: number;
-	/** Max-level members looked up recently enough to count as up to date. */
+	/** Max-level members looked up since the reset and within the refresh window. */
 	checkedCount: number;
-	/** Max-level members due for a lookup (never tried, or not for a while). */
+	/** Max-level members due for a lookup (not up to date, and no try in the retry window). */
 	pendingCount: number;
 	leaderboard: LeaderboardEntry[];
 	/** Max-level members Battle.net reports no Mythic+ score for this season. */
@@ -87,10 +93,23 @@ function round1(n: number): number {
 export function buildGuildView(
 	region: string,
 	members: GuildMemberData[],
-	opts: { now: Date; minLevel: number; freshMs: number; maxGainers?: number }
+	opts: {
+		now: Date;
+		minLevel: number;
+		/** Start of the week the gains are for. */
+		weekStart: Date;
+		/** A lookup older than this, or from before the current reset, is out of date. */
+		freshMs: number;
+		/** A failed lookup is tried again after this long. */
+		retryMs: number;
+		maxGainers?: number;
+	}
 ): GuildView {
 	const maxLevel = members.filter((m) => m.level >= opts.minLevel);
-	const freshAfter = opts.now.getTime() - opts.freshMs;
+	const resetMs = weekStartFor(region, opts.now).getTime();
+	const upToDate = Math.max(opts.now.getTime() - opts.freshMs, resetMs);
+	const retryAfter = opts.now.getTime() - opts.retryMs;
+	const weekMs = opts.weekStart.getTime();
 
 	const leaderboard: LeaderboardEntry[] = [];
 	const unscored: GuildView['unscored'] = [];
@@ -101,6 +120,7 @@ export function buildGuildView(
 		if (m.score !== null && m.score > 0) {
 			const gain = m.week ? round1(m.week.endScore - m.week.baselineScore) : null;
 			const timed = (m.runs ?? []).filter((r) => r.num_keystone_upgrades > 0);
+			const weekGain = gain !== null && gain > 0 ? gain : null;
 			leaderboard.push({
 				key,
 				href,
@@ -108,7 +128,11 @@ export function buildGuildView(
 				className: m.className,
 				specName: m.specName,
 				score: m.score,
-				weekGain: gain !== null && gain > 0 ? gain : null,
+				weekGain,
+				gainSince:
+					weekGain !== null && m.week && m.week.baselineAt.getTime() !== weekMs
+						? m.week.baselineAt
+						: null,
 				bestTimed: timed.length ? Math.max(...timed.map((r) => r.mythic_level)) : null
 			});
 		} else if (m.lookedUpAt) {
@@ -126,10 +150,12 @@ export function buildGuildView(
 	return {
 		memberCount: members.length,
 		maxLevelCount: maxLevel.length,
-		checkedCount: maxLevel.filter((m) => m.lookedUpAt && m.lookedUpAt.getTime() >= freshAfter)
-			.length,
-		pendingCount: maxLevel.filter((m) => !m.attemptedAt || m.attemptedAt.getTime() < freshAfter)
-			.length,
+		checkedCount: maxLevel.filter((m) => m.lookedUpAt && m.lookedUpAt.getTime() >= upToDate).length,
+		pendingCount: maxLevel.filter(
+			(m) =>
+				!(m.lookedUpAt && m.lookedUpAt.getTime() >= upToDate) &&
+				!(m.attemptedAt && m.attemptedAt.getTime() >= retryAfter)
+		).length,
 		leaderboard,
 		unscored,
 		gainers

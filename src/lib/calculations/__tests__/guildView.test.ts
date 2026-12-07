@@ -4,6 +4,9 @@ import { scoreFormula } from '../keystoneCalculations';
 
 const now = new Date('2026-12-07T12:00:00Z');
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000);
+// EU resets on Wednesday 04:00 UTC.
+const reset = new Date('2026-12-02T04:00:00Z');
+const opts = { now, minLevel: 90, weekStart: reset, freshMs: 12 * 3600_000, retryMs: 30 * 60_000 };
 
 function member(name: string, overrides: Partial<GuildMemberData> = {}): GuildMemberData {
 	return {
@@ -53,7 +56,14 @@ describe('buildGuildView', () => {
 				runs: [run('Altar of Fangs', 12), run('Murder Row', 14, false)],
 				lookedUpAt: hoursAgo(1),
 				attemptedAt: hoursAgo(1),
-				week: { baselineScore: 2400, baselineAt: hoursAgo(30), endScore: 2500 }
+				week: { baselineScore: 2400, baselineAt: reset, endScore: 2500 }
+			}),
+			member('Sylvanas', {
+				score: 2450,
+				lookedUpAt: hoursAgo(1),
+				attemptedAt: hoursAgo(1),
+				// First checked on Friday, after already playing this week.
+				week: { baselineScore: 2410, baselineAt: hoursAgo(70), endScore: 2450 }
 			}),
 			member('Jaina', {
 				score: 2600,
@@ -62,35 +72,50 @@ describe('buildGuildView', () => {
 				week: { baselineScore: 2600, baselineAt: hoursAgo(5), endScore: 2600 }
 			}),
 			member('Velen', { score: 0, lookedUpAt: hoursAgo(2), attemptedAt: hoursAgo(2) }),
-			// Lookup failed an hour ago: not "no score", and not due yet.
-			member('Illidan', { attemptedAt: hoursAgo(1) }),
+			// Lookup failed ten minutes ago: not "no score", and not due yet.
+			member('Illidan', { attemptedAt: hoursAgo(1 / 6) }),
 			member('Anduin'),
 			member('Lowbie', { level: 40 })
 		],
-		{ now, minLevel: 90, freshMs: 12 * 3600_000 }
+		opts
 	);
 
 	it('counts members and how many are up to date', () => {
-		expect(view.memberCount).toBe(6);
-		expect(view.maxLevelCount).toBe(5);
-		expect(view.checkedCount).toBe(2);
+		expect(view.memberCount).toBe(7);
+		expect(view.maxLevelCount).toBe(6);
+		expect(view.checkedCount).toBe(3);
 		// Jaina (old) and Anduin (never looked up).
 		expect(view.pendingCount).toBe(2);
 	});
 
 	it('ranks scored members and keeps the checked unscored ones apart', () => {
-		expect(view.leaderboard.map((e) => e.displayName)).toEqual(['Jaina', 'Thrall']);
+		expect(view.leaderboard.map((e) => e.displayName)).toEqual(['Jaina', 'Thrall', 'Sylvanas']);
 		expect(view.leaderboard[1]).toMatchObject({
 			key: 'eu:tarren-mill:thrall',
 			href: '/character/eu/tarren-mill/thrall',
 			weekGain: 100,
+			gainSince: null,
 			bestTimed: 12
 		});
 		expect(view.leaderboard[0].weekGain).toBeNull();
 		expect(view.unscored.map((u) => u.displayName)).toEqual(['Velen']);
 	});
 
-	it('lists only real gains', () => {
-		expect(view.gainers.map((g) => g.displayName)).toEqual(['Thrall']);
+	it('lists only real gains, marking the ones that count from a later first check', () => {
+		expect(view.gainers.map((g) => [g.displayName, g.gainSince])).toEqual([
+			['Thrall', null],
+			['Sylvanas', hoursAgo(70)]
+		]);
+	});
+
+	it('treats a lookup from before the reset as out of date', () => {
+		const justAfter = new Date(reset.getTime() + 3600_000);
+		const checkedBefore = new Date(reset.getTime() - 3600_000);
+		const after = buildGuildView(
+			'eu',
+			[member('Thrall', { score: 2500, lookedUpAt: checkedBefore, attemptedAt: checkedBefore })],
+			{ ...opts, now: justAfter }
+		);
+		expect(after).toMatchObject({ checkedCount: 0, pendingCount: 1 });
 	});
 });

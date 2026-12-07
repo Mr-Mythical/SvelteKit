@@ -161,24 +161,6 @@ export function pruneLeaderboardRuns(before: Date): Promise<void> {
 	});
 }
 
-/** Record a character from a profile view with its current score. */
-export function noteKnownCharacter(
-	key: CharacterKey,
-	info: { displayName: string; className: string | null; specName: string | null; score: number },
-	now: Date = new Date()
-): Promise<void> {
-	return dbOperation('noteKnownCharacter', async () => {
-		const values = { ...key, ...info, scoreAt: now, lastSeenAt: now };
-		await getUserDb()
-			.insert(knownCharacters)
-			.values(values)
-			.onConflictDoUpdate({
-				target: [knownCharacters.region, knownCharacters.realm, knownCharacters.name],
-				set: { ...info, scoreAt: now, lastSeenAt: now }
-			});
-	});
-}
-
 /** Characters whose score is missing or older than `staleBefore`, oldest first. */
 export function charactersDueScore(
 	region: string,

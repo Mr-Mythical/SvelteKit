@@ -132,7 +132,7 @@ describe('/plan', () => {
 	it('explains when the character is not found', async () => {
 		runs.fetchCharacterRuns.mockResolvedValue(null);
 		const message = await reply(handleCommand(command('plan', args)));
-		expect(message.content).toContain('Could not find Thrall');
+		expect(message.content).toContain('Could not find Mythic+ runs this season for Thrall');
 	});
 
 	it('never echoes mentions from user input', async () => {

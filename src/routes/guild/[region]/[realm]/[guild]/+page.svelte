@@ -44,6 +44,11 @@
 		return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 	}
 
+	/** For a gain that counts from a later first check than the reset. */
+	function sinceLabel(date: Date): string {
+		return `since ${date.toLocaleDateString(undefined, { weekday: 'short' })}`;
+	}
+
 	function fmt(n: number): string {
 		return Math.round(n).toLocaleString('en-US');
 	}
@@ -155,8 +160,7 @@
 					Looking up members on Battle.net: {fmt(view.checkedCount)} of {fmt(view.maxLevelCount)}
 					done
 				{:else}
-					{fmt(view.checkedCount)} of {fmt(view.maxLevelCount)} max-level members updated in the last
-					12 hours
+					{fmt(view.checkedCount)} of {fmt(view.maxLevelCount)} max-level members up to date
 				{/if}
 				{#if data.stale}
 					· Battle.net did not respond, so this is the last saved roster
@@ -219,7 +223,11 @@
 							</a>
 							{#if supporters.has(entry.key)}<SupporterBadge size="small" iconOnNarrow />{/if}
 						</span>
-						<span class="gain tabular">+{fmt(entry.weekGain ?? 0)}</span>
+						<span class="gain tabular"
+							>+{fmt(entry.weekGain ?? 0)}{#if entry.gainSince}<span class="since"
+									>{sinceLabel(entry.gainSince)}</span
+								>{/if}</span
+						>
 						<span class="muted tabular">{fmt(entry.score)}</span>
 					</li>
 				{/each}
@@ -276,9 +284,9 @@
 								</th>
 								<td class="num tabular">{fmt(entry.score)}</td>
 								<td class="num tabular">
-									{#if entry.weekGain}<span class="gain">+{fmt(entry.weekGain)}</span>{:else}<span
-											class="muted">—</span
-										>{/if}
+									{#if entry.weekGain}<span class="gain">+{fmt(entry.weekGain)}</span
+										>{#if entry.gainSince}<span class="since">{sinceLabel(entry.gainSince)}</span
+											>{/if}{:else}<span class="muted">—</span>{/if}
 								</td>
 								<td class="num tabular">
 									{#if entry.bestTimed}+{entry.bestTimed}{:else}<span class="muted">—</span>{/if}
@@ -323,8 +331,11 @@
 			</details>
 		{/if}
 		<p class="footnote">
-			Scores and runs come from Battle.net. While this page is open, it looks up again every member
-			whose score is more than 12 hours old. Characters whose owners hid their page are left out.
+			Scores and runs come from Battle.net. While this page is open, it looks up every member not
+			checked since the weekly reset or in the last 6 hours. Gains count from the reset, using the
+			time Battle.net records for each key; a gain marked "since" a day counts from then, because
+			the member was first checked after they had played. Characters whose owners hid their page are
+			left out.
 		</p>
 	</section>
 
@@ -563,6 +574,14 @@
 	.gain {
 		font-weight: 600;
 		color: hsl(var(--link));
+	}
+
+	.since {
+		margin-left: 0.4em;
+		font-size: 0.8em;
+		font-weight: 400;
+		color: hsl(var(--muted-foreground));
+		white-space: nowrap;
 	}
 
 	.gain-list,

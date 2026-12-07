@@ -4,13 +4,13 @@ const db = vi.hoisted(() => ({
 	getGuild: vi.fn(),
 	saveGuildRoster: vi.fn(),
 	claimStaleMembers: vi.fn(),
-	saveMemberLookups: vi.fn(),
 	countStaleMembers: vi.fn(),
-	releaseClaims: vi.fn(),
 	delayRosterFetch: vi.fn(),
 	guildsDue: vi.fn()
 }));
+const lookups = vi.hoisted(() => ({ saveCharacterLookups: vi.fn() }));
 vi.mock('$lib/db/guilds', () => db);
+vi.mock('$lib/db/characterLookups', () => lookups);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: vi.fn() }));
 
@@ -19,6 +19,7 @@ import {
 	GuildLoadError,
 	JOB_MEMBER_FRESH_MS,
 	loadGuild,
+	lookupDue,
 	MEMBER_FRESH_MS,
 	refreshGuildMembers,
 	refreshTrackedGuilds,
@@ -157,17 +158,41 @@ describe('errorCode', () => {
 	});
 });
 
-describe('refreshGuildMembers', () => {
-	it('looks up claimed members and keeps failures for later', async () => {
-		const member = (name: string) => ({
-			region: 'eu',
-			realm: 'tarren-mill',
-			name,
-			displayName: name,
-			score: null,
-			scoreAt: null
+describe('lookupDue', () => {
+	// EU resets on Wednesday 04:00 UTC; `now` is the Monday after.
+	const reset = new Date('2026-12-02T04:00:00Z');
+
+	it('is due after the refresh window, or a failed try after RETRY_AFTER_MS', () => {
+		expect(lookupDue('eu', now, MEMBER_FRESH_MS)).toEqual({
+			staleBefore: new Date(now.getTime() - MEMBER_FRESH_MS),
+			retryBefore: new Date(now.getTime() - RETRY_AFTER_MS)
 		});
-		db.claimStaleMembers.mockResolvedValue(['thrall', 'jaina', 'velen'].map(member));
+	});
+
+	it('is due for everyone not looked up since the reset', () => {
+		const justAfter = new Date(reset.getTime() + 60 * 60 * 1000);
+		expect(lookupDue('eu', justAfter, MEMBER_FRESH_MS).staleBefore).toEqual(reset);
+		expect(lookupDue('eu', justAfter, JOB_MEMBER_FRESH_MS).staleBefore).toEqual(reset);
+	});
+});
+
+describe('refreshGuildMembers', () => {
+	const checkedAt = new Date(now.getTime() - 7 * 60 * 60 * 1000);
+	const member = (name: string, runsAt: Date | null = checkedAt) => ({
+		region: 'eu',
+		realm: 'tarren-mill',
+		name,
+		displayName: name,
+		runs: runsAt ? [] : null,
+		runsAt
+	});
+
+	it('looks up claimed members, stores them with their earlier runs, and leaves failures for later', async () => {
+		db.claimStaleMembers.mockResolvedValue([
+			member('thrall'),
+			member('jaina', null),
+			member('velen')
+		]);
 		db.countStaleMembers.mockResolvedValue(4);
 
 		const progress = await refreshGuildMembers(key, 3, {
@@ -176,18 +201,28 @@ describe('refreshGuildMembers', () => {
 		});
 
 		expect(progress).toEqual({ updated: 2, failed: 1, remaining: 4 });
-		const [lookups] = db.saveMemberLookups.mock.calls[0];
-		expect(lookups).toEqual([
-			{ member: member('thrall'), profile: { score: 2500, runs: [] } },
-			{ member: member('jaina'), profile: null }
+		const [due] = db.claimStaleMembers.mock.calls[0].slice(1);
+		expect(due).toEqual(lookupDue('eu', now, MEMBER_FRESH_MS));
+		const [stored, storedAt, opts] = lookups.saveCharacterLookups.mock.calls[0];
+		expect(stored).toEqual([
+			{
+				key: { region: 'eu', realm: 'tarren-mill', name: 'thrall' },
+				displayName: 'thrall',
+				previous: { runs: [], checkedAt },
+				profile: { score: 2500, runs: [], color: null, name: null, className: null }
+			},
+			{
+				key: { region: 'eu', realm: 'tarren-mill', name: 'jaina' },
+				displayName: 'jaina',
+				previous: null,
+				profile: null
+			}
 		]);
-		// The failed lookup comes due again after RETRY_AFTER_MS, not a full interval.
-		const [released, attemptedAt] = db.releaseClaims.mock.calls[0];
-		expect(released).toEqual([member('velen')]);
-		expect(attemptedAt.getTime()).toBe(now.getTime() - MEMBER_FRESH_MS + RETRY_AFTER_MS);
+		expect(storedAt).toBe(now);
+		expect(opts).toMatchObject({ seasonStart: null });
 	});
 
-	it('skips Battle.net when nothing is due, and hands claims back when it fails', async () => {
+	it('skips Battle.net when nothing is due, and stores nothing when it fails', async () => {
 		db.claimStaleMembers.mockResolvedValueOnce([]);
 		db.countStaleMembers.mockResolvedValue(0);
 		const failing = vi.fn(async () => {
@@ -198,21 +233,12 @@ describe('refreshGuildMembers', () => {
 		).toEqual({ updated: 0, failed: 0, remaining: 0 });
 		expect(failing).not.toHaveBeenCalled();
 
-		const claimed = [
-			{
-				region: 'eu',
-				realm: 'tarren-mill',
-				name: 'thrall',
-				displayName: 'Thrall',
-				score: null,
-				scoreAt: null
-			}
-		];
-		db.claimStaleMembers.mockResolvedValueOnce(claimed);
+		// The claim stays: the members come due again after RETRY_AFTER_MS.
+		db.claimStaleMembers.mockResolvedValueOnce([member('thrall')]);
 		await expect(
 			refreshGuildMembers(key, 3, { now, readers: { profile: failing, gameData: failing } })
 		).rejects.toThrow('503');
-		expect(db.releaseClaims).toHaveBeenCalledWith(claimed, expect.any(Date), expect.anything());
+		expect(lookups.saveCharacterLookups).not.toHaveBeenCalled();
 	});
 });
 
@@ -241,8 +267,8 @@ describe('refreshTrackedGuilds', () => {
 			realm: 'tarren-mill',
 			name: `m${i}`,
 			displayName: `M${i}`,
-			score: null,
-			scoreAt: null
+			runs: null,
+			runsAt: null
 		}));
 
 	it('fetches old rosters and looks up members within the request budget', async () => {
@@ -263,8 +289,9 @@ describe('refreshTrackedGuilds', () => {
 
 		// 2 requests for the roster, 5 lookups, then the 5 left for the second guild.
 		expect(db.claimStaleMembers.mock.calls.map((c) => c[2])).toEqual([10, 5]);
-		const [, staleBefore] = db.claimStaleMembers.mock.calls[0];
-		expect(staleBefore.getTime()).toBe(now.getTime() - JOB_MEMBER_FRESH_MS);
+		const [, memberDue] = db.claimStaleMembers.mock.calls[0];
+		expect(memberDue.staleBefore.getTime()).toBe(now.getTime() - JOB_MEMBER_FRESH_MS);
+		expect(db.guildsDue.mock.calls[0][1].members).toEqual(memberDue);
 		expect(result).toEqual({ guilds: 2, rosters: 1, updated: 10, failed: 0, remaining: true });
 	});
 

@@ -20,14 +20,9 @@ import type { CharacterKey, UserDb } from './characterSnapshots';
 import type { BestRun } from '$lib/calculations/goalPlan';
 import type { FetchedGuild, GuildKey } from '$lib/server/guildRoster';
 import type { GuildMemberData } from '$lib/calculations/guildView';
-import type { SeasonProfile } from '$lib/server/seasonProfile';
-import { weekStartFor } from '$lib/calculations/goalPlan';
 
 /** Max level this expansion: only these members are ranked and looked up. */
 export const GUILD_MIN_LEVEL = 90;
-
-/** A score this old or older is no baseline for "this week". */
-const BASELINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface GuildRow {
 	region: string;
@@ -139,23 +134,38 @@ export function touchGuild(key: GuildKey, now: Date, db: UserDb = getUserDb()): 
 
 export interface ClaimedMember extends CharacterKey {
 	displayName: string;
-	/** Known score before this lookup, for the weekly baseline. */
-	score: number | null;
-	scoreAt: Date | null;
+	/** The runs stored before this lookup, for the weekly rows. */
+	runs: BestRun[] | null;
+	runsAt: Date | null;
 }
 
-function staleOrUnchecked(column: AnyPgColumn, staleBefore: Date) {
-	return or(isNull(column), lt(column, staleBefore));
+/** Which members a lookup is due for. */
+export interface LookupDue {
+	/** No lookup has succeeded since then. */
+	staleBefore: Date;
+	/** And none was tried since then (a failed one waits). */
+	retryBefore: Date;
+}
+
+function staleOrUnchecked(column: AnyPgColumn, before: Date) {
+	return or(isNull(column), lt(column, before));
+}
+
+function lookupIsDue(kc: { runsAt: AnyPgColumn; runsCheckedAt: AnyPgColumn }, due: LookupDue) {
+	return and(
+		staleOrUnchecked(kc.runsAt, due.staleBefore),
+		staleOrUnchecked(kc.runsCheckedAt, due.retryBefore)
+	);
 }
 
 /**
- * Pick up to `limit` max-level members not checked since `staleBefore` and
- * mark them checked now, so a second viewer (or the scheduled job) doesn't
- * look up the same members at the same time.
+ * Pick up to `limit` max-level members due for a lookup, longest unchecked
+ * first, and mark them tried now, so a second viewer (or the scheduled job)
+ * doesn't look up the same members at the same time.
  */
 export function claimStaleMembers(
 	key: GuildKey,
-	staleBefore: Date,
+	due: LookupDue,
 	limit: number,
 	now: Date,
 	db: UserDb = getUserDb()
@@ -177,15 +187,15 @@ export function claimStaleMembers(
 				and(
 					memberOf(key),
 					gte(guildMembers.level, GUILD_MIN_LEVEL),
-					staleOrUnchecked(kc.runsCheckedAt, staleBefore),
+					lookupIsDue(kc, due),
 					hiddenFilter(kc.region, kc.realm, kc.name)
 				)
 			)
-			.orderBy(sql`${kc.runsCheckedAt} asc nulls first`, asc(guildMembers.rank), asc(kc.name))
+			.orderBy(sql`${kc.runsAt} asc nulls first`, asc(guildMembers.rank), asc(kc.name))
 			.limit(limit)
 			.for('update', { of: kc, skipLocked: true });
 
-		return db
+		const claimed = await db
 			.update(knownCharacters)
 			.set({ runsCheckedAt: now })
 			.where(
@@ -196,19 +206,20 @@ export function claimStaleMembers(
 				realm: knownCharacters.realm,
 				name: knownCharacters.name,
 				displayName: knownCharacters.displayName,
-				score: knownCharacters.score,
-				scoreAt: knownCharacters.scoreAt
+				runs: knownCharacters.runs,
+				runsAt: knownCharacters.runsAt
 			});
+		return claimed.map((m) => ({ ...m, runs: (m.runs as BestRun[] | null) ?? null }));
 	});
 }
 
 /**
- * Max-level members still waiting for a check since `staleBefore`: the ones
- * claimStaleMembers would pick (same join and filters).
+ * Max-level members still due for a lookup: the ones claimStaleMembers would
+ * pick (same join and filters).
  */
 export function countStaleMembers(
 	key: GuildKey,
-	staleBefore: Date,
+	due: LookupDue,
 	db: UserDb = getUserDb()
 ): Promise<number> {
 	return dbOperation('countStaleMembers', async () => {
@@ -227,117 +238,11 @@ export function countStaleMembers(
 				and(
 					memberOf(key),
 					gte(guildMembers.level, GUILD_MIN_LEVEL),
-					staleOrUnchecked(knownCharacters.runsCheckedAt, staleBefore),
+					lookupIsDue(knownCharacters, due),
 					hiddenFilter(guildMembers.region, guildMembers.realm, guildMembers.name)
 				)
 			);
 		return Number(row?.n ?? 0);
-	});
-}
-
-/**
- * Set the last attempt of claimed members whose lookup failed, so they come
- * due again at a chosen time rather than a full refresh interval later.
- */
-export function releaseClaims(
-	members: CharacterKey[],
-	attemptedAt: Date,
-	db: UserDb = getUserDb()
-): Promise<void> {
-	return dbOperation('releaseClaims', async () => {
-		if (members.length === 0) return;
-		await db
-			.update(knownCharacters)
-			.set({ runsCheckedAt: attemptedAt })
-			.where(
-				or(
-					...members.map((m) =>
-						and(
-							eq(knownCharacters.region, m.region),
-							eq(knownCharacters.realm, m.realm),
-							eq(knownCharacters.name, m.name)
-						)
-					)
-				)
-			);
-	});
-}
-
-export interface MemberLookup {
-	member: ClaimedMember;
-	/** Null when Battle.net has no Mythic+ profile for the character this season. */
-	profile: SeasonProfile | null;
-}
-
-/**
- * Store looked-up scores and runs, and update each member's row for this
- * week. The week's baseline is the previous known score when it is recent
- * (at most a week old), so "this week" never stretches back further.
- */
-export function saveMemberLookups(
-	lookups: MemberLookup[],
-	now: Date,
-	db: UserDb = getUserDb()
-): Promise<void> {
-	return dbOperation('saveMemberLookups', async () => {
-		if (lookups.length === 0) return;
-		await db
-			.insert(knownCharacters)
-			.values(
-				lookups.map(({ member, profile }) => ({
-					region: member.region,
-					realm: member.realm,
-					name: member.name,
-					displayName: member.displayName,
-					score: profile?.score ?? null,
-					scoreAt: now,
-					runs: profile?.runs ?? [],
-					runsAt: now,
-					runsCheckedAt: now
-				}))
-			)
-			.onConflictDoUpdate({
-				target: [knownCharacters.region, knownCharacters.realm, knownCharacters.name],
-				set: {
-					score: sql`excluded.score`,
-					scoreAt: sql`excluded.score_at`,
-					runs: sql`excluded.runs`,
-					runsAt: sql`excluded.runs_at`,
-					runsCheckedAt: sql`excluded.runs_checked_at`
-				}
-			});
-
-		const weeks = lookups
-			.filter((l): l is MemberLookup & { profile: SeasonProfile } => l.profile !== null)
-			.map(({ member, profile }) => {
-				const weekStart = weekStartFor(member.region, now);
-				const recent =
-					member.score !== null &&
-					member.scoreAt !== null &&
-					member.scoreAt.getTime() >= weekStart.getTime() - BASELINE_MAX_AGE_MS;
-				return {
-					region: member.region,
-					realm: member.realm,
-					name: member.name,
-					weekStart,
-					baselineScore: recent ? member.score! : profile.score,
-					baselineAt: recent ? member.scoreAt! : now,
-					endScore: profile.score
-				};
-			});
-		if (weeks.length === 0) return;
-		await db
-			.insert(characterScoreWeeks)
-			.values(weeks)
-			.onConflictDoUpdate({
-				target: [
-					characterScoreWeeks.region,
-					characterScoreWeeks.realm,
-					characterScoreWeeks.name,
-					characterScoreWeeks.weekStart
-				],
-				set: { endScore: sql`excluded.end_score` }
-			});
 	});
 }
 
@@ -414,8 +319,8 @@ export interface GuildsDue {
 	viewedAfter: Date;
 	/** Rosters fetched before then are due. */
 	rosterBefore: Date;
-	/** Members not checked since then are due. */
-	membersBefore: Date;
+	/** Which members are due for a lookup. */
+	members: LookupDue;
 	limit: number;
 }
 
@@ -457,7 +362,7 @@ export function guildsDue(
 					eq(guildMembers.guildRealm, guilds.realm),
 					eq(guildMembers.guildSlug, guilds.slug),
 					gte(guildMembers.level, GUILD_MIN_LEVEL),
-					staleOrUnchecked(knownCharacters.runsCheckedAt, due.membersBefore),
+					lookupIsDue(knownCharacters, due.members),
 					hiddenFilter(guildMembers.region, guildMembers.realm, guildMembers.name)
 				)
 			);

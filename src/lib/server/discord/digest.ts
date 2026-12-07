@@ -3,8 +3,10 @@
  * progress and the keys to time next. Shared by `/goals` and the weekly message.
  */
 import { planKeysForGoal, weekStartFor } from '$lib/calculations/goalPlan';
+import { getCharacterWeeks } from '$lib/db/characterSnapshots';
 import { getGoalWeek, getScoreGoalRows, recordGoalScore } from '$lib/db/scoreGoals';
-import { fetchCharacterRuns, planTargetFor } from '$lib/server/characterRuns';
+import { checkCharacter, planTargetFor, runsFromProfile } from '$lib/server/characterRuns';
+import { characterKeyFrom } from '$lib/server/characterProfile';
 import { logServerWarn } from '$lib/server/logger';
 import type { GoalLine } from './format';
 
@@ -38,19 +40,31 @@ export async function buildGoalDigest(userId: string, options: DigestOptions): P
 				gainLabel: options.compare === 'last-week' ? 'last week' : 'this week'
 			};
 
-			const character = await fetchCharacterRuns(row.region, row.realm, row.characterName);
-			if (!character) {
+			// The lookup is stored, which closes last week's row on the first check after a reset.
+			const key = characterKeyFrom(row.region, row.realm, row.characterName);
+			const check = key ? await checkCharacter(key, { now }) : null;
+			const character =
+				check?.status === 'ok' ? runsFromProfile(check.profile, row.characterName) : null;
+			if (!key || !character) {
 				return { ...base, score: row.currentScore, gain: null, plan: null };
 			}
 
 			let gain: number | null = null;
 			try {
-				await recordGoalScore(row, character.score, row.scoreColor, now);
+				await recordGoalScore(row, character.score, character.color ?? row.scoreColor, now);
 				const thisWeek = weekStartFor(row.region, now);
 				const compareWeek =
 					options.compare === 'last-week' ? new Date(thisWeek.getTime() - WEEK_MS) : thisWeek;
-				const week = await getGoalWeek(row.id, compareWeek);
-				if (week) gain = Math.round((character.score - week.baselineScore) * 10) / 10;
+				const week = (await getCharacterWeeks(key)).find(
+					(w) => w.weekStart.getTime() === compareWeek.getTime()
+				);
+				if (week) {
+					gain = Math.round((week.endScore - week.baselineScore) * 10) / 10;
+				} else {
+					// Goals checked before weekly rows were kept per character.
+					const goalWeek = await getGoalWeek(row.id, compareWeek);
+					if (goalWeek) gain = Math.round((character.score - goalWeek.baselineScore) * 10) / 10;
+				}
 			} catch (error) {
 				logServerWarn('discord/digest', `failed to record score for goal ${row.id}`, error);
 			}

@@ -153,7 +153,7 @@ function planCommand(interaction: Interaction): CommandResult {
 			]);
 			if (!character) {
 				return {
-					content: `Could not find ${capitalize(name)} on ${realm} (${region.toUpperCase()}). Check the spelling, or try again shortly.`
+					content: `Could not find Mythic+ runs this season for ${capitalize(name)} on ${realm} (${region.toUpperCase()}). Check the spelling, or try again shortly.`
 				};
 			}
 			const who = `**${cleanText(character.name)}** · ${realm} ${region.toUpperCase()}`;

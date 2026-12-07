@@ -9,25 +9,27 @@ import {
 	delayRosterFetch,
 	getGuild,
 	guildsDue,
-	releaseClaims,
 	saveGuildRoster,
-	saveMemberLookups,
-	type ClaimedMember,
 	type GuildRow,
-	type MemberLookup
+	type LookupDue
 } from '$lib/db/guilds';
+import { saveCharacterLookups, type CharacterLookup } from '$lib/db/characterLookups';
 import { getUserDb } from '$lib/db/userDb';
 import type { UserDb } from '$lib/db/characterSnapshots';
+import { weekStartFor } from '$lib/calculations/goalPlan';
 import { blizzardReader, type GameDataGet } from './leaderboards';
 import { fetchGuild, guildSlugCandidates, type GuildKey } from './guildRoster';
-import { currentSeasonId, lookupSeasonProfile } from './seasonProfile';
+import { currentSeason, lookupSeasonProfile } from './seasonProfile';
 
 /** The roster is fetched again after this long. */
 export const ROSTER_FRESH_MS = 24 * 60 * 60 * 1000;
 /** After a failed roster fetch, the next try waits this long. */
 export const ROSTER_RETRY_MS = 60 * 60 * 1000;
-/** A member's score and runs are looked up again after this long. */
-export const MEMBER_FRESH_MS = 12 * 60 * 60 * 1000;
+/**
+ * While a guild page is open, a member is looked up again after this long, and
+ * always once after each weekly reset.
+ */
+export const MEMBER_FRESH_MS = 6 * 60 * 60 * 1000;
 /** A failed lookup (rate limit, outage) is tried again after this long instead. */
 export const RETRY_AFTER_MS = 30 * 60 * 1000;
 /** Lookups per refresh call: stays well under Workers' subrequest limit. */
@@ -173,6 +175,15 @@ async function inPool<T, R>(items: T[], size: number, run: (item: T) => Promise<
 	return results;
 }
 
+/**
+ * Members due for a lookup: none succeeded within `freshMs` or since the
+ * region's last reset, and none was tried in the last RETRY_AFTER_MS.
+ */
+export function lookupDue(region: string, now: Date, freshMs: number): LookupDue {
+	const stale = Math.max(now.getTime() - freshMs, weekStartFor(region, now).getTime());
+	return { staleBefore: new Date(stale), retryBefore: new Date(now.getTime() - RETRY_AFTER_MS) };
+}
+
 export interface RefreshProgress {
 	/** Members looked up in this call (a score, or confirmed no score this season). */
 	updated: number;
@@ -183,9 +194,9 @@ export interface RefreshProgress {
 }
 
 /**
- * Look up the next batch of members whose score is missing or old. Members
- * whose lookup fails count as due again after RETRY_AFTER_MS, so a page that
- * keeps refreshing until nothing remains does not retry them in a loop.
+ * Look up the next batch of members due for a lookup (see lookupDue). A
+ * failed lookup leaves the member's last try at now, so a page that keeps
+ * refreshing until nothing remains does not retry it in a loop.
  */
 export async function refreshGuildMembers(
 	key: GuildKey,
@@ -195,49 +206,49 @@ export async function refreshGuildMembers(
 	const now = opts.now ?? new Date();
 	const db = opts.db ?? getUserDb();
 	const readers = opts.readers ?? blizzardReaders(key.region);
-	const freshMs = opts.freshMs ?? MEMBER_FRESH_MS;
-	const staleBefore = new Date(now.getTime() - freshMs);
-	// An attempt time that turns stale RETRY_AFTER_MS from now.
-	const retryMark = new Date(now.getTime() - freshMs + RETRY_AFTER_MS);
+	const due = lookupDue(key.region, now, opts.freshMs ?? MEMBER_FRESH_MS);
 
-	const claimed = await claimStaleMembers(key, staleBefore, limit, now, db);
+	const claimed = await claimStaleMembers(key, due, limit, now, db);
 	if (claimed.length === 0) {
-		return { updated: 0, failed: 0, remaining: await countStaleMembers(key, staleBefore, db) };
+		return { updated: 0, failed: 0, remaining: await countStaleMembers(key, due, db) };
 	}
 
-	let seasonId: number | null;
-	try {
-		seasonId = await currentSeasonId(key.region, readers.gameData, now.getTime());
-		if (seasonId === null) throw new Error('No current Mythic+ season');
-	} catch (error) {
-		await releaseClaims(claimed, retryMark, db);
-		throw error;
-	}
+	const season = await currentSeason(key.region, readers.gameData, now.getTime());
+	if (!season) throw new Error('No current Mythic+ season');
 
-	const season = seasonId;
 	const results = await inPool(claimed, CONCURRENCY, async (member) => ({
 		member,
-		result: await lookupSeasonProfile(readers.profile, member.realm, member.name, season)
+		result: await lookupSeasonProfile(readers.profile, member.realm, member.name, season.id)
 	}));
 
-	const lookups: MemberLookup[] = [];
-	const failed: ClaimedMember[] = [];
+	const lookups: CharacterLookup[] = [];
+	let failed = 0;
 	for (const { member, result } of results) {
-		if (result.status === 'error') failed.push(member);
-		else lookups.push({ member, profile: result.status === 'ok' ? result.profile : null });
+		if (result.status === 'error') {
+			failed += 1;
+			continue;
+		}
+		lookups.push({
+			key: { region: member.region, realm: member.realm, name: member.name },
+			displayName: member.displayName,
+			previous: member.runsAt ? { runs: member.runs ?? [], checkedAt: member.runsAt } : null,
+			profile: result.status === 'ok' ? result.profile : null
+		});
 	}
-	await saveMemberLookups(lookups, now, db);
-	await releaseClaims(failed, retryMark, db);
+	await saveCharacterLookups(lookups, now, { seasonStart: season.startsAt, db });
 
 	return {
 		updated: lookups.length,
-		failed: failed.length,
-		remaining: await countStaleMembers(key, staleBefore, db)
+		failed,
+		remaining: await countStaleMembers(key, due, db)
 	};
 }
 
-/** The scheduled job looks members up again after this long (pages use MEMBER_FRESH_MS). */
-export const JOB_MEMBER_FRESH_MS = 20 * 60 * 60 * 1000;
+/**
+ * The scheduled job looks members up again after this long (pages use
+ * MEMBER_FRESH_MS), and always once after each weekly reset.
+ */
+export const JOB_MEMBER_FRESH_MS = 4 * 60 * 60 * 1000;
 /** Guilds opened within this long, or posted to Discord, are kept fresh by the job. */
 export const TRACK_VIEWED_MS = 14 * 24 * 60 * 60 * 1000;
 /** Battle.net requests a roster fetch costs (summary and roster). */
@@ -274,7 +285,7 @@ export async function refreshTrackedGuilds(
 		{
 			viewedAfter: new Date(now.getTime() - TRACK_VIEWED_MS),
 			rosterBefore: new Date(now.getTime() - ROSTER_FRESH_MS),
-			membersBefore: new Date(now.getTime() - JOB_MEMBER_FRESH_MS),
+			members: lookupDue(region, now, JOB_MEMBER_FRESH_MS),
 			limit: GUILDS_PER_CALL
 		},
 		db

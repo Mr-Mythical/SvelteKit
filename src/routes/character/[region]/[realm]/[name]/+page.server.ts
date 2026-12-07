@@ -76,7 +76,7 @@ export const load: PageServerLoad = async (event) => {
 	}));
 
 	const [community, regionTitle, supporter] = await Promise.all([
-		loadCharacterCommunity(key, profile),
+		loadCharacterCommunity(key),
 		isTitleRegion(key.region) ? getRegionTitle(key.region) : Promise.resolve(null),
 		hasSupporterBadge(memberKey(key), (promise) => event.platform?.context?.waitUntil(promise))
 	]);

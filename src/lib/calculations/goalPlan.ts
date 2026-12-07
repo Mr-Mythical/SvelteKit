@@ -11,6 +11,10 @@ export interface BestRun {
 	/** 0 = over time, 1-3 = timed. */
 	num_keystone_upgrades: number;
 	score: number;
+	/** When the key was completed (ISO), from Battle.net; older copies lack it. */
+	completedAt?: string;
+	/** The spec the character played in it, from Battle.net. */
+	specId?: number;
 }
 
 export interface PlanStep {

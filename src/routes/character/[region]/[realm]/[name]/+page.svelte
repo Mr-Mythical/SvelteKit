@@ -278,9 +278,8 @@
 			<p class="score tabular">{profile.data.hasMythicPlus ? score.toFixed(0) : '—'}</p>
 			{#if profile.week}
 				<p class="week tabular" class:week--down={profile.week.gain < 0}>
-					{profile.week.gain > 0 ? '+' : ''}{profile.week.gain.toFixed(0)} since {shortDate(
-						profile.week.since
-					)}
+					{profile.week.gain > 0 ? '+' : ''}{profile.week.gain.toFixed(0)}
+					{profile.week.fromReset ? 'this week' : `since ${shortDate(profile.week.since)}`}
 				</p>
 			{/if}
 			{#if ranks}
