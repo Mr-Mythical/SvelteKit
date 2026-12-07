@@ -16,6 +16,11 @@ export const PAGE_SEO = {
 		description:
 			'Add up to five characters and see which dungeons give your group the most Mythic+ score at a key level. Share the plan by link.'
 	},
+	character: {
+		title: 'WoW Character Lookup: Mythic+ and Gear | Mr. Mythical',
+		description:
+			'Look up any World of Warcraft character: Mythic+ score, the next keys to run, the biggest gear upgrade to farm, and missing enchants or gems.'
+	},
 	support: {
 		title: 'Support Mr. Mythical | Go Ad-Free',
 		description:

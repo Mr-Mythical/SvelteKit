@@ -50,6 +50,13 @@
 			switch ads off for supporters. Disconnecting on the Support page deletes it.
 		</p>
 
+		<p class="mt-4">
+			Character pages (<code>/character/…</code>) show public game data from Battle.net and
+			Raider.IO: class, spec, guild, equipped gear, and Mythic+ runs and score. When a character
+			page is opened, we keep a copy of that public data and the character's weekly score so the
+			page loads quickly and can show progress over time. It is not linked to any account.
+		</p>
+
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>
 		<p>This information is used to:</p>
 

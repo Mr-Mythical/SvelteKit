@@ -333,3 +333,44 @@ export const patreonLinks = pgTable(
 		patreonIdx: uniqueIndex('idx_patreon_links_patreon_user').on(table.patreonUserId)
 	})
 );
+
+// =============================================================================
+// CHARACTER PROFILES
+// =============================================================================
+
+// Latest public data for a character page (Battle.net + Raider.IO), so pages
+// load from the database and repeat visits or crawlers don't call the APIs.
+// Keys are lowercase: region, realm slug, character name.
+export const characterSnapshots = pgTable(
+	'character_snapshots',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		data: jsonb('data').notNull(),
+		score: real('score').notNull(),
+		fetchedAt: timestamp('fetched_at', { mode: 'date' }).notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.name] }),
+		fetchedIdx: index('idx_character_snapshots_fetched').on(table.fetchedAt)
+	})
+);
+
+// One row per character per weekly reset, same shape as score_goal_weeks:
+// `baselineScore` is the last score known before the first check of the week.
+export const characterScoreWeeks = pgTable(
+	'character_score_weeks',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		weekStart: timestamp('week_start', { mode: 'date' }).notNull(),
+		baselineScore: real('baseline_score').notNull(),
+		baselineAt: timestamp('baseline_at', { mode: 'date' }).notNull(),
+		endScore: real('end_score').notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.name, table.weekStart] })
+	})
+);

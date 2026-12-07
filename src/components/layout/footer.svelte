@@ -6,6 +6,7 @@
 	const product = [
 		{ href: '/rating-calculator', label: 'Calculator' },
 		{ href: '/team', label: 'Team planner' },
+		{ href: '/character', label: 'Character lookup' },
 		{ href: '/gearing', label: 'Farm priority' },
 		{ href: '/raid', label: 'Open a log' },
 		{ href: '/raid/boss', label: 'Boss guides' },

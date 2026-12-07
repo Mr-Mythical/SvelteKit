@@ -22,6 +22,7 @@
 		type TeamMember
 	} from '$lib/calculations/teamPlan';
 	import { KEYSTONE_SCORING } from '$lib/calculations/keystoneCalculations';
+	import { characterPath } from '$lib/calculations/characterProfile';
 	import type { TeamPlanResponse } from '../../routes/api/team-plan/+server';
 
 	interface Props {
@@ -225,12 +226,13 @@
 					{@const member = members.find((m) => memberKey(m) === key)}
 					<li class="member" class:member--missing={missing.includes(key)}>
 						{#if member}
-							<span
-								class="member-name"
+							<a
+								class="member-name member-link"
+								href={characterPath(member.region, member.realm, member.name)}
 								style={`color: ${getClassColor(member.className, 'inherit')};`}
 							>
 								{capitalize(member.name)}
-							</span>
+							</a>
 							<span class="member-meta tabular">{member.score.toFixed(0)}</span>
 						{:else if missing.includes(key)}
 							<span class="member-name">{describeKey(key)}</span>
@@ -406,6 +408,15 @@
 
 	.team-planner--standalone {
 		margin-block: 0;
+	}
+
+	.member-link {
+		text-decoration: none;
+	}
+
+	.member-link:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 
 	.team-header {

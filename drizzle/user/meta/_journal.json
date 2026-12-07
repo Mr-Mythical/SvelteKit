@@ -64,6 +64,13 @@
 			"when": 1796617170256,
 			"tag": "0008_add_patreon_links",
 			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1796620507634,
+			"tag": "0009_add_character_profiles",
+			"breakpoints": true
 		}
 	]
 }
