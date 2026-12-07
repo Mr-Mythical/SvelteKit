@@ -9,7 +9,8 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 - **Score goals** — signed-in players save a target score per character; the calculator shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
 - **Usage counters** — anonymous daily totals of page views, outbound clicks and key actions (`analytics_daily`, `/api/usage`, `$lib/analytics`). No visitor identifiers are stored. Run `npm run usage:report [days]` to print them.
 - **Character pages** (`/character/<region>/<realm>/<name>`, lookup at `/character`) — score, the next keys to run, top farm picks (the gearing model, in the browser), missing enchants and gems, and weekly score history. Public Battle.net + Raider.IO data is stored in `character_snapshots` and served for 30 minutes before the next API call; the Refresh button works after 5 minutes. Weekly scores go to `character_score_weeks`. Also shows raid progress (one extra Battle.net call) and the tier set count. Signed-in visitors can set a score goal and toggle Discord reminders from the page; owners (character on their stored Battle.net roster) see their alts, crest and Great Vault plans (inputs stay in the browser), and can hide the page (`character_hidden`). Link previews use a generated share image (`/character/<region>/<realm>/<name>/card.png`, 1200×630 PNG) drawn in plain JS with no WebAssembly and no font parsing at runtime: glyph outlines for Roboto and League Spartan are prepared ahead of time in `src/lib/server/og/fonts/` (regenerate with `npm run card:fonts`). It is drawn from the stored copy only, so preview bots never trigger Battle.net calls; names with characters outside Latin, Cyrillic and Greek fall back to the site logo. Requires migrations `0009` and `0010`; ranks and "Played with" need the player collection below (`0011`).
-- **Team planner** (`/team`, also embedded on the calculator page) — up to five characters and a key level; dungeons ranked by total score gained across the group, shareable by link (`/api/team-plan`).
+- **Team planner** (`/team`, also embedded on the calculator page) — up to five characters; dungeons ranked by total score gained across the group, at the group's suggested level or one you pick, shareable by link (`/api/team-plan`). Signed-in players can save a team under a short link, `/t/<code>`, that stays the same all season (`saved_teams`, `/api/teams`, up to 20 teams per account). The owner can change, rename or delete it; other signed-in visitors can save a copy. A saved team keeps the level only if someone picked one; otherwise it is suggested again from current runs each time. The Discord `/team` command posts a saved team's best key. Requires migration `0012`.
+- **Guild pages** (`/guild/<region>/<realm>/<guild>`, lookup at `/guild`) — score leaderboard of max-level members, who gained the most score this week, and the keys that help the most members. The roster comes from Battle.net (`guilds`, `guild_members`, scores in `known_characters`); on a guild's first visit the page fills member scores in batches from the browser (`/api/guild/refresh`, crawlers excluded). Weekly gains count from the guild's first visit. Requires migration `0012`. See [Guild pages](#guild-pages).
 - **Supporters** (`/support`) — connect Patreon; active patrons of the campaign get no ads. No feature is gated. See [Supporters](#supporters).
 - **Discord bot** — slash commands answered by `/api/discord/interactions` using the same server-side calculations as the site, plus a weekly reset message. See [Discord bot](#discord-bot).
 - **Account features** — Battle.net OAuth sign-in, recent characters/reports, persisted calculator state.
@@ -70,10 +71,13 @@ The bot has no separate process: Discord calls the site over HTTP.
 | `/goals`                              | Linked users: progress and next keys for each saved score goal.                               |
 | `/remind enabled`                     | Turn the weekly reset DM on or off.                                                           |
 | `/unlink`                             | Remove the link.                                                                              |
+| `/team code`                          | A saved team's best key this week, the next two, and the link. Takes the code or the link.    |
+| `/guild-post set guild realm region`  | Manage Server only: post this guild's weekly leaderboard to the channel (5 per server).       |
+| `/guild-post stop`                    | Manage Server only: stop the weekly leaderboard in the channel.                               |
 
 Setup:
 
-1. Create an application with a bot user in the Discord Developer Portal and add the bot to your server with the `applications.commands` and `bot` scopes.
+1. Create an application with a bot user in the Discord Developer Portal and add the bot to your server with the `applications.commands` and `bot` scopes. Guild pages and saved team pages show an "Add to Discord" link built from `DISCORD_APPLICATION_ID` that asks for View Channel, Send Messages and Embed Links (permissions `19456`), which the weekly guild post needs.
 2. Set `DISCORD_PUBLIC_KEY`, `DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN` and `DISCORD_CRON_SECRET` (any long random string) in the Cloudflare Pages environment.
 3. Apply `drizzle/user/0007_add_discord_links.sql` and deploy.
 4. In the portal, set **Interactions Endpoint URL** to `https://mrmythical.com/api/discord/interactions`. Discord verifies it on save.
@@ -87,6 +91,8 @@ while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
 ```
 
 Discord only delivers the DM to users who share a server with the bot and allow DMs from it.
+
+Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with the same secret posts last week's biggest gains and the top scores to every channel set up with `/guild-post set`, once per week per channel. Run it after each reset, after a run of the guild refresh job below so last week's scores are complete, and repeat while `"remaining": true` (10 channels per call; `&limit=` up to 20). A channel the bot can't post in is skipped and its error is stored in `discord_guild_posts.last_error`.
 
 ## Player collection
 
@@ -110,6 +116,21 @@ while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
 ```
 
 Each realm costs about 9 Blizzard requests. Keep `realms` at 3–5 on the Workers free plan (50 subrequests per call); the paid plan allows up to 10. Blizzard allows 36,000 requests an hour per client. Runs older than 8 weeks are pruned when a crawl starts. Hidden characters are left out of ranks, "Played with" and the sitemap. Ranks only show once a realm has more than 10 scored characters.
+
+## Guild pages
+
+A guild page works on its own: the first visit fetches the roster and the visitor's browser fills in member scores in batches. To keep pages fresh between visits, and to have last week's numbers ready for the Discord post, schedule a refresh per region:
+
+1. Apply `drizzle/user/0012_add_guilds_and_teams.sql` (also adds saved teams).
+2. `COLLECTOR_SECRET`, `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET` must be set (see [Player collection](#player-collection)).
+
+```bash
+# Every 2–4 hours per region, and once shortly after each reset before the weekly guild post.
+while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+	"https://mrmythical.com/api/collect/guilds?region=eu" | grep -q '"remaining":true'; do sleep 2; done
+```
+
+It covers guilds viewed in the last 14 days and guilds posted to Discord, oldest roster first. Rosters are fetched again after a day (after an hour when Battle.net fails); members are looked up again after 20 hours. Each call spends at most 30 Battle.net requests (`&budget=` up to 40, for the Workers free plan's 50 subrequests). Guild pages are listed in `/sitemaps/guilds.xml` (up to 5000).
 
 ## Supporters
 

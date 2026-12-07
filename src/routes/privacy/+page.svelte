@@ -10,7 +10,7 @@
 <main class="container mx-auto px-4 py-8">
 	<article class="mx-auto max-w-4xl">
 		<h1 class="mb-2 text-4xl font-bold">Privacy Policy</h1>
-		<p class="mb-4 text-sm italic">Updated: 1-Oct-2025</p>
+		<p class="mb-4 text-sm italic">Updated: 7-Dec-2026</p>
 
 		<p>
 			At Mr. Mythical, we respect your privacy and are committed to protecting it. This Privacy
@@ -65,6 +65,25 @@
 			leaderboards and keep the character names, realms, specs and runs listed there for about eight
 			weeks, along with each character's public Mythic+ score. Hiding a character's page also leaves
 			it out of these lists.
+		</p>
+
+		<p class="mt-4">
+			Guild pages (<code>/guild/…</code>) show a guild's public Battle.net roster with each member's
+			public Mythic+ score and runs. When a guild page is opened, we keep that roster (character
+			names, realms, classes, levels and guild ranks) and the members' scores and weekly score
+			changes, and refresh them while the page is in use. Hidden characters are left out.
+		</p>
+
+		<p class="mt-4">
+			If someone with the Manage Server permission sets up a weekly guild leaderboard in a Discord
+			channel with <code>/guild-post</code>, we store the Discord server and channel IDs, the guild,
+			and the Discord user ID of the person who set it up. <code>/guild-post stop</code> deletes it.
+		</p>
+
+		<p class="mt-4">
+			If you sign in and save a team, we store its name, its characters and, if you picked one, its
+			key level, linked to your account. Anyone with the team's link can see its name and
+			characters, but not who saved it. Deleting the team removes it and its link.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>
