@@ -85,6 +85,45 @@ export const SITE_ROUTES: SiteRoute[] = [
 		});
 	}),
 	{
+		path: '/team',
+		lastmod: '2026-12-07',
+		changefreq: 'weekly',
+		priority: 0.85,
+		...PAGE_SEO.team,
+		inFeed: true
+	},
+	{
+		path: '/week',
+		lastmod: '2026-12-07',
+		changefreq: 'daily',
+		priority: 0.85,
+		...PAGE_SEO.week,
+		inFeed: true
+	},
+	{
+		path: '/character',
+		lastmod: '2026-12-07',
+		changefreq: 'weekly',
+		priority: 0.85,
+		...PAGE_SEO.character,
+		inFeed: true
+	},
+	{
+		path: '/guild',
+		lastmod: '2026-12-07',
+		changefreq: 'weekly',
+		priority: 0.8,
+		...PAGE_SEO.guild,
+		inFeed: true
+	},
+	{
+		path: '/support',
+		lastmod: '2026-12-07',
+		changefreq: 'monthly',
+		priority: 0.4,
+		...PAGE_SEO.support
+	},
+	{
 		path: '/gearing',
 		lastmod: '2026-08-16',
 		changefreq: 'weekly',

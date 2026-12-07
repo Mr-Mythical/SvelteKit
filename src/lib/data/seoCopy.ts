@@ -4,12 +4,37 @@ export const PAGE_SEO = {
 	home: {
 		title: 'Mr. Mythical | Mythic+ & Raid Tools',
 		description:
-			'Mythic+ score calculator, Battle.net farm priority, raid logs, boss profiles, and free WoW addons.'
+			'Look up any WoW character or guild, plan Mythic+ keys for you or your group, see what to farm, and read raid logs. Free tools and addons.'
 	},
 	calculator: {
 		title: 'Mythic+ Score Calculator | Mr. Mythical',
 		description:
-			'Set a target Mythic+ rating and see the keystones that get you there. Import a character and share the plan.'
+			'Set a target Mythic+ rating and see the keystones that get you there. Import a character, plan keys for your group, and share the plan.'
+	},
+	team: {
+		title: 'Mythic+ Team Planner | Mr. Mythical',
+		description:
+			'Add up to five characters and see which dungeons give your group the most Mythic+ score at a key level. Share the plan by link.'
+	},
+	week: {
+		title: 'Mythic+ This Week: Affixes and Title Cutoff | Mr. Mythical',
+		description:
+			"This week's Mythic+ affixes, reset times for every region, the season title cutoff with its trend and projection, and the highest keys timed this week."
+	},
+	character: {
+		title: 'WoW Character Lookup: Mythic+ and Gear | Mr. Mythical',
+		description:
+			'Look up any World of Warcraft character: Mythic+ score, the next keys to run, the biggest gear upgrade to farm, and missing enchants or gems.'
+	},
+	guild: {
+		title: 'WoW Guild Mythic+ Leaderboard | Mr. Mythical',
+		description:
+			"Look up any World of Warcraft guild: a Mythic+ leaderboard for every max-level member, with best timed keys and this week's biggest gains."
+	},
+	support: {
+		title: 'Support Mr. Mythical | Go Ad-Free',
+		description:
+			'Every Mr. Mythical tool is free. Support the site on Patreon, connect your account, and browse without ads.'
 	},
 	gearing: {
 		title: 'Farm Priority | Mr. Mythical',
@@ -49,8 +74,8 @@ export const PAGE_SEO = {
 		description: 'How mrmythical.com uses cookies for Google AdSense advertising.'
 	},
 	profile: {
-		title: 'Profile | Mr. Mythical',
-		description: 'Battle.net account details for signed-in Mr. Mythical users.'
+		title: 'Your profile | Mr. Mythical',
+		description: 'Your WoW characters, saved Mythic+ teams and guilds in one place.'
 	},
 	notFound: {
 		title: 'Page not found | Mr. Mythical',

@@ -1,45 +1,98 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { base } from '$app/paths';
+	import { afterNavigate } from '$app/navigation';
 	import { toggleMode } from 'mode-watcher';
+	import type { Session } from '@auth/core/types';
 	import Sun from '@lucide/svelte/icons/sun';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Menu from '@lucide/svelte/icons/menu';
 	import X from '@lucide/svelte/icons/x';
+	import Search from '@lucide/svelte/icons/search';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import AuthButton from '../authButton.svelte';
+	import SiteSearch from './siteSearch.svelte';
+	import ProfileMenu from './profileMenu.svelte';
 	import { DISCORD_URL } from '$lib/data/addons';
+	import { isNavActive, NAV_GROUPS, NAV_LINKS, type NavGroup } from '$lib/data/siteNav';
 
-	let open = $state(false);
+	type AppSession = Session & { user?: { battletag?: string } & NonNullable<Session['user']> };
 
-	const links = [
-		{ href: '/', label: 'Home' },
-		{ href: '/rating-calculator', label: 'Calculator' },
-		{ href: '/gearing', label: 'Gearing' },
-		{ href: '/raid', label: 'Logs' },
-		{ href: '/raid/boss', label: 'Bosses' },
-		{ href: '/addons', label: 'Addons' },
-		{ href: '/about', label: 'About' }
-	];
+	/** Matches the CSS breakpoint where the desktop nav and search field show. */
+	const DESKTOP = '(min-width: 1024px)';
+
+	let menuOpen = $state(false);
+	let searchOpen = $state(false);
+	let openGroup = $state<number | null>(null);
+	let nav: HTMLElement | undefined = $state();
+	let desktopSearch: ReturnType<typeof SiteSearch> | undefined = $state();
 
 	const pathname = $derived(page.url.pathname);
+	const session = $derived(page.data.session as AppSession | null | undefined);
+	const battletag = $derived(session?.user?.battletag ?? session?.user?.name ?? null);
+	const supporter = $derived(Boolean(page.data.supporter));
 
-	function isActive(href: string) {
-		if (href === '/') return pathname === '/';
-		// Keep /raid and /raid/boss from both lighting up under "Logs".
-		if (href === '/raid') {
-			return pathname === '/raid' || pathname.startsWith('/raid/logs');
-		}
-		return pathname === href || pathname.startsWith(href + '/');
+	const groupActive = (group: NavGroup) =>
+		group.links.some((link) => isNavActive(link.href, pathname));
+
+	afterNavigate(() => {
+		menuOpen = false;
+		searchOpen = false;
+		openGroup = null;
+	});
+
+	function closeAll() {
+		menuOpen = false;
+		searchOpen = false;
+		openGroup = null;
 	}
 
-	function close() {
-		open = false;
+	function toggleMenu() {
+		menuOpen = !menuOpen;
+		searchOpen = false;
+	}
+
+	function toggleSearch() {
+		searchOpen = !searchOpen;
+		menuOpen = false;
+	}
+
+	function onWindowPointerDown(event: PointerEvent) {
+		if (openGroup !== null && nav && !nav.contains(event.target as Node)) openGroup = null;
+	}
+
+	function onWindowKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape' && openGroup !== null) {
+			const button = document.getElementById(`nav-group-button-${openGroup}`);
+			openGroup = null;
+			button?.focus();
+			return;
+		}
+		// "/" jumps to the search, as on many sites, unless you are typing.
+		if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '')) {
+			return;
+		}
+		event.preventDefault();
+		if (window.matchMedia(DESKTOP).matches) {
+			desktopSearch?.focus();
+		} else {
+			searchOpen = true;
+			menuOpen = false;
+		}
+	}
+
+	function onNavFocusOut(event: FocusEvent) {
+		if (openGroup !== null && !nav?.contains(event.relatedTarget as Node | null)) openGroup = null;
 	}
 </script>
 
-<header class="site-header" class:is-open={open}>
+<svelte:window onpointerdown={onWindowPointerDown} onkeydown={onWindowKeydown} />
+
+<header class="site-header" class:is-open={menuOpen || searchOpen}>
 	<div class="bar">
-		<a href="/" class="brand" aria-label="Mr. Mythical home" onclick={close}>
+		<a href="/" class="brand" aria-label="Mr. Mythical home" onclick={closeAll}>
 			<img
 				src={`${base}/Logo64x64.webp`}
 				srcset={`${base}/Logo40x40.webp 40w, ${base}/Logo64x64.webp 64w, ${base}/Logo128x128.webp 128w`}
@@ -54,15 +107,51 @@
 			<span class="brand-name">Mr. Mythical</span>
 		</a>
 
-		<nav class="nav-desktop" aria-label="Primary">
+		<nav class="nav-desktop" aria-label="Primary" bind:this={nav} onfocusout={onNavFocusOut}>
 			<ul>
-				{#each links as link (link.href)}
+				{#each NAV_GROUPS as group, g (group.label)}
+					<li class="group">
+						<button
+							type="button"
+							id="nav-group-button-{g}"
+							class="nav-link"
+							class:is-active={groupActive(group)}
+							aria-expanded={openGroup === g}
+							aria-controls="nav-group-{g}"
+							onclick={() => (openGroup = openGroup === g ? null : g)}
+						>
+							{group.label}
+							<ChevronDown size={14} class="chevron" aria-hidden="true" />
+						</button>
+						<div class="group-pop" id="nav-group-{g}" hidden={openGroup !== g}>
+							<ul>
+								{#each group.links as link (link.href)}
+									<li>
+										<a
+											href={link.href}
+											class="group-link"
+											class:is-active={isNavActive(link.href, pathname)}
+											aria-current={isNavActive(link.href, pathname) ? 'page' : undefined}
+											onclick={() => (openGroup = null)}
+										>
+											<span class="group-link-label">{link.label}</span>
+											{#if link.description}
+												<span class="group-link-description">{link.description}</span>
+											{/if}
+										</a>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					</li>
+				{/each}
+				{#each NAV_LINKS as link (link.href)}
 					<li>
 						<a
 							href={link.href}
 							class="nav-link"
-							class:is-active={isActive(link.href)}
-							aria-current={isActive(link.href) ? 'page' : undefined}
+							class:is-active={isNavActive(link.href, pathname)}
+							aria-current={isNavActive(link.href, pathname) ? 'page' : undefined}
 						>
 							{link.label}
 						</a>
@@ -72,6 +161,25 @@
 		</nav>
 
 		<div class="bar-actions">
+			<div class="search-desktop">
+				<SiteSearch bind:this={desktopSearch} variant="header" />
+			</div>
+
+			<button
+				type="button"
+				class="icon-btn icon-btn--search"
+				onclick={toggleSearch}
+				aria-label={searchOpen ? 'Close search' : 'Search characters and guilds'}
+				aria-expanded={searchOpen}
+				aria-controls="mobile-search"
+			>
+				{#if searchOpen}
+					<X size={18} aria-hidden="true" />
+				{:else}
+					<Search size={18} aria-hidden="true" />
+				{/if}
+			</button>
+
 			<a href={DISCORD_URL} class="discord-cta" target="_blank" rel="noopener noreferrer">
 				Discord
 			</a>
@@ -81,19 +189,32 @@
 				<span class="icon-wrap icon-moon"><Moon size={18} aria-hidden="true" /></span>
 			</button>
 
-			<div class="auth-slot">
-				<AuthButton />
-			</div>
+			{#if session?.user && battletag}
+				<div class="profile-slot">
+					<ProfileMenu
+						{battletag}
+						{supporter}
+						onopen={() => {
+							menuOpen = false;
+							searchOpen = false;
+						}}
+					/>
+				</div>
+			{:else}
+				<div class="auth-slot">
+					<AuthButton />
+				</div>
+			{/if}
 
 			<button
 				type="button"
 				class="icon-btn icon-btn--menu"
-				onclick={() => (open = !open)}
-				aria-label={open ? 'Close menu' : 'Open menu'}
-				aria-expanded={open}
+				onclick={toggleMenu}
+				aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+				aria-expanded={menuOpen}
 				aria-controls="mobile-nav"
 			>
-				{#if open}
+				{#if menuOpen}
 					<X size={18} aria-hidden="true" />
 				{:else}
 					<Menu size={18} aria-hidden="true" />
@@ -102,37 +223,66 @@
 		</div>
 	</div>
 
-	{#if open}
-		<div class="mobile" id="mobile-nav">
-			<ul>
-				{#each links as link (link.href)}
+	{#if searchOpen}
+		<div class="mobile-panel" id="mobile-search">
+			<SiteSearch variant="panel" autofocus onnavigate={closeAll} />
+		</div>
+	{/if}
+
+	{#if menuOpen}
+		<div class="mobile-panel mobile" id="mobile-nav">
+			<nav aria-label="Primary">
+				{#each NAV_GROUPS as group (group.label)}
+					<p class="mobile-group">{group.label}</p>
+					<ul>
+						{#each group.links as link (link.href)}
+							<li>
+								<a
+									href={link.href}
+									class="mobile-link"
+									class:is-active={isNavActive(link.href, pathname)}
+									aria-current={isNavActive(link.href, pathname) ? 'page' : undefined}
+									onclick={closeAll}
+								>
+									{link.label}
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{/each}
+				<p class="mobile-group">More</p>
+				<ul>
+					{#each [...NAV_LINKS, { href: '/about', label: 'About' }] as link (link.href)}
+						<li>
+							<a
+								href={link.href}
+								class="mobile-link"
+								class:is-active={isNavActive(link.href, pathname)}
+								aria-current={isNavActive(link.href, pathname) ? 'page' : undefined}
+								onclick={closeAll}
+							>
+								{link.label}
+							</a>
+						</li>
+					{/each}
 					<li>
 						<a
-							href={link.href}
-							class="mobile-link"
-							class:is-active={isActive(link.href)}
-							aria-current={isActive(link.href) ? 'page' : undefined}
-							onclick={close}
+							href={DISCORD_URL}
+							class="mobile-link mobile-link--discord"
+							target="_blank"
+							rel="noopener noreferrer"
+							onclick={closeAll}
 						>
-							{link.label}
+							Join Discord
 						</a>
 					</li>
-				{/each}
-				<li>
-					<a
-						href={DISCORD_URL}
-						class="mobile-link mobile-link--discord"
-						target="_blank"
-						rel="noopener noreferrer"
-						onclick={close}
-					>
-						Join Discord
-					</a>
-				</li>
-			</ul>
-			<div class="mobile-auth">
-				<AuthButton mobile />
-			</div>
+				</ul>
+			</nav>
+			{#if !session?.user}
+				<div class="mobile-auth">
+					<AuthButton mobile />
+				</div>
+			{/if}
 		</div>
 	{/if}
 </header>
@@ -200,13 +350,19 @@
 		white-space: nowrap;
 	}
 
+	@media (max-width: 360px) {
+		.brand-name {
+			display: none;
+		}
+	}
+
 	/* ---- Desktop nav ---- */
 
 	.nav-desktop {
 		justify-self: center;
 	}
 
-	.nav-desktop ul {
+	.nav-desktop > ul {
 		display: flex;
 		gap: 2px;
 		list-style: none;
@@ -215,6 +371,10 @@
 	}
 
 	.nav-link {
+		appearance: none;
+		background: transparent;
+		border: 0;
+		cursor: pointer;
 		font-family: var(--font-body);
 		font-size: 0.875rem;
 		font-weight: 500;
@@ -224,11 +384,13 @@
 		border-radius: 6px;
 		display: inline-flex;
 		align-items: center;
+		gap: 4px;
 		position: relative;
 		transition: color 150ms cubic-bezier(0.25, 1, 0.5, 1);
 	}
 
-	.nav-link:hover {
+	.nav-link:hover,
+	.nav-link[aria-expanded='true'] {
 		color: hsl(var(--foreground));
 	}
 
@@ -253,10 +415,69 @@
 		outline-offset: 2px;
 	}
 
-	@media (max-width: 880px) {
-		.nav-desktop {
-			display: none;
-		}
+	.nav-link :global(.chevron) {
+		transition: transform 150ms cubic-bezier(0.25, 1, 0.5, 1);
+	}
+
+	.nav-link[aria-expanded='true'] :global(.chevron) {
+		transform: rotate(180deg);
+	}
+
+	.group {
+		position: relative;
+	}
+
+	.group-pop {
+		position: absolute;
+		top: calc(100% + 8px);
+		left: 0;
+		z-index: 60;
+		min-width: 270px;
+		padding: 6px;
+		background: hsl(var(--popover));
+		border: 1px solid hsl(var(--border));
+		border-radius: 10px;
+		box-shadow: 0 12px 32px -12px hsl(0 0% 0% / 0.35);
+	}
+
+	.group-pop[hidden] {
+		display: none;
+	}
+
+	.group-pop ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.group-link {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 8px 10px;
+		border-radius: 6px;
+		text-decoration: none;
+		color: hsl(var(--foreground));
+	}
+
+	.group-link:hover,
+	.group-link:focus-visible {
+		background: hsl(var(--secondary));
+		outline: none;
+	}
+
+	.group-link-label {
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+
+	.group-link.is-active .group-link-label {
+		color: hsl(var(--link));
+	}
+
+	.group-link-description {
+		font-size: 0.78rem;
+		color: hsl(var(--muted-foreground));
 	}
 
 	/* ---- Right cluster ---- */
@@ -266,6 +487,17 @@
 		align-items: center;
 		gap: 6px;
 		justify-self: end;
+	}
+
+	.search-desktop {
+		width: 210px;
+		margin-right: 4px;
+	}
+
+	@media (min-width: 1280px) {
+		.search-desktop {
+			width: 250px;
+		}
 	}
 
 	.discord-cta {
@@ -298,17 +530,6 @@
 		}
 	}
 
-	.auth-slot {
-		display: none;
-	}
-
-	@media (min-width: 880px) {
-		.auth-slot {
-			display: block;
-			margin-left: 4px;
-		}
-	}
-
 	.icon-btn {
 		appearance: none;
 		background: transparent;
@@ -327,23 +548,14 @@
 			color 150ms cubic-bezier(0.25, 1, 0.5, 1);
 	}
 
-	.icon-btn:hover {
+	.icon-btn:hover,
+	.icon-btn[aria-expanded='true'] {
 		background: hsl(var(--secondary));
 	}
 
 	.icon-btn:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 2px;
-	}
-
-	.icon-btn--menu {
-		display: none;
-	}
-
-	@media (max-width: 880px) {
-		.icon-btn--menu {
-			display: inline-flex;
-		}
 	}
 
 	.icon-wrap {
@@ -365,12 +577,38 @@
 		display: inline-flex;
 	}
 
-	/* ---- Mobile drawer ---- */
+	/* Desktop shows the nav, search field and profile menu; smaller screens get
+	   the search button and the menu instead. */
+	@media (min-width: 1024px) {
+		.icon-btn--search,
+		.icon-btn--menu,
+		.mobile-panel {
+			display: none;
+		}
 
-	.mobile {
+		.auth-slot,
+		.profile-slot {
+			margin-left: 4px;
+		}
+	}
+
+	@media (max-width: 1023.98px) {
+		.nav-desktop,
+		.search-desktop,
+		.auth-slot {
+			display: none;
+		}
+	}
+
+	/* ---- Phone search and menu ---- */
+
+	.mobile-panel {
 		border-top: 1px solid hsl(var(--border));
 		background: hsl(var(--background));
-		padding: 8px 16px 16px;
+		padding: 12px 16px 16px;
+		max-height: calc(100dvh - 57px);
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.mobile ul {
@@ -381,20 +619,29 @@
 		flex-direction: column;
 	}
 
+	.mobile-group {
+		margin: 12px 8px 2px;
+		font-family: var(--font-body);
+		font-size: 0.7rem;
+		font-weight: 600;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.mobile-group:first-child {
+		margin-top: 0;
+	}
+
 	.mobile-link {
 		font-family: var(--font-body);
 		font-size: 1rem;
 		font-weight: 500;
 		color: hsl(var(--foreground));
 		text-decoration: none;
-		padding: 12px 8px;
+		padding: 11px 10px;
 		border-radius: 6px;
 		display: block;
-		border-bottom: 1px solid hsl(var(--border));
-	}
-
-	.mobile-link:last-child {
-		border-bottom: none;
 	}
 
 	.mobile-link:hover,
@@ -403,30 +650,27 @@
 		outline: none;
 	}
 
+	/* The page you're on: a bar and a tint, not the Discord link's colour. */
 	.mobile-link.is-active {
 		font-weight: 700;
-		color: hsl(var(--link));
+		background: hsl(var(--secondary));
+		box-shadow: inset 3px 0 0 hsl(var(--link));
 	}
 
 	.mobile-link--discord {
 		font-weight: 700;
 		color: hsl(var(--link));
-		border-bottom: none;
 	}
 
 	.mobile-auth {
 		margin-top: 12px;
 		padding-top: 4px;
-	}
-
-	@media (min-width: 880px) {
-		.mobile {
-			display: none;
-		}
+		border-top: 1px solid hsl(var(--border));
 	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.nav-link,
+		.nav-link :global(.chevron),
 		.icon-btn,
 		.discord-cta {
 			transition: none;

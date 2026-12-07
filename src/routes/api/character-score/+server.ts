@@ -1,30 +1,22 @@
 import type { RequestHandler } from './$types';
 import { apiError, apiOk } from '$lib/server/apiResponses';
-import {
-	blizzardScoreSource,
-	raiderIoScoreSource,
-	resolveScore,
-	type ScoreResult
-} from '$lib/server/scoreSources';
+import { blizzardScoreSource, resolveScore } from '$lib/server/scoreSources';
 
 const VALID_REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 
-const SCORE_SOURCES = [blizzardScoreSource, raiderIoScoreSource] as const;
+const SCORE_SOURCES = [blizzardScoreSource] as const;
 
 /**
  * GET /api/character-score
  *
- * Resolves a character's Mythic+ score by walking the {@link SCORE_SOURCES}
- * fallback chain (Blizzard first — authoritative, includes tier color — then
- * Raider.IO). Per-source request shaping (slug variants, timeouts) lives in
- * `$lib/server/scoreSources`.
+ * A character's Mythic+ score and its colour from Battle.net (request shaping
+ * lives in `$lib/server/scoreSources`).
  *
  * Query: `name`, `region` (us|eu|kr|tw), `realm` (display name or slug),
  *        optional `debug=1` to include the per-attempt log.
  *
  * Returns:
- * - 200 `ScoreResult` (`source` is `'blizzard'`, `'raiderio'`, or `null` if
- *   neither provider returned a score).
+ * - 200 `ScoreResult` (`source` is `'blizzard'`, or `null` without a score).
  * - 400 standard `{ error }` envelope when params are missing or `region`
  *   is not in {@link VALID_REGIONS}.
  *
@@ -49,10 +41,7 @@ export const GET: RequestHandler = async ({ url, setHeaders }) => {
 	if (debug) {
 		return apiOk({
 			...result,
-			debug: {
-				blizzardStatus: attemptsBySource.blizzard[0]?.status ?? null,
-				raiderIoAttempts: attemptsBySource.raiderio
-			}
+			debug: { blizzardStatus: attemptsBySource.blizzard[0]?.status ?? null }
 		});
 	}
 

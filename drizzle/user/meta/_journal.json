@@ -43,6 +43,62 @@
 			"when": 1762613000000,
 			"tag": "0005_add_raid_analytics_tables",
 			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "7",
+			"when": 1762614000000,
+			"tag": "0006_add_score_goals_and_usage_counters",
+			"breakpoints": true
+		},
+		{
+			"idx": 7,
+			"version": "7",
+			"when": 1796615918684,
+			"tag": "0007_add_discord_links",
+			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "7",
+			"when": 1796617170256,
+			"tag": "0008_add_patreon_links",
+			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1796620507634,
+			"tag": "0009_add_character_profiles",
+			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1796622135435,
+			"tag": "0010_add_character_hidden",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1796622593703,
+			"tag": "0011_add_player_collection",
+			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "7",
+			"when": 1796626031016,
+			"tag": "0012_add_guilds_and_teams",
+			"breakpoints": true
+		},
+		{
+			"idx": 13,
+			"version": "7",
+			"when": 1796631308298,
+			"tag": "0013_add_search_indexes",
+			"breakpoints": true
 		}
 	]
 }

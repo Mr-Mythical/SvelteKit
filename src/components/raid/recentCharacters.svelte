@@ -16,7 +16,8 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { toast } from 'svelte-sonner';
 	import { myWowCharacters, type MyWowCharacter } from '$lib/data/myWowCharacters';
-	import { getClassColor } from '$lib/ui/classColors';
+	import { classColorVar } from '$lib/ui/classColors';
+	import { track } from '$lib/analytics/client';
 
 	let characters: RecentCharacter[] = $state([]);
 	let isLoading = $state(true);
@@ -36,7 +37,7 @@
 	}
 
 	function getCharacterNameColor(className?: string | null): string {
-		return getClassColor(className, 'inherit');
+		return classColorVar(className, 'inherit');
 	}
 
 	function getBattleNetCharacterClassName(character: MyWowCharacter): string | null {
@@ -182,6 +183,7 @@
 	}
 
 	async function loginWithBattleNet() {
+		track('sign_in_click', 'quick_import');
 		isSigningIn = true;
 		try {
 			await signIn('battlenet');

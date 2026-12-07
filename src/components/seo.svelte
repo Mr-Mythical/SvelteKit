@@ -14,6 +14,8 @@
 		title?: string;
 		description?: string;
 		image?: string;
+		/** Pixel size of `image`, when known (lets previews lay out before loading). */
+		imageSize?: { width: number; height: number };
 		keywords?: string;
 		schemas?: Record<string, unknown>[];
 		robots?: string;
@@ -23,6 +25,7 @@
 		title = '',
 		description = '',
 		image = SITE_LOGO,
+		imageSize,
 		keywords = '',
 		schemas = [],
 		robots = ''
@@ -64,6 +67,10 @@
 	<meta property="og:title" content={title} />
 	<meta property="og:description" content={description} />
 	<meta property="og:image" content={image} />
+	{#if imageSize}
+		<meta property="og:image:width" content={String(imageSize.width)} />
+		<meta property="og:image:height" content={String(imageSize.height)} />
+	{/if}
 	<meta property="og:image:alt" content={title || SITE_NAME} />
 
 	<meta name="twitter:card" content="summary_large_image" />

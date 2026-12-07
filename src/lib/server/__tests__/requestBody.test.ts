@@ -117,3 +117,33 @@ describe('parseCurrentStateBody', () => {
 		expect(parseCurrentStateBody({ urlParams: 'a'.repeat(4097) })).toBeNull();
 	});
 });
+
+describe('parseScoreGoalBody', () => {
+	it('normalizes identity fields', async () => {
+		const { parseScoreGoalBody } = await import('../requestBody');
+		expect(
+			parseScoreGoalBody({
+				characterName: ' Thrall ',
+				realm: 'Twisting Nether',
+				region: 'EU',
+				targetScore: 3000
+			})
+		).toEqual({
+			characterName: 'thrall',
+			realm: 'twisting-nether',
+			region: 'eu',
+			targetScore: 3000,
+			className: null
+		});
+	});
+
+	it('rejects bad regions and out-of-range targets', async () => {
+		const { parseScoreGoalBody } = await import('../requestBody');
+		const base = { characterName: 'a', realm: 'b', region: 'us' };
+		expect(parseScoreGoalBody({ ...base, region: 'cn', targetScore: 3000 })).toBeNull();
+		expect(parseScoreGoalBody({ ...base, targetScore: 0 })).toBeNull();
+		expect(parseScoreGoalBody({ ...base, targetScore: 5001 })).toBeNull();
+		expect(parseScoreGoalBody({ ...base, targetScore: 2500.5 })).toBeNull();
+		expect(parseScoreGoalBody({ ...base, targetScore: '3000' })).toBeNull();
+	});
+});

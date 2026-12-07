@@ -5,7 +5,7 @@ import {
 	type CharacterUpsertInput
 } from '$lib/data/myWow/userCharacters';
 import { logServerError } from '$lib/server/logger';
-import { fetchWithRateLimit, raiderIoScoreSource } from '$lib/server/scoreSources';
+import { blizzardScoreSource, fetchWithRateLimit } from '$lib/server/scoreSources';
 
 // Server-only helper that returns the signed-in user's WoW character roster.
 //
@@ -46,11 +46,6 @@ const MEMORY_TTL_MS = 10 * 60 * 1000;
 type CacheEntry = { value: RosterCharacter[]; fetchedAt: number };
 const rosterCache = new Map<string, CacheEntry>();
 
-type RaiderScoreTier = {
-	score: number;
-	rgbHex: string;
-};
-
 type BlizzProfileResponse = {
 	wow_accounts?: Array<{
 		characters?: Array<{
@@ -73,7 +68,6 @@ const ROSTER_MIN_LEVEL = 90;
 const GUILD_FETCH_MIN_LEVEL = 90;
 const GUILD_FETCH_CONCURRENCY = 5;
 const SCORE_FETCH_CONCURRENCY = 5;
-const SCORE_TIERS_TTL_MS = 6 * 60 * 60 * 1000;
 const SCORE_CACHE_TTL_MS = 30 * 60 * 1000;
 const SCORE_NULL_CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -83,52 +77,15 @@ type ScoreCacheEntry = {
 	fetchedAt: number;
 };
 
-let scoreTierCache: { tiers: RaiderScoreTier[]; fetchedAt: number } | null = null;
 const scoreCache = new Map<string, ScoreCacheEntry>();
 
 function scoreCacheKey(character: RosterCharacter): string {
 	return `${character.region}-${character.realm}-${character.characterName.toLowerCase()}`;
 }
 
-async function getScoreTiers(): Promise<RaiderScoreTier[]> {
-	if (scoreTierCache && Date.now() - scoreTierCache.fetchedAt < SCORE_TIERS_TTL_MS) {
-		return scoreTierCache.tiers;
-	}
-
-	try {
-		const response = await fetchWithRateLimit(
-			'https://raider.io/api/v1/mythic-plus/score-tiers?season=season-mn-2',
-			undefined
-		);
-		if (!response.ok) {
-			return scoreTierCache?.tiers ?? [];
-		}
-
-		const payload = (await response.json()) as RaiderScoreTier[];
-		const tiers = Array.isArray(payload)
-			? payload
-					.filter((tier) => typeof tier?.score === 'number' && typeof tier?.rgbHex === 'string')
-					.sort((a, b) => b.score - a.score)
-			: [];
-
-		scoreTierCache = { tiers, fetchedAt: Date.now() };
-		return tiers;
-	} catch {
-		return scoreTierCache?.tiers ?? [];
-	}
-}
-
-function getScoreColor(score: number, tiers: RaiderScoreTier[]): string | null {
-	for (const tier of tiers) {
-		if (score >= tier.score) return tier.rgbHex;
-	}
-	return tiers.length > 0 ? (tiers[tiers.length - 1]?.rgbHex ?? null) : null;
-}
-
 async function enrichScores(characters: RosterCharacter[]): Promise<void> {
 	if (characters.length === 0) return;
 
-	const tiers = await getScoreTiers();
 	const toLookup: RosterCharacter[] = [];
 
 	for (const character of characters) {
@@ -155,13 +112,14 @@ async function enrichScores(characters: RosterCharacter[]): Promise<void> {
 		await Promise.all(
 			batch.map(async (character) => {
 				try {
-					const lookup = await raiderIoScoreSource.lookup(
+					// Battle.net's score with its colour, the one shown in game.
+					const lookup = await blizzardScoreSource.lookup(
 						character.region,
 						character.realm,
 						character.characterName
 					);
 					const score = lookup.result?.score ?? null;
-					const scoreColor = typeof score === 'number' ? getScoreColor(score, tiers) : null;
+					const scoreColor = typeof score === 'number' ? (lookup.result?.color ?? null) : null;
 					character.score = score;
 					character.scoreColor = scoreColor;
 					scoreCache.set(scoreCacheKey(character), {

@@ -444,6 +444,18 @@
 
 			catalogWarnings = loaded.warnings;
 
+			// Links from character pages: /gearing?region=eu&realm=tarren-mill&name=thrall
+			const params = new URLSearchParams(window.location.search);
+			const qRegion = params.get('region')?.toLowerCase();
+			const qRealm = params.get('realm');
+			const qName = params.get('name');
+			if (qRegion && ['us', 'eu', 'kr', 'tw'].includes(qRegion) && qRealm && qName) {
+				armoryRegion = qRegion;
+				armoryRealm = qRealm;
+				armoryName = qName;
+				void loadArmory();
+			}
+
 			// Warm the loadout Worker once so season searches do not clone weights per click.
 			void ensureLoadoutWorkerModel(loaded.model);
 		} catch (err) {

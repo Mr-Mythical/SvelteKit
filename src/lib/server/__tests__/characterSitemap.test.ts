@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const env = vi.hoisted(() => ({}) as Record<string, string | undefined>);
+vi.mock('$env/dynamic/private', () => ({ env }));
+
+import { characterUrlsetXml, sitemapCharacterLimit, sitemapIndexXml } from '../characterSitemap';
+
+afterEach(() => {
+	delete env.CHARACTER_SITEMAP_MAX;
+});
+
+describe('character sitemap', () => {
+	it('defaults to 5,000 characters and reads the setting', () => {
+		expect(sitemapCharacterLimit()).toBe(5000);
+		env.CHARACTER_SITEMAP_MAX = '0';
+		expect(sitemapCharacterLimit()).toBe(0);
+		env.CHARACTER_SITEMAP_MAX = '25000';
+		expect(sitemapCharacterLimit()).toBe(25000);
+		env.CHARACTER_SITEMAP_MAX = 'lots';
+		expect(sitemapCharacterLimit()).toBe(5000);
+	});
+
+	it('lists one file per page', () => {
+		const xml = sitemapIndexXml(2);
+		expect(xml).toContain('<loc>https://mrmythical.com/sitemaps/characters-1.xml</loc>');
+		expect(xml).toContain('<loc>https://mrmythical.com/sitemaps/characters-2.xml</loc>');
+	});
+
+	it('writes escaped character URLs with a lastmod date', () => {
+		const xml = characterUrlsetXml([
+			{
+				region: 'eu',
+				realm: 'tarren-mill',
+				name: 'thrall',
+				scoreAt: new Date('2026-12-01T10:00:00Z')
+			},
+			{ region: 'us', realm: 'area-52', name: 'ålvä', scoreAt: null }
+		]);
+		expect(xml).toContain('<loc>https://mrmythical.com/character/eu/tarren-mill/thrall</loc>');
+		expect(xml).toContain('<lastmod>2026-12-01</lastmod>');
+		expect(xml).toContain(`/character/us/area-52/${encodeURIComponent('ålvä')}</loc>`);
+		expect(xml.match(/<lastmod>/g)).toHaveLength(1);
+	});
+});

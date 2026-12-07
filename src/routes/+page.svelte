@@ -11,8 +11,35 @@
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
 	import { ADDONS, DISCORD_URL } from '$lib/data/addons';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import Dashboard from '../components/home/dashboard.svelte';
+	import type { Dashboard as DashboardData } from '$lib/account/types';
+	import type { PageData } from './$types';
 
-	let { data = { session: null, validation: null } } = $props();
+	let { data }: { data: PageData } = $props();
+
+	const signedIn = $derived(Boolean(data.session?.user));
+
+	// The last dashboard that loaded stays on screen while a new one loads
+	// (after switching mains), so the section never flashes empty.
+	let dashboard = $state<DashboardData | null>(null);
+	let dashboardSettled = $state(false);
+	$effect(() => {
+		const pending = data.dashboard;
+		if (!pending) {
+			dashboard = null;
+			dashboardSettled = false;
+			return;
+		}
+		let cancelled = false;
+		void Promise.resolve(pending).then((value) => {
+			if (cancelled) return;
+			dashboard = value;
+			dashboardSettled = true;
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	const seasonBosses = currentSeasonBosses();
 
@@ -55,6 +82,12 @@
 		if (logError) logError = '';
 	}
 
+	const teamFeatures = [
+		'Up to five characters from any region',
+		'Dungeons ranked by total score gained at your key level',
+		'Share the plan with your group in one link'
+	];
+
 	const gearingAddon = ADDONS.find((addon) => addon.id === 'dps-predictor');
 	const gearingFeatures = [
 		'Rank Midnight Season 2 dungeon and raid bosses by upgrade value',
@@ -73,11 +106,27 @@
 	<header class="page-header">
 		<p class="page-eyebrow">Mythic+ &amp; raid toolkit</p>
 		<h1 class="page-title">Mr. Mythical</h1>
-		<p class="page-lede">
-			Score plans, a season gearing dashboard, raid logs, and boss profiles for when you need a
-			quick answer between keys.
-		</p>
+		{#if !signedIn}
+			<p class="page-lede">
+				Look up any character or guild, plan keys for yourself or your whole group, see what to farm
+				next, and read your raid logs. Quick answers between keys.
+			</p>
+		{/if}
 	</header>
+
+	{#if signedIn}
+		{#if dashboard}
+			<Dashboard {dashboard} />
+		{:else if !dashboardSettled}
+			<div class="dash-loading" aria-busy="true" aria-label="Loading your week">
+				{#each [0, 1, 2, 3] as i (i)}
+					<div class="dash-placeholder"></div>
+				{/each}
+			</div>
+		{:else}
+			<p class="dash-failed">Your week can't be loaded right now. Reload the page to try again.</p>
+		{/if}
+	{/if}
 
 	<!-- TOOLKIT: editorial rows, not a card grid -->
 	<section class="tools">
@@ -105,8 +154,59 @@
 			</div>
 		</article>
 
-		<!-- Gearing dashboard. Tool left, title right. -->
+		<!-- Team planner. Tool left, title right. -->
 		<article class="tool-row tool-row--reverse">
+			<div class="tool-side">
+				<ul class="feature-list">
+					{#each teamFeatures as feature (feature)}
+						<li>{feature}</li>
+					{/each}
+				</ul>
+			</div>
+			<div class="tool-copy">
+				<p class="tool-eyebrow">Team planner</p>
+				<h2 class="tool-title">Find the key that lifts the whole group.</h2>
+				<p class="tool-body">
+					Add your group and see which dungeon gives the most score across everyone at your key
+					level.
+				</p>
+				<a href="/team" class="tool-link">
+					Open the team planner
+					<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
+						<path
+							d="M3 2l5 4-5 4"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</a>
+			</div>
+		</article>
+
+		<!-- Gearing dashboard. Title left, tool right. -->
+		<article class="tool-row">
+			<div class="tool-copy">
+				<p class="tool-eyebrow">Farm priority</p>
+				<h2 class="tool-title">See what to farm first, instantly.</h2>
+				<p class="tool-body">
+					Load a character from Battle.net, then rank season dungeon and raid loot in the browser.
+					Typical farm scans finish immediately, with no SimulationCraft wait.
+				</p>
+				<a href="/gearing" class="tool-link">
+					Open farm priority
+					<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
+						<path
+							d="M3 2l5 4-5 4"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</a>
+			</div>
 			<div class="tool-side">
 				<ul class="feature-list">
 					{#each gearingFeatures as feature (feature)}
@@ -147,49 +247,10 @@
 					</div>
 				{/if}
 			</div>
-			<div class="tool-copy">
-				<p class="tool-eyebrow">Farm priority</p>
-				<h2 class="tool-title">See what to farm first, instantly.</h2>
-				<p class="tool-body">
-					Load a character from Battle.net, then rank season dungeon and raid loot in the browser.
-					Typical farm scans finish immediately, with no SimulationCraft wait.
-				</p>
-				<a href="/gearing" class="tool-link">
-					Open farm priority
-					<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
-						<path
-							d="M3 2l5 4-5 4"
-							stroke="currentColor"
-							stroke-width="1.5"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-				</a>
-			</div>
 		</article>
 
-		<!-- Raid log visualizer. Title left, tool right. -->
-		<article class="tool-row">
-			<div class="tool-copy">
-				<p class="tool-eyebrow">Raid log visualizer</p>
-				<h2 class="tool-title">Visualize your raid logs.</h2>
-				<p class="tool-body">
-					Per-second damage and healing on a shared timeline, with ability overlays.
-				</p>
-				<a href="/raid" class="tool-link">
-					View the complete raid toolkit
-					<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
-						<path
-							d="M3 2l5 4-5 4"
-							stroke="currentColor"
-							stroke-width="1.5"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-				</a>
-			</div>
+		<!-- Raid log visualizer. Tool left, title right. -->
+		<article class="tool-row tool-row--reverse">
 			<div class="tool-side">
 				<form class="log-form" onsubmit={openLog} novalidate>
 					<label for="home-log-url" class="log-label">Open a Warcraft Logs report</label>
@@ -215,20 +276,29 @@
 					{/if}
 				</form>
 			</div>
+			<div class="tool-copy">
+				<p class="tool-eyebrow">Raid log visualizer</p>
+				<h2 class="tool-title">Visualize your raid logs.</h2>
+				<p class="tool-body">
+					Per-second damage and healing on a shared timeline, with ability overlays.
+				</p>
+				<a href="/raid" class="tool-link">
+					View the complete raid toolkit
+					<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
+						<path
+							d="M3 2l5 4-5 4"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</a>
+			</div>
 		</article>
 
-		<!-- Boss damage and death profile. Tool left, title right. -->
-		<article class="tool-row tool-row--featured tool-row--reverse">
-			<figure class="tool-preview">
-				<div class="tool-preview-frame">
-					{#key previewBoss.id}
-						<BossPreviewChart bossId={previewBoss.id} difficulty="heroic" />
-					{/key}
-				</div>
-				<figcaption class="tool-preview-caption">
-					Heroic and Mythic {previewBoss.name}
-				</figcaption>
-			</figure>
+		<!-- Boss damage and death profile. Title left, tool right. -->
+		<article class="tool-row tool-row--featured">
 			<div class="tool-copy">
 				<p class="tool-eyebrow">Boss Damage & Death overview</p>
 				<h2 class="tool-title">Read the spikes that decide pulls.</h2>
@@ -249,30 +319,20 @@
 					</svg>
 				</a>
 			</div>
+			<figure class="tool-preview">
+				<div class="tool-preview-frame">
+					{#key previewBoss.id}
+						<BossPreviewChart bossId={previewBoss.id} difficulty="heroic" />
+					{/key}
+				</div>
+				<figcaption class="tool-preview-caption">
+					Heroic and Mythic {previewBoss.name}
+				</figcaption>
+			</figure>
 		</article>
 
 		<!-- In-game addon suite -->
-		<article class="tool-row tool-row--addons" id="addons">
-			<div class="tool-copy">
-				<p class="tool-eyebrow">In-game addons</p>
-				<h2 class="tool-title">Mr. Mythical addons</h2>
-				<p class="tool-body">
-					The same toolkit in-game. Keystone tooltips, DPS gearing that ranks upgrades immediately,
-					leaderboards, gear checks, and a mascot that has opinions.
-				</p>
-				<a href="/addons" class="tool-link">
-					Browse all addons
-					<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
-						<path
-							d="M3 2l5 4-5 4"
-							stroke="currentColor"
-							stroke-width="1.5"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-				</a>
-			</div>
+		<article class="tool-row tool-row--reverse tool-row--addons" id="addons">
 			<ul class="addon-list">
 				{#each ADDONS as addon (addon.id)}
 					<li class="addon-item">
@@ -301,47 +361,57 @@
 					</li>
 				{/each}
 			</ul>
+			<div class="tool-copy">
+				<p class="tool-eyebrow">In-game addons</p>
+				<h2 class="tool-title">Mr. Mythical addons</h2>
+				<p class="tool-body">
+					The same toolkit in-game. Keystone tooltips, DPS gearing that ranks upgrades immediately,
+					leaderboards, gear checks, and a mascot that has opinions.
+				</p>
+				<a href="/addons" class="tool-link">
+					Browse all addons
+					<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
+						<path
+							d="M3 2l5 4-5 4"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</a>
+			</div>
 		</article>
 	</section>
 
-	<section class="discord discord--reverse" aria-labelledby="discord-heading">
-		<div class="discord-actions">
-			<Button href={DISCORD_URL} target="_blank" rel="noopener noreferrer" variant="default">
-				Join Discord
-			</Button>
-		</div>
-		<div class="discord-copy">
-			<p class="tool-eyebrow">Community</p>
-			<h2 id="discord-heading" class="tool-title">Join the Discord</h2>
+	<section class="community" aria-labelledby="community-heading">
+		<div class="community-copy">
+			<p class="tool-eyebrow">About</p>
+			<h2 id="community-heading" class="tool-title">Built by a player, for keys and pulls.</h2>
 			<p class="tool-body">
-				Feedback, bug reports, and addon talk between keys. Come say what broke, or what you want
-				next.
+				Mr. Mythical turns Warcraft Logs, keystone math and season loot into answers you can use
+				between runs. It grows with what players ask for in the Discord: come say what broke, or
+				what you want next.
 			</p>
+			<a href="/about" class="tool-link">
+				More about the site
+				<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
+					<path
+						d="M3 2l5 4-5 4"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</svg>
+			</a>
 		</div>
-	</section>
-
-	<section class="about">
-		<p class="tool-eyebrow">About</p>
-		<h2 class="tool-title">Built by a player, for keys and pulls.</h2>
-		<p class="about-body">
-			Mr. Mythical turns Warcraft Logs, keystone math, and season loot into answers you can use
-			between runs. It is built by a player who wanted better tools for planning keys, reading raid
-			logs, and ranking upgrades, and it stays updated with help from the community. The aim is
-			simple: show the data that helps you decide which keystone to run next, what to farm, or how
-			to handle a tricky boss.
-		</p>
-		<a href="/about" class="tool-link">
-			Read more
-			<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
-				<path
-					d="M3 2l5 4-5 4"
-					stroke="currentColor"
-					stroke-width="1.5"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-			</svg>
-		</a>
+		<div class="community-actions">
+			<Button href={DISCORD_URL} target="_blank" rel="noopener noreferrer" variant="default">
+				Join the Discord
+			</Button>
+			<p class="community-note">Feedback, bug reports and addon talk between keys.</p>
+		</div>
 	</section>
 </main>
 
@@ -422,10 +492,6 @@
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
 	}
 
-	.tool-row--featured.tool-row--reverse {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-	}
-
 	.tool-row--planner {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
 		align-items: start;
@@ -439,6 +505,10 @@
 	.tool-row--addons {
 		grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
 		align-items: start;
+	}
+
+	.tool-row--addons.tool-row--reverse {
+		grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
 	}
 
 	@media (max-width: 800px) {
@@ -831,45 +901,44 @@
 		}
 	}
 
-	/* ---- DISCORD ---- */
+	/* ---- ABOUT AND DISCORD ---- */
 
-	.discord {
+	.community {
 		display: grid;
-		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 		gap: clamp(24px, 4vw, 56px);
-		align-items: start;
-		padding: 36px 0;
+		align-items: center;
+		padding: 32px 0 8px;
 		border-top: 1px solid hsl(var(--border));
-		border-bottom: 1px solid hsl(var(--border));
 	}
 
-	.discord--reverse {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-	}
-
-	.discord-copy {
+	.community-copy {
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
 		min-width: 0;
+		max-width: 64ch;
 	}
 
-	.discord-actions {
+	.community-actions {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 12px;
+		gap: 10px;
+	}
+
+	.community-note {
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		color: hsl(var(--muted-foreground));
 	}
 
 	@media (max-width: 800px) {
-		.discord {
+		.community {
 			grid-template-columns: 1fr;
 			gap: 16px;
-			padding: 28px 0;
-		}
-
-		.discord--reverse > :first-child {
-			order: 2;
+			padding-top: 28px;
 		}
 	}
 
@@ -880,17 +949,26 @@
 		}
 	}
 
-	/* ---- ABOUT ---- */
-
-	.about {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding-top: 8px;
-		max-width: 64ch;
+	.dash-loading {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+		gap: 8px;
+		padding: 20px 0 28px;
 	}
 
-	.about-body {
+	.dash-placeholder {
+		height: 132px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 8px;
+		background: hsl(var(--card));
+		opacity: 0.6;
+	}
+
+	.dash-failed {
+		padding: 20px 0 28px;
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
 		color: hsl(var(--muted-foreground));
 	}
 </style>

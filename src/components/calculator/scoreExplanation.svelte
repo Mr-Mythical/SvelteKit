@@ -7,7 +7,7 @@
 <div class="container mx-auto flex flex-col gap-10 p-4 md:px-8 xl:px-40 2xl:px-72">
 	<article class="w-full" aria-labelledby="mythic-score-explanation">
 		<header>
-			<h2 id="score-explanation" class="mb-2 scroll-mt-24 text-2xl leading-tight font-extrabold">
+			<h2 id="score-explanation" class="mb-2 text-2xl leading-tight font-extrabold">
 				How the Mythic+ Score System Works in World of Warcraft
 			</h2>
 			<p class="text-muted-foreground mb-4 text-sm italic">Updated for Midnight Season 2</p>

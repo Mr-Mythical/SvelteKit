@@ -1,0 +1,2005 @@
+{
+	"id": "a2556e26-ad97-4e4e-9ca2-0c8f548b958f",
+	"prevId": "3d8db20a-6c7b-43c5-8aef-3a8dd6fe4136",
+	"version": "7",
+	"dialect": "postgresql",
+	"tables": {
+		"public.damage_averages": {
+			"name": "damage_averages",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"encounter_id": {
+					"name": "encounter_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"difficulty": {
+					"name": "difficulty",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 5
+				},
+				"time_seconds": {
+					"name": "time_seconds",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"avg_damage": {
+					"name": "avg_damage",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"std_dev": {
+					"name": "std_dev",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"sample_count": {
+					"name": "sample_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"confidence_interval": {
+					"name": "confidence_interval",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"last_updated": {
+					"name": "last_updated",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": false,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"idx_damage_averages_encounter": {
+					"name": "idx_damage_averages_encounter",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "difficulty",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"damage_averages_encounter_diff_time_uidx": {
+					"name": "damage_averages_encounter_diff_time_uidx",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "difficulty",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "time_seconds",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"damage_averages_encounter_id_encounters_encounter_id_fk": {
+					"name": "damage_averages_encounter_id_encounters_encounter_id_fk",
+					"tableFrom": "damage_averages",
+					"tableTo": "encounters",
+					"columnsFrom": ["encounter_id"],
+					"columnsTo": ["encounter_id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.death_hotspots": {
+			"name": "death_hotspots",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"encounter_id": {
+					"name": "encounter_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"time_seconds": {
+					"name": "time_seconds",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"death_count": {
+					"name": "death_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"sample_count": {
+					"name": "sample_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"difficulty": {
+					"name": "difficulty",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 5
+				},
+				"last_updated": {
+					"name": "last_updated",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": false,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"idx_death_hotspots_encounter": {
+					"name": "idx_death_hotspots_encounter",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "difficulty",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"death_hotspots_encounter_diff_time_uidx": {
+					"name": "death_hotspots_encounter_diff_time_uidx",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "difficulty",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "time_seconds",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"death_hotspots_encounter_id_encounters_encounter_id_fk": {
+					"name": "death_hotspots_encounter_id_encounters_encounter_id_fk",
+					"tableFrom": "death_hotspots",
+					"tableTo": "encounters",
+					"columnsFrom": ["encounter_id"],
+					"columnsTo": ["encounter_id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.death_rate": {
+			"name": "death_rate",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"encounter_id": {
+					"name": "encounter_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"time_seconds": {
+					"name": "time_seconds",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"death_count": {
+					"name": "death_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"sample_count": {
+					"name": "sample_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"idx_death_rate_encounter": {
+					"name": "idx_death_rate_encounter",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"death_rate_encounter_id_encounters_encounter_id_fk": {
+					"name": "death_rate_encounter_id_encounters_encounter_id_fk",
+					"tableFrom": "death_rate",
+					"tableTo": "encounters",
+					"columnsFrom": ["encounter_id"],
+					"columnsTo": ["encounter_id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.encounters": {
+			"name": "encounters",
+			"schema": "",
+			"columns": {
+				"encounter_id": {
+					"name": "encounter_id",
+					"type": "integer",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"encounter_name": {
+					"name": "encounter_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.healer_compositions": {
+			"name": "healer_compositions",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"report_code": {
+					"name": "report_code",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"fight_id": {
+					"name": "fight_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"encounter_id": {
+					"name": "encounter_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"region": {
+					"name": "region",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"spec_icons": {
+					"name": "spec_icons",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"fight_duration": {
+					"name": "fight_duration",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"last_updated": {
+					"name": "last_updated",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": false,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"healer_compositions_report_code_fight_id_encounter_id_regio_key": {
+					"name": "healer_compositions_report_code_fight_id_encounter_id_regio_key",
+					"columns": [
+						{
+							"expression": "report_code",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "fight_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "region",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_healer_comp_encounter": {
+					"name": "idx_healer_comp_encounter",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"healer_compositions_encounter_id_encounters_encounter_id_fk": {
+					"name": "healer_compositions_encounter_id_encounters_encounter_id_fk",
+					"tableFrom": "healer_compositions",
+					"tableTo": "encounters",
+					"columnsFrom": ["encounter_id"],
+					"columnsTo": ["encounter_id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.spec_performance": {
+			"name": "spec_performance",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"report_code": {
+					"name": "report_code",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"fight_id": {
+					"name": "fight_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"encounter_id": {
+					"name": "encounter_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"region": {
+					"name": "region",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"spec_icon": {
+					"name": "spec_icon",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"player_name": {
+					"name": "player_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"damage_done": {
+					"name": "damage_done",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false,
+					"default": 0
+				},
+				"healing_done": {
+					"name": "healing_done",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false,
+					"default": 0
+				},
+				"dps": {
+					"name": "dps",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"default": 0
+				},
+				"hps": {
+					"name": "hps",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"default": 0
+				},
+				"fight_duration": {
+					"name": "fight_duration",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"fight_start_time": {
+					"name": "fight_start_time",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"fight_end_time": {
+					"name": "fight_end_time",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"difficulty": {
+					"name": "difficulty",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"is_kill": {
+					"name": "is_kill",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": false,
+					"default": false
+				},
+				"death_count": {
+					"name": "death_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"default": 0
+				},
+				"death_time": {
+					"name": "death_time",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"time_dead_ms": {
+					"name": "time_dead_ms",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"default": 0
+				},
+				"time_alive_percentage": {
+					"name": "time_alive_percentage",
+					"type": "real",
+					"primaryKey": false,
+					"notNull": false,
+					"default": 100
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": false,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"idx_spec_performance_unique": {
+					"name": "idx_spec_performance_unique",
+					"columns": [
+						{
+							"expression": "report_code",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "fight_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "region",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "player_name",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_spec_performance_encounter": {
+					"name": "idx_spec_performance_encounter",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_spec_performance_spec": {
+					"name": "idx_spec_performance_spec",
+					"columns": [
+						{
+							"expression": "spec_icon",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"spec_performance_encounter_id_encounters_encounter_id_fk": {
+					"name": "spec_performance_encounter_id_encounters_encounter_id_fk",
+					"tableFrom": "spec_performance",
+					"tableTo": "encounters",
+					"columnsFrom": ["encounter_id"],
+					"columnsTo": ["encounter_id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.spec_statistics": {
+			"name": "spec_statistics",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"encounter_id": {
+					"name": "encounter_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"region": {
+					"name": "region",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"spec_icon": {
+					"name": "spec_icon",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"difficulty": {
+					"name": "difficulty",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"kills_only": {
+					"name": "kills_only",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": false,
+					"default": false
+				},
+				"death_filter": {
+					"name": "death_filter",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"default": "'all'"
+				},
+				"avg_damage_done": {
+					"name": "avg_damage_done",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"avg_healing_done": {
+					"name": "avg_healing_done",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"avg_dps": {
+					"name": "avg_dps",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"avg_hps": {
+					"name": "avg_hps",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"max_damage_done": {
+					"name": "max_damage_done",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"max_healing_done": {
+					"name": "max_healing_done",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"max_dps": {
+					"name": "max_dps",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"max_hps": {
+					"name": "max_hps",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"min_damage_done": {
+					"name": "min_damage_done",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"min_healing_done": {
+					"name": "min_healing_done",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"min_dps": {
+					"name": "min_dps",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"min_hps": {
+					"name": "min_hps",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"avg_death_time": {
+					"name": "avg_death_time",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"death_rate": {
+					"name": "death_rate",
+					"type": "real",
+					"primaryKey": false,
+					"notNull": false,
+					"default": 0
+				},
+				"sample_count": {
+					"name": "sample_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"last_updated": {
+					"name": "last_updated",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": false,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"spec_statistics_encounter_id_region_spec_icon_difficulty_ki_key": {
+					"name": "spec_statistics_encounter_id_region_spec_icon_difficulty_ki_key",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "region",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "spec_icon",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "difficulty",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "kills_only",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "death_filter",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_spec_statistics_encounter": {
+					"name": "idx_spec_statistics_encounter",
+					"columns": [
+						{
+							"expression": "encounter_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "region",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "spec_icon",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"spec_statistics_encounter_id_encounters_encounter_id_fk": {
+					"name": "spec_statistics_encounter_id_encounters_encounter_id_fk",
+					"tableFrom": "spec_statistics",
+					"tableTo": "encounters",
+					"columnsFrom": ["encounter_id"],
+					"columnsTo": ["encounter_id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.accounts": {
+			"name": "accounts",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"userId": {
+					"name": "userId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"type": {
+					"name": "type",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"provider": {
+					"name": "provider",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"providerAccountId": {
+					"name": "providerAccountId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"refresh_token": {
+					"name": "refresh_token",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"access_token": {
+					"name": "access_token",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"expires_at": {
+					"name": "expires_at",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"token_type": {
+					"name": "token_type",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"scope": {
+					"name": "scope",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"id_token": {
+					"name": "id_token",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"session_state": {
+					"name": "session_state",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"idx_accounts_user": {
+					"name": "idx_accounts_user",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_accounts_provider": {
+					"name": "idx_accounts_provider",
+					"columns": [
+						{
+							"expression": "provider",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "providerAccountId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"accounts_userId_users_id_fk": {
+					"name": "accounts_userId_users_id_fk",
+					"tableFrom": "accounts",
+					"tableTo": "users",
+					"columnsFrom": ["userId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.analytics_daily": {
+			"name": "analytics_daily",
+			"schema": "",
+			"columns": {
+				"day": {
+					"name": "day",
+					"type": "date",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"event": {
+					"name": "event",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"path": {
+					"name": "path",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"label": {
+					"name": "label",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "''"
+				},
+				"count": {
+					"name": "count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {
+				"analytics_daily_day_event_path_label_pk": {
+					"name": "analytics_daily_day_event_path_label_pk",
+					"columns": ["day", "event", "path", "label"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.score_goal_weeks": {
+			"name": "score_goal_weeks",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"goal_id": {
+					"name": "goal_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"week_start": {
+					"name": "week_start",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"baseline_score": {
+					"name": "baseline_score",
+					"type": "real",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"baseline_at": {
+					"name": "baseline_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"end_score": {
+					"name": "end_score",
+					"type": "real",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"idx_score_goal_weeks_unique": {
+					"name": "idx_score_goal_weeks_unique",
+					"columns": [
+						{
+							"expression": "goal_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "week_start",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"score_goal_weeks_goal_id_score_goals_id_fk": {
+					"name": "score_goal_weeks_goal_id_score_goals_id_fk",
+					"tableFrom": "score_goal_weeks",
+					"tableTo": "score_goals",
+					"columnsFrom": ["goal_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.score_goals": {
+			"name": "score_goals",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"userId": {
+					"name": "userId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"region": {
+					"name": "region",
+					"type": "varchar(4)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"realm": {
+					"name": "realm",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"character_name": {
+					"name": "character_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"class_name": {
+					"name": "class_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"target_score": {
+					"name": "target_score",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"start_score": {
+					"name": "start_score",
+					"type": "real",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"current_score": {
+					"name": "current_score",
+					"type": "real",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"score_color": {
+					"name": "score_color",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"last_checked_at": {
+					"name": "last_checked_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"achieved_at": {
+					"name": "achieved_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"idx_score_goals_user": {
+					"name": "idx_score_goals_user",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_score_goals_unique": {
+					"name": "idx_score_goals_unique",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "region",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "realm",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "character_name",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"score_goals_userId_users_id_fk": {
+					"name": "score_goals_userId_users_id_fk",
+					"tableFrom": "score_goals",
+					"tableTo": "users",
+					"columnsFrom": ["userId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.sessions": {
+			"name": "sessions",
+			"schema": "",
+			"columns": {
+				"sessionToken": {
+					"name": "sessionToken",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"userId": {
+					"name": "userId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"expires": {
+					"name": "expires",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"idx_sessions_user": {
+					"name": "idx_sessions_user",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_sessions_expires": {
+					"name": "idx_sessions_expires",
+					"columns": [
+						{
+							"expression": "expires",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"sessions_userId_users_id_fk": {
+					"name": "sessions_userId_users_id_fk",
+					"tableFrom": "sessions",
+					"tableTo": "users",
+					"columnsFrom": ["userId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.user_characters": {
+			"name": "user_characters",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"userId": {
+					"name": "userId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"region": {
+					"name": "region",
+					"type": "varchar(4)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"realm_slug": {
+					"name": "realm_slug",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"realm_name": {
+					"name": "realm_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"character_name": {
+					"name": "character_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"level": {
+					"name": "level",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"class_name": {
+					"name": "class_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"race_name": {
+					"name": "race_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"faction": {
+					"name": "faction",
+					"type": "varchar(16)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"guild_name": {
+					"name": "guild_name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"guild_realm": {
+					"name": "guild_realm",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"guild_region": {
+					"name": "guild_region",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"fetched_at": {
+					"name": "fetched_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"idx_user_characters_user": {
+					"name": "idx_user_characters_user",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_user_characters_unique": {
+					"name": "idx_user_characters_unique",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "region",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "realm_slug",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "character_name",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"user_characters_userId_users_id_fk": {
+					"name": "user_characters_userId_users_id_fk",
+					"tableFrom": "user_characters",
+					"tableTo": "users",
+					"columnsFrom": ["userId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.user_profiles": {
+			"name": "user_profiles",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"battletag": {
+					"name": "battletag",
+					"type": "varchar(50)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"last_seen_at": {
+					"name": "last_seen_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"is_active": {
+					"name": "is_active",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": true
+				},
+				"preferences": {
+					"name": "preferences",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'{}'"
+				},
+				"battlenet_access_token": {
+					"name": "battlenet_access_token",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"battlenet_refresh_token": {
+					"name": "battlenet_refresh_token",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"battlenet_expires_at": {
+					"name": "battlenet_expires_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"idx_profiles_battletag": {
+					"name": "idx_profiles_battletag",
+					"columns": [
+						{
+							"expression": "battletag",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_profiles_active": {
+					"name": "idx_profiles_active",
+					"columns": [
+						{
+							"expression": "is_active",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_profiles_last_seen": {
+					"name": "idx_profiles_last_seen",
+					"columns": [
+						{
+							"expression": "last_seen_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"user_profiles_id_users_id_fk": {
+					"name": "user_profiles_id_users_id_fk",
+					"tableFrom": "user_profiles",
+					"tableTo": "users",
+					"columnsFrom": ["id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.user_recents": {
+			"name": "user_recents",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "serial",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"userId": {
+					"name": "userId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"type": {
+					"name": "type",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"entity_id": {
+					"name": "entity_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"entity_data": {
+					"name": "entity_data",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"title": {
+					"name": "title",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"subtitle": {
+					"name": "subtitle",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"metadata": {
+					"name": "metadata",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'{}'"
+				},
+				"last_accessed_at": {
+					"name": "last_accessed_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"idx_user_recents_user": {
+					"name": "idx_user_recents_user",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_user_recents_type": {
+					"name": "idx_user_recents_type",
+					"columns": [
+						{
+							"expression": "type",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_user_recents_user_type": {
+					"name": "idx_user_recents_user_type",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "type",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_user_recents_last_accessed": {
+					"name": "idx_user_recents_last_accessed",
+					"columns": [
+						{
+							"expression": "last_accessed_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_user_recents_unique": {
+					"name": "idx_user_recents_unique",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "type",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "entity_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"user_recents_userId_users_id_fk": {
+					"name": "user_recents_userId_users_id_fk",
+					"tableFrom": "user_recents",
+					"tableTo": "users",
+					"columnsFrom": ["userId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.users": {
+			"name": "users",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"email": {
+					"name": "email",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"emailVerified": {
+					"name": "emailVerified",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"image": {
+					"name": "image",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"idx_users_email": {
+					"name": "idx_users_email",
+					"columns": [
+						{
+							"expression": "email",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.verificationToken": {
+			"name": "verificationToken",
+			"schema": "",
+			"columns": {
+				"identifier": {
+					"name": "identifier",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"token": {
+					"name": "token",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"expires": {
+					"name": "expires",
+					"type": "timestamp",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {
+				"verificationToken_identifier_token_pk": {
+					"name": "verificationToken_identifier_token_pk",
+					"columns": ["identifier", "token"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		}
+	},
+	"enums": {},
+	"schemas": {},
+	"sequences": {},
+	"roles": {},
+	"policies": {},
+	"views": {},
+	"_meta": {
+		"columns": {},
+		"schemas": {},
+		"tables": {}
+	}
+}

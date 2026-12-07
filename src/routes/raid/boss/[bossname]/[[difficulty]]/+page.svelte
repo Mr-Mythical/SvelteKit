@@ -538,11 +538,6 @@
 		border-color: transparent;
 	}
 
-	.encounter-guide,
-	.season-guide {
-		scroll-margin-top: 72px;
-	}
-
 	.encounter-guide {
 		display: flex;
 		flex-direction: column;

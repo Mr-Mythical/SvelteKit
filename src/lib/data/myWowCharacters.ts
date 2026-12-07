@@ -33,6 +33,7 @@ const initialState: MyWowCharactersState = {
 function createMyWowCharacters() {
 	const { subscribe, set, update } = writable<MyWowCharactersState>(initialState);
 	const loading = writable<boolean>(false);
+	let initPromise: Promise<void> | undefined;
 
 	async function load(options: { refresh?: boolean } = {}) {
 		if (!browser) return;
@@ -62,9 +63,13 @@ function createMyWowCharacters() {
 	return {
 		subscribe,
 		loading: { subscribe: loading.subscribe },
-		init: () => load(),
+		// Several components call init() on mount; share one request between them.
+		init: () => (initPromise ??= load()),
 		refresh: () => load({ refresh: true }),
-		reset: () => set(initialState)
+		reset: () => {
+			initPromise = undefined;
+			set(initialState);
+		}
 	};
 }
 

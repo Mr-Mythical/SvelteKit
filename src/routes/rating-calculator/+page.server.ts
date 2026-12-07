@@ -4,6 +4,8 @@ import { superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { formSchema } from './schema.js';
 import { scoreLandingSeo } from '$lib/data/seoCopy';
+import { listScoreGoals, type ScoreGoal } from '$lib/db/scoreGoals';
+import { logServerError } from '$lib/server/logger';
 
 export const load: PageServerLoad = async (event) => {
 	const form = await superValidate(zod4(formSchema));
@@ -21,8 +23,21 @@ export const load: PageServerLoad = async (event) => {
 		seoKeywords = `mythic+ calculator, mythic rating calculator, mythic score calculator, ${score} mythic+ rating`;
 	}
 
+	// Saved goals render above the calculator for signed-in players, so load the
+	// stored rows here (no score refresh) to avoid a layout shift on arrival.
+	let goals: ScoreGoal[] = [];
+	const { session } = await event.parent();
+	if (session?.user?.id) {
+		try {
+			goals = await listScoreGoals(session.user.id);
+		} catch (error) {
+			logServerError('rating-calculator', 'failed to load score goals', error);
+		}
+	}
+
 	return {
 		form,
+		goals,
 		seoTitle,
 		seoDescription,
 		seoKeywords

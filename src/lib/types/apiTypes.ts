@@ -129,15 +129,6 @@ export interface FullReport {
 	events: EventsResponse;
 }
 
-export interface RaiderIoRun {
-	dungeon: string;
-	short_name: string;
-	mythic_level: number;
-	par_time_ms: number;
-	num_keystone_upgrades: number;
-	score: number;
-}
-
 export interface AccessToken {
 	token: string;
 	expiresIn: number;

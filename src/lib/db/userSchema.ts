@@ -21,7 +21,9 @@ import {
 	uniqueIndex,
 	boolean,
 	varchar,
-	primaryKey
+	primaryKey,
+	real,
+	date
 } from 'drizzle-orm/pg-core';
 
 // =============================================================================
@@ -193,5 +195,396 @@ export const userCharacters = pgTable(
 			table.realmSlug,
 			table.characterName
 		)
+	})
+);
+
+// =============================================================================
+// SCORE GOALS
+// =============================================================================
+
+// A saved Mythic+ score target for one character. Migration: drizzle/user/0006.
+export const scoreGoals = pgTable(
+	'score_goals',
+	{
+		id: serial('id').primaryKey(),
+		userId: text('userId')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		region: varchar('region', { length: 4 }).notNull(),
+		/** Realm slug, lowercased. */
+		realm: text('realm').notNull(),
+		/** Lowercased for identity; the UI capitalizes it. */
+		characterName: text('character_name').notNull(),
+		className: text('class_name'),
+		targetScore: integer('target_score').notNull(),
+		/** Score when the goal was created. */
+		startScore: real('start_score').notNull(),
+		currentScore: real('current_score').notNull(),
+		scoreColor: text('score_color'),
+		lastCheckedAt: timestamp('last_checked_at', { mode: 'date' }).defaultNow().notNull(),
+		achievedAt: timestamp('achieved_at', { mode: 'date' }),
+		createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		userIdx: index('idx_score_goals_user').on(table.userId),
+		uniqueCharacter: uniqueIndex('idx_score_goals_unique').on(
+			table.userId,
+			table.region,
+			table.realm,
+			table.characterName
+		)
+	})
+);
+
+// One row per goal per weekly reset. `baselineScore` is the last score we knew
+// before the first check of that week (recorded at `baselineAt`), so the UI can
+// say "+85 since <date>" without a background job.
+export const scoreGoalWeeks = pgTable(
+	'score_goal_weeks',
+	{
+		id: serial('id').primaryKey(),
+		goalId: integer('goal_id')
+			.notNull()
+			.references(() => scoreGoals.id, { onDelete: 'cascade' }),
+		weekStart: timestamp('week_start', { mode: 'date' }).notNull(),
+		baselineScore: real('baseline_score').notNull(),
+		baselineAt: timestamp('baseline_at', { mode: 'date' }).notNull(),
+		endScore: real('end_score').notNull()
+	},
+	(table) => ({
+		uniqueWeek: uniqueIndex('idx_score_goal_weeks_unique').on(table.goalId, table.weekStart)
+	})
+);
+
+// =============================================================================
+// ANONYMOUS USAGE COUNTERS
+// =============================================================================
+
+// Daily aggregate counts only: no user id, IP, cookie or user agent is stored.
+export const analyticsDaily = pgTable(
+	'analytics_daily',
+	{
+		day: date('day', { mode: 'string' }).notNull(),
+		event: text('event').notNull(),
+		path: text('path').notNull(),
+		label: text('label').default('').notNull(),
+		count: integer('count').default(0).notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.day, table.event, table.path, table.label] })
+	})
+);
+
+// =============================================================================
+// DISCORD
+// =============================================================================
+
+// Links a site account to a Discord user so the bot can show their goals.
+export const discordLinks = pgTable(
+	'discord_links',
+	{
+		userId: text('userId')
+			.notNull()
+			.primaryKey()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		discordUserId: text('discord_user_id').notNull(),
+		/** Weekly reset message by DM. */
+		remindersEnabled: boolean('reminders_enabled').default(true).notNull(),
+		lastReminderAt: timestamp('last_reminder_at', { mode: 'date' }),
+		linkedAt: timestamp('linked_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		discordIdx: uniqueIndex('idx_discord_links_discord_user').on(table.discordUserId)
+	})
+);
+
+// Short-lived codes handed out by `/link`, confirmed on the site while signed in.
+export const discordLinkCodes = pgTable('discord_link_codes', {
+	code: text('code').notNull().primaryKey(),
+	discordUserId: text('discord_user_id').notNull(),
+	discordUsername: text('discord_username').notNull(),
+	expiresAt: timestamp('expires_at', { mode: 'date' }).notNull()
+});
+
+// =============================================================================
+// SUPPORTERS (PATREON)
+// =============================================================================
+
+// A site account's connected Patreon account and whether it currently supports
+// the campaign. Supporters get no ads and a badge on their characters; no
+// feature depends on this.
+export const patreonLinks = pgTable(
+	'patreon_links',
+	{
+		userId: text('userId')
+			.notNull()
+			.primaryKey()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		patreonUserId: text('patreon_user_id').notNull(),
+		patronStatus: text('patron_status'),
+		isSupporter: boolean('is_supporter').default(false).notNull(),
+		accessToken: text('access_token').notNull(),
+		refreshToken: text('refresh_token'),
+		tokenExpiresAt: timestamp('token_expires_at', { mode: 'date' }),
+		checkedAt: timestamp('checked_at', { mode: 'date' }).defaultNow().notNull(),
+		linkedAt: timestamp('linked_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		patreonIdx: uniqueIndex('idx_patreon_links_patreon_user').on(table.patreonUserId)
+	})
+);
+
+// =============================================================================
+// CHARACTER PROFILES
+// =============================================================================
+
+// Latest public data for a character page (Battle.net + Raider.IO), so pages
+// load from the database and repeat visits or crawlers don't call the APIs.
+// Keys are lowercase: region, realm slug, character name.
+export const characterSnapshots = pgTable(
+	'character_snapshots',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		data: jsonb('data').notNull(),
+		score: real('score').notNull(),
+		fetchedAt: timestamp('fetched_at', { mode: 'date' }).notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.name] }),
+		fetchedIdx: index('idx_character_snapshots_fetched').on(table.fetchedAt)
+	})
+);
+
+// One row per character per weekly reset, same shape as score_goal_weeks:
+// `baselineScore` is the last score known before the first check of the week.
+export const characterScoreWeeks = pgTable(
+	'character_score_weeks',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		weekStart: timestamp('week_start', { mode: 'date' }).notNull(),
+		baselineScore: real('baseline_score').notNull(),
+		baselineAt: timestamp('baseline_at', { mode: 'date' }).notNull(),
+		endScore: real('end_score').notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.name, table.weekStart] })
+	})
+);
+
+// Characters whose owner hid their public page. Only the owner (the account
+// with the character on its Battle.net roster) can see a hidden page, and
+// hidden characters are left out of ranks, "played with" and the sitemap.
+export const characterHidden = pgTable(
+	'character_hidden',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		userId: text('userId')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		hiddenAt: timestamp('hidden_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.name] })
+	})
+);
+
+// =============================================================================
+// PLAYER COLLECTION (Mythic+ leaderboards)
+// =============================================================================
+
+// Characters the site knows about, from Blizzard's Mythic+ leaderboards and
+// from profile visits, with their latest score for ranks and the sitemap.
+export const knownCharacters = pgTable(
+	'known_characters',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		/** Display name with Battle.net capitalisation. */
+		displayName: text('display_name').notNull(),
+		className: text('class_name'),
+		specName: text('spec_name'),
+		score: real('score'),
+		scoreAt: timestamp('score_at', { mode: 'date' }),
+		lastSeenAt: timestamp('last_seen_at', { mode: 'date' }).defaultNow().notNull(),
+		level: integer('level'),
+		/** Best run per dungeon this season (BestRun[]), from Blizzard's season profile. */
+		runs: jsonb('runs'),
+		runsAt: timestamp('runs_at', { mode: 'date' }),
+		/** Last lookup attempt; claimed before the lookup so viewers don't repeat it. */
+		runsCheckedAt: timestamp('runs_checked_at', { mode: 'date' })
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.name] }),
+		realmScoreIdx: index('idx_known_characters_realm_score').on(
+			table.region,
+			table.realm,
+			table.score
+		),
+		specScoreIdx: index('idx_known_characters_spec_score').on(
+			table.region,
+			table.className,
+			table.specName,
+			table.score
+		),
+		scoreAtIdx: index('idx_known_characters_score_at').on(table.region, table.scoreAt),
+		// Site search: `name like 'thra%'` across realms.
+		namePrefixIdx: index('idx_known_characters_name_prefix').on(table.name.op('text_pattern_ops'))
+	})
+);
+
+// One timed or untimed key from a leaderboard. A run shows up on every member's
+// connected-realm leaderboard, so it is stored once.
+export const leaderboardRuns = pgTable(
+	'leaderboard_runs',
+	{
+		id: serial('id').primaryKey(),
+		region: text('region').notNull(),
+		dungeonId: integer('dungeon_id').notNull(),
+		period: integer('period').notNull(),
+		keystoneLevel: integer('keystone_level').notNull(),
+		durationMs: integer('duration_ms').notNull(),
+		completedAt: timestamp('completed_at', { mode: 'date' }).notNull()
+	},
+	(table) => ({
+		uniqueRun: uniqueIndex('idx_leaderboard_runs_unique').on(
+			table.region,
+			table.dungeonId,
+			table.completedAt,
+			table.durationMs
+		),
+		completedIdx: index('idx_leaderboard_runs_completed').on(table.completedAt)
+	})
+);
+
+export const leaderboardRunMembers = pgTable(
+	'leaderboard_run_members',
+	{
+		runId: integer('run_id')
+			.notNull()
+			.references(() => leaderboardRuns.id, { onDelete: 'cascade' }),
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		specId: integer('spec_id')
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.runId, table.region, table.realm, table.name] }),
+		characterIdx: index('idx_leaderboard_run_members_character').on(
+			table.region,
+			table.realm,
+			table.name
+		)
+	})
+);
+
+// Crawl position per region: which connected realms are left this period.
+export const collectorState = pgTable('collector_state', {
+	region: text('region').notNull().primaryKey(),
+	period: integer('period').notNull(),
+	realmIds: jsonb('realm_ids').notNull(),
+	cursor: integer('cursor').default(0).notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull()
+});
+
+// =============================================================================
+// GUILDS
+// =============================================================================
+
+// Guilds someone opened on the site (or follows from Discord). The roster is
+// refreshed from Battle.net at most once a day.
+export const guilds = pgTable(
+	'guilds',
+	{
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		/** Battle.net guild slug, e.g. "pugs-anonymous". */
+		slug: text('slug').notNull(),
+		name: text('name').notNull(),
+		realmName: text('realm_name').notNull(),
+		faction: text('faction'),
+		rosterAt: timestamp('roster_at', { mode: 'date' }).notNull(),
+		firstSeenAt: timestamp('first_seen_at', { mode: 'date' }).defaultNow().notNull(),
+		lastViewedAt: timestamp('last_viewed_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.region, table.realm, table.slug] }),
+		viewedIdx: index('idx_guilds_last_viewed').on(table.region, table.lastViewedAt),
+		// Site search: `slug like 'pugs-an%'`.
+		slugPrefixIdx: index('idx_guilds_slug_prefix').on(table.slug.op('text_pattern_ops'))
+	})
+);
+
+export const guildMembers = pgTable(
+	'guild_members',
+	{
+		region: text('region').notNull(),
+		guildRealm: text('guild_realm').notNull(),
+		guildSlug: text('guild_slug').notNull(),
+		/** The character's own realm slug (members can be on connected realms). */
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		displayName: text('display_name').notNull(),
+		className: text('class_name'),
+		level: integer('level').notNull(),
+		rank: integer('rank').notNull()
+	},
+	(table) => ({
+		pk: primaryKey({
+			columns: [table.region, table.guildRealm, table.guildSlug, table.realm, table.name]
+		}),
+		characterIdx: index('idx_guild_members_character').on(table.region, table.realm, table.name)
+	})
+);
+
+// A Discord channel that gets a guild's weekly leaderboard after each reset.
+export const discordGuildPosts = pgTable(
+	'discord_guild_posts',
+	{
+		channelId: text('channel_id').notNull().primaryKey(),
+		discordGuildId: text('discord_guild_id').notNull(),
+		region: text('region').notNull(),
+		guildRealm: text('guild_realm').notNull(),
+		guildSlug: text('guild_slug').notNull(),
+		createdBy: text('created_by').notNull(),
+		createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+		/** Week start of the last post, so each week is posted once. */
+		lastPostedWeek: timestamp('last_posted_week', { mode: 'date' }),
+		lastError: text('last_error')
+	},
+	(table) => ({
+		regionIdx: index('idx_discord_guild_posts_region').on(table.region, table.lastPostedWeek),
+		discordGuildIdx: index('idx_discord_guild_posts_discord_guild').on(table.discordGuildId)
+	})
+);
+
+// =============================================================================
+// SAVED TEAMS
+// =============================================================================
+
+// A named group with a short link (/t/<code>) that keeps the same address all season.
+export const savedTeams = pgTable(
+	'saved_teams',
+	{
+		code: text('code').notNull().primaryKey(),
+		userId: text('userId')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** Member keys, `region:realm:name`. */
+		members: jsonb('members').notNull(),
+		level: integer('level'),
+		createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		userIdx: index('idx_saved_teams_user').on(table.userId)
 	})
 );

@@ -4,13 +4,15 @@ import Page from '../../routes/+page.svelte';
 
 const homeData = {
 	session: null,
+	supporter: false,
 	validation: {
 		upgrade_picks_pct: 96.4,
 		upgrade_size_error_pct: 0.41,
 		dps_read_error_pct: 1.22,
 		spec_count: 36,
 		checked_label: '12 Aug 2026'
-	}
+	},
+	dashboard: null
 };
 
 function renderHome() {
@@ -53,28 +55,46 @@ describe('Homepage', () => {
 		const { container } = renderHome();
 
 		const rows = [...container.querySelectorAll('.tools > .tool-row')];
-		expect(rows).toHaveLength(5);
-		expect(rows[0]).not.toHaveClass('tool-row--reverse');
-		expect(rows[1]).toHaveClass('tool-row--reverse');
-		expect(rows[2]).not.toHaveClass('tool-row--reverse');
-		expect(rows[3]).toHaveClass('tool-row--reverse');
-		expect(rows[4]).not.toHaveClass('tool-row--reverse');
-		expect(container.querySelector('.discord')).toHaveClass('discord--reverse');
+		expect(rows).toHaveLength(6);
+		rows.forEach((row, i) => {
+			if (i % 2 === 0) expect(row).not.toHaveClass('tool-row--reverse');
+			else expect(row).toHaveClass('tool-row--reverse');
+		});
 
 		const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
 		expect(headings).toEqual([
 			'Mr. Mythical',
 			'See the keys you need.',
+			'Find the key that lifts the whole group.',
 			'See what to farm first, instantly.',
 			'Visualize your raid logs.',
 			'Read the spikes that decide pulls.',
 			'Mr. Mythical addons',
-			'Join the Discord',
 			'Built by a player, for keys and pulls.'
 		]);
 		expect(
 			screen.getByRole('heading', { level: 2, name: 'See what to farm first, instantly.' })
 		).toBeInTheDocument();
+	});
+
+	it('leads straight from the intro into the tools, with no search row', () => {
+		renderHome();
+
+		expect(screen.getByText(/Look up any character or guild/)).toBeInTheDocument();
+		// Search lives in the header only.
+		expect(screen.queryByRole('combobox')).toBeNull();
+		expect(screen.queryByRole('search')).toBeNull();
+	});
+
+	it('ends with one section for the Discord and the about page', () => {
+		const { container } = renderHome();
+
+		expect(container.querySelector('.discord')).toBeNull();
+		const community = screen.getByRole('region', {
+			name: 'Built by a player, for keys and pulls.'
+		});
+		expect(community.querySelector('a[href="/about"]')).toBeTruthy();
+		expect(community.querySelector('a[href*="discord"]')).toBeTruthy();
 	});
 
 	it('renders main content structure', () => {

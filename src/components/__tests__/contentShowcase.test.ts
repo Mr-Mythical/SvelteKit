@@ -60,7 +60,16 @@ describe('ContentShowcase', () => {
 
 		const image = container.querySelector('img');
 		expect(image?.className).toContain('block');
-		expect(image?.className).toContain('h-auto');
+		expect(image?.className).toContain('h-full');
 		expect(image?.className).toContain('w-full');
+	});
+
+	it('keeps the box the same shape as the 728x90 banner', () => {
+		const { container } = render(ContentShowcase);
+
+		const box = container.querySelector('img')?.closest('a')?.parentElement;
+		expect(box?.className).toContain('aspect-[728/90]');
+		expect(box?.className).toContain('max-w-[728px]');
+		expect(box?.className).not.toContain('h-[90px]');
 	});
 });

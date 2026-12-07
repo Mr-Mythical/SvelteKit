@@ -1,0 +1,174 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { characterPath, currentRaidSummaries } from '$lib/calculations/characterProfile';
+import { RAIDS, bossGuidePath, currentSeasonBosses } from '$lib/types/bossData';
+import {
+	characterKeyFrom,
+	loadCharacterProfile,
+	REFRESH_AFTER_MS,
+	type CharacterProfileData
+} from '$lib/server/characterProfile';
+import { getCharacterViewer, ownsCharacter } from '$lib/server/characterViewer';
+import { loadCharacterCommunity } from '$lib/server/characterCommunity';
+import { getCharacterSnapshot, setCharacterHidden } from '$lib/db/characterSnapshots';
+import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
+import { deleteScoreGoal, getScoreGoalRows, saveScoreGoal } from '$lib/db/scoreGoals';
+import { getLinkByUser, setReminders } from '$lib/db/discordLinks';
+import { getRegionTitle } from '$lib/server/raiderioSeason';
+import { isTitleRegion, titleOutlook } from '$lib/calculations/titleCutoff';
+import { memberKey } from '$lib/calculations/teamPlan';
+import { hasSupporterBadge } from '$lib/server/supporterBadges';
+
+const NOT_FOUND =
+	'No character by that name on that realm. Check the spelling and the region, or the character may have been renamed or moved.';
+const HIDDEN = "This character's owner has hidden their page.";
+const UNAVAILABLE = 'Battle.net is not responding right now. Try again in a minute.';
+const MIN_GOAL = 100;
+const MAX_GOAL = 5000;
+
+function keyFor(params: { region: string; realm: string; name: string }) {
+	const key = characterKeyFrom(params.region, params.realm, params.name);
+	if (!key) error(404, NOT_FOUND);
+	return key;
+}
+
+async function sessionUserId(event: RequestEvent): Promise<string | null> {
+	const session = await (event.locals.auth?.() ?? event.locals.getSession?.());
+	return session?.user?.id ?? null;
+}
+
+export const load: PageServerLoad = async (event) => {
+	const { params, url } = event;
+	const key = keyFor(params);
+
+	// One URL per character: lowercase realm slug and name.
+	const canonical = characterPath(key.region, key.realm, key.name);
+	if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical)) {
+		redirect(301, canonical);
+	}
+
+	const { session } = await event.parent();
+	const viewer = await getCharacterViewer(session?.user?.id ?? null, key);
+	if (viewer.hidden && !viewer.owner) error(404, HIDDEN);
+
+	let profile;
+	try {
+		profile = await loadCharacterProfile(key);
+	} catch (err) {
+		console.error('[character] load failed:', err);
+		error(502, UNAVAILABLE);
+	}
+	if (!profile) error(404, NOT_FOUND);
+
+	// Boss names link to our guides: Mythic once Heroic is down, otherwise Heroic.
+	const raids = currentRaidSummaries(
+		profile.data.raids,
+		Object.values(RAIDS)
+			.filter((raid) => raid.current)
+			.map((raid) => raid.name),
+		currentSeasonBosses().map((boss) => ({ name: boss.name, slug: boss.slug }))
+	).map((raid) => ({
+		...raid,
+		bosses: raid.bosses.map((boss) => ({
+			...boss,
+			href: boss.slug ? bossGuidePath(boss.slug, boss.kills.HEROIC ? 'mythic' : 'heroic') : null
+		}))
+	}));
+
+	const [community, regionTitle, supporter] = await Promise.all([
+		loadCharacterCommunity(key),
+		isTitleRegion(key.region) ? getRegionTitle(key.region) : Promise.resolve(null),
+		hasSupporterBadge(memberKey(key), (promise) => event.platform?.context?.waitUntil(promise))
+	]);
+	// How far the score is from the season title (top 0.1% of the region).
+	const title =
+		regionTitle && profile.data.hasMythicPlus
+			? titleOutlook(profile.data.score, regionTitle.trend)
+			: null;
+
+	return {
+		profile,
+		raids,
+		viewer,
+		community,
+		title,
+		supporter,
+		refreshAfterMs: REFRESH_AFTER_MS
+	};
+};
+
+export const actions: Actions = {
+	refresh: async ({ params }) => {
+		const key = keyFor(params);
+		try {
+			const profile = await loadCharacterProfile(key, { refresh: true });
+			if (!profile) return fail(404, { message: NOT_FOUND });
+			if (profile.stale) return fail(503, { message: UNAVAILABLE });
+		} catch (err) {
+			console.error('[character] refresh failed:', err);
+			return fail(503, { message: UNAVAILABLE });
+		}
+		return { refreshed: true };
+	},
+
+	setGoal: async (event) => {
+		const key = keyFor(event.params);
+		const userId = await sessionUserId(event);
+		if (!userId) return fail(401, { message: 'Sign in to track a goal.' });
+
+		const target = Number((await event.request.formData()).get('target'));
+		if (!Number.isInteger(target) || target < MIN_GOAL || target > MAX_GOAL) {
+			return fail(400, { message: `Pick a target between ${MIN_GOAL} and ${MAX_GOAL}.` });
+		}
+		const stored = await getCharacterSnapshot<CharacterProfileData>(key);
+		if (!stored) return fail(404, { message: NOT_FOUND });
+
+		const result = await saveScoreGoal(userId, {
+			region: key.region,
+			realm: key.realm,
+			characterName: key.name,
+			className: stored.data.armory.characterClass,
+			targetScore: target,
+			currentScore: stored.score,
+			scoreColor: null
+		});
+		if (result === 'limit-reached') {
+			return fail(409, { message: 'You already track 20 goals. Remove one on the calculator.' });
+		}
+		return { goalSaved: target };
+	},
+
+	removeGoal: async (event) => {
+		const key = keyFor(event.params);
+		const userId = await sessionUserId(event);
+		if (!userId) return fail(401, { message: 'Sign in first.' });
+		const goal = (await getScoreGoalRows(userId)).find(
+			(g) => g.region === key.region && g.realm === key.realm && g.characterName === key.name
+		);
+		if (goal) await deleteScoreGoal(userId, goal.id);
+		return { goalRemoved: true };
+	},
+
+	setHidden: async (event) => {
+		const key = keyFor(event.params);
+		const userId = await sessionUserId(event);
+		if (!userId) return fail(401, { message: 'Sign in first.' });
+		// Ownership comes from the stored Battle.net roster, never from the form.
+		if (!ownsCharacter(await getStoredCharacters(userId), key)) {
+			return fail(403, { message: 'Only the owner of this character can change that.' });
+		}
+		const hidden = (await event.request.formData()).get('hidden') === '1';
+		await setCharacterHidden(key, userId, hidden);
+		return { hidden };
+	},
+
+	reminders: async (event) => {
+		const userId = await sessionUserId(event);
+		if (!userId) return fail(401, { message: 'Sign in first.' });
+		const link = await getLinkByUser(userId);
+		if (!link) return fail(400, { message: 'Link Discord first with /link.' });
+		const enabled = (await event.request.formData()).get('enabled') === '1';
+		await setReminders(link.discordUserId, enabled);
+		return { reminders: enabled };
+	}
+};

@@ -10,7 +10,7 @@
 <main class="container mx-auto px-4 py-8">
 	<article class="mx-auto max-w-4xl">
 		<h1 class="mb-2 text-4xl font-bold">Privacy Policy</h1>
-		<p class="mb-4 text-sm italic">Updated: 1-Oct-2025</p>
+		<p class="mb-4 text-sm italic">Updated: 7-Dec-2026</p>
 
 		<p>
 			At Mr. Mythical, we respect your privacy and are committed to protecting it. This Privacy
@@ -24,6 +24,77 @@
 			Mr. Mythical does not collect any personal information such as names, email addresses, or
 			account details. However, we use Google AdSense for advertising, which may use cookies to
 			serve relevant ads and measure ad performance.
+		</p>
+
+		<p class="mt-4">
+			To understand which tools are used, we keep anonymous daily totals of page views and of clicks
+			on certain buttons and outbound links. These totals contain no cookie, IP address, device
+			identifier, or account, so they cannot be traced to a visitor. If your browser sends Do Not
+			Track or Global Privacy Control, your visits are not counted.
+		</p>
+		<p class="mt-4">
+			If you sign in with Battle.net and save a score goal, we store the character, your target, and
+			that character's Mythic+ score over time so we can show your progress. Removing a goal deletes
+			it.
+		</p>
+
+		<p class="mt-4">
+			If you link your Discord account with the <code>/link</code> command, we store your Discord
+			user ID next to your account so the bot can show your goals and send you a weekly message. The
+			<code>/unlink</code> command deletes it.
+		</p>
+
+		<p class="mt-4">
+			If you connect Patreon, we store your Patreon user ID, whether you have an active pledge to
+			Mr. Mythical, and the access tokens Patreon issues so we can re-check that. We use it to
+			switch ads off for supporters and to show a supporter badge on the characters on your
+			Battle.net account, on their pages and in guild leaderboards. You can hide the badge on the
+			Support page. Disconnecting there deletes it all.
+		</p>
+
+		<p class="mt-4">
+			Character pages (<code>/character/…</code>) show public game data from Battle.net (class,
+			spec, guild, equipped gear, and Mythic+ runs and score) and Raider.IO (ranks and this week's
+			keys). When a character page is opened, we keep a copy of that public data and the character's
+			weekly score so the page loads quickly and can show progress over time. It is not linked to
+			any account. If you sign in with Battle.net and the character is on your account, you can hide
+			its page; hidden pages are only shown to you and are left out of guild leaderboards and
+			search. Crest counts and addon exports you enter on a character page stay in your browser and
+			are not sent to us.
+		</p>
+
+		<p class="mt-4">
+			To show who characters play with, we also read Blizzard's public Mythic+ leaderboards and keep
+			the character names, realms, specs and runs listed there for about eight weeks, along with
+			each character's public Mythic+ score. Hiding a character's page also leaves it out of these
+			lists.
+		</p>
+
+		<p class="mt-4">
+			Guild pages (<code>/guild/…</code>) show a guild's public Battle.net roster with each member's
+			public Mythic+ score and runs. When a guild page is opened, we keep that roster (character
+			names, realms, classes, levels and guild ranks) and the members' scores and weekly score
+			changes. They are refreshed while the page is open, and every few hours for guilds viewed in
+			the last two weeks or posted to Discord. Hidden characters are left out.
+		</p>
+
+		<p class="mt-4">
+			If someone with the Manage Server permission sets up a weekly guild leaderboard in a Discord
+			channel with <code>/guild-post</code>, we store the Discord server and channel IDs, the guild,
+			and the Discord user ID of the person who set it up. <code>/guild-post stop</code> deletes it.
+		</p>
+
+		<p class="mt-4">
+			If you sign in and save a team, we store its name, its characters and, if you picked one, its
+			key level, linked to your account. Anyone with the team's link can see its name and
+			characters, but not who saved it. Deleting the team removes it and its link.
+		</p>
+
+		<p class="mt-4">
+			If you pick a main character on the home page, we store that choice with your account. The
+			This week in Mythic+ page (<code>/week</code>) picks a region from the country your connection
+			comes from, as our host Cloudflare reports it, and the Discord <code>/week</code> command may use
+			the language of your Discord app the same way. Neither is stored.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>

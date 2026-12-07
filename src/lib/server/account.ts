@@ -1,0 +1,103 @@
+/**
+ * A signed-in account's characters, saved teams and guilds, for the profile
+ * menu and the profile page. Characters come from the stored Battle.net
+ * roster (synced at sign-in) with the latest scores the site has; guilds are
+ * the guilds those characters are in.
+ */
+import type { AccountCharacter, AccountGuild, AccountSummary } from '$lib/account/types';
+import { getStoredCharacters, type StoredCharacter } from '$lib/data/myWow/userCharacters';
+import { knownScores, type KnownScore } from '$lib/db/playerCollection';
+import { listSavedTeams } from '$lib/db/savedTeams';
+import { getLinkByUser } from '$lib/db/discordLinks';
+import { teamSummary } from '$lib/calculations/savedTeam';
+import { characterPath } from '$lib/calculations/characterProfile';
+import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
+import { realmName } from '$lib/server/siteSearch';
+import { logServerError } from '$lib/server/logger';
+
+function scoreKey(c: StoredCharacter): string {
+	return `${c.region}:${c.realmSlug}:${c.characterName.toLowerCase()}`;
+}
+
+/** The account's characters with their stored scores: highest score, then level, first. */
+export function accountCharacters(
+	stored: StoredCharacter[],
+	scores: Map<string, KnownScore>
+): AccountCharacter[] {
+	return stored
+		.map((c) => {
+			const known = scores.get(scoreKey(c));
+			return {
+				name: c.characterName,
+				region: c.region,
+				realm: c.realmSlug,
+				realmName: c.realmName,
+				className: c.className ?? known?.className ?? null,
+				level: c.level,
+				score: known?.score && known.score > 0 ? known.score : null,
+				href: characterPath(c.region, c.realmSlug, c.characterName)
+			};
+		})
+		.sort(
+			(a, b) =>
+				(b.score ?? -1) - (a.score ?? -1) || b.level - a.level || a.name.localeCompare(b.name)
+		);
+}
+
+/** Guilds the characters are in, the one with most of them first. */
+export function guildsOf(characters: StoredCharacter[]): AccountGuild[] {
+	const guilds = new Map<string, AccountGuild>();
+	for (const c of characters) {
+		if (!c.guildName || !c.guildRealm) continue;
+		const region = c.guildRegion ?? c.region;
+		const key = guildKeyFrom(region, c.guildRealm, c.guildName);
+		if (!key) continue;
+		const href = guildPath(key);
+		const known = guilds.get(href);
+		if (known) {
+			known.characters += 1;
+			continue;
+		}
+		guilds.set(href, {
+			name: c.guildName,
+			region,
+			realmName: c.guildRealm === c.realmSlug ? c.realmName : realmName(region, c.guildRealm),
+			href,
+			characters: 1
+		});
+	}
+	return [...guilds.values()].sort(
+		(a, b) => b.characters - a.characters || a.name.localeCompare(b.name)
+	);
+}
+
+/**
+ * Everything the profile menu shows. Characters and teams must load; scores
+ * and the Discord link are extras and fall back to none.
+ */
+export async function loadAccountSummary(userId: string): Promise<AccountSummary> {
+	const [stored, teams, discord] = await Promise.all([
+		getStoredCharacters(userId),
+		listSavedTeams(userId),
+		getLinkByUser(userId).catch((error) => {
+			logServerError('account', 'discord link lookup failed', error);
+			return null;
+		})
+	]);
+	const scores = await knownScores(
+		stored.map((c) => ({
+			region: c.region,
+			realm: c.realmSlug,
+			name: c.characterName.toLowerCase()
+		}))
+	).catch((error) => {
+		logServerError('account', 'score lookup failed', error);
+		return new Map<string, KnownScore>();
+	});
+	return {
+		characters: accountCharacters(stored, scores),
+		teams: teams.map(teamSummary),
+		guilds: guildsOf(stored),
+		discordLinked: discord !== null
+	};
+}

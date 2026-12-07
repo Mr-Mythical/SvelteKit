@@ -14,9 +14,11 @@
 	import { dungeons } from '$lib/types/dungeons';
 	import { apiPopup } from '$lib/stores/calculator';
 	import { dungeonData } from '$lib/stores/calculator';
-	import { wowSummaryStore } from '$lib/stores/calculator';
+	import { wowSummaryStore, activeCharacter } from '$lib/stores/calculator';
+	import { track } from '$lib/analytics/client';
 	import { scoreFormula, computeRunLevelsForScore } from '$lib/calculations/keystoneCalculations';
 	import { logClientError } from '$lib/clientLog';
+	import { characterPath } from '$lib/calculations/characterProfile';
 
 	let edit = true;
 	let scoreGoal: number | undefined = $state();
@@ -64,12 +66,31 @@
 	let lastUrlScore = '';
 	let isMounted = $state(false);
 
+	// The team planner below keeps its own state in `team` / `teamLevel`. Those
+	// are not part of the calculator's saved state and must survive a restore.
+	const TEAM_PARAMS = ['team', 'teamLevel'];
+
+	function withoutTeamParams(search: string): string {
+		const params = new URLSearchParams(search);
+		for (const name of TEAM_PARAMS) params.delete(name);
+		return params.toString();
+	}
+
+	function withCurrentTeamParams(savedParams: string): string {
+		const params = new URLSearchParams(withoutTeamParams(savedParams));
+		const current = new URLSearchParams(window.location.search);
+		for (const name of TEAM_PARAMS) {
+			for (const value of current.getAll(name)) params.append(name, value);
+		}
+		return params.toString();
+	}
+
 	function updateAndSaveUrl(currentUrl: URL, context: string) {
 		try {
 			replaceState(currentUrl.pathname + currentUrl.search, {});
 
 			if (page.data.session?.user) {
-				const newUrlParams = currentUrl.search.substring(1);
+				const newUrlParams = withoutTeamParams(currentUrl.search);
 				if (newUrlParams.length > 0) {
 					currentState.save(newUrlParams);
 				}
@@ -81,6 +102,8 @@
 
 	async function loadCharacterData(name: string, region: string, realm: string) {
 		currentCharacter = { characterName: name, region, realm };
+		activeCharacter.set(currentCharacter);
+		track('character_import');
 
 		dungeonData.set({ runs: emptyDungeonRuns() });
 
@@ -97,8 +120,8 @@
 			toast.error('No runs found for this character.');
 			apiPopup.set(false);
 		} else {
-			logClientError('keystoneTable', 'Failed to fetch Raider.io runs', runsResult.status);
-			toast.error('Failed to fetch data from Raider.io');
+			logClientError('keystoneTable', 'Failed to fetch runs', runsResult.status);
+			toast.error('Could not load runs from Battle.net. Try again shortly.');
 		}
 
 		if (summaryResult.kind === 'ok') {
@@ -420,7 +443,7 @@
 						if (savedState.urlParams) {
 							// Simply update the URL parameters using replaceState (consistent with other URL updates)
 							const newUrl = new URL(window.location.href);
-							newUrl.search = savedState.urlParams;
+							newUrl.search = withCurrentTeamParams(savedState.urlParams);
 							replaceState(newUrl.pathname + newUrl.search, {});
 
 							const params = new URLSearchParams(savedState.urlParams);
@@ -480,7 +503,7 @@
 					if (savedState.urlParams) {
 						// Simply navigate to the saved URL parameters
 						const newUrl = new URL(window.location.href);
-						newUrl.search = savedState.urlParams;
+						newUrl.search = withCurrentTeamParams(savedState.urlParams);
 						await goto(newUrl.pathname + newUrl.search, { replaceState: true, noScroll: true });
 
 						// After URL navigation, manually process the URL parameters to update DOM
@@ -526,6 +549,7 @@
 		try {
 			const shareableUrl = window.location.href;
 			await navigator.clipboard.writeText(shareableUrl);
+			track('share_link');
 			tooltipX = event.clientX;
 			tooltipY = event.clientY;
 			showTooltip = true;
@@ -639,6 +663,7 @@
 
 		// Clear character data and score
 		currentCharacter = null;
+		activeCharacter.set(null);
 		wowSummaryStore.set(null);
 		scoreGoal = undefined; // Reset score goal
 
@@ -778,6 +803,26 @@
 		return Math.round(totalScore - scoreGoal);
 	});
 	const hasCharacter = $derived(!!$wowSummaryStore);
+	/** "<Guild>, Realm", or just the realm. */
+	const characterPlace = $derived(
+		$wowSummaryStore
+			? [
+					$wowSummaryStore.guild?.name ? `<${$wowSummaryStore.guild.name}>` : null,
+					$wowSummaryStore.realm.name
+				]
+					.filter(Boolean)
+					.join(', ')
+			: ''
+	);
+	const characterHref = $derived(
+		$activeCharacter
+			? characterPath(
+					$activeCharacter.region,
+					$activeCharacter.realm,
+					$activeCharacter.characterName
+				)
+			: null
+	);
 	const activeRunCount = $derived($dungeonData.runs.filter((r) => r.mythic_level > 0).length);
 	const hasAnyRun = $derived(activeRunCount > 0);
 	const keyLevelSummary = $derived.by(() => {
@@ -1045,9 +1090,12 @@
 								{$wowSummaryStore.character_class.name}
 							</div>
 							<div class="character-sub">
-								{#if $wowSummaryStore.guild?.name}&lt;{$wowSummaryStore.guild.name}&gt;,
-								{/if}{$wowSummaryStore.realm.name}
+								{characterPlace}
 							</div>
+							{#if characterHref}
+								<a class="character-link" href={characterHref}>Character page: gear and next keys</a
+								>
+							{/if}
 						</div>
 					</div>
 				{:else}
@@ -1376,7 +1424,7 @@
 
 	.readout-sticky {
 		position: sticky;
-		top: 24px;
+		top: calc(var(--site-header-height) + 16px);
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
@@ -1434,6 +1482,19 @@
 		font-family: var(--font-body);
 		font-size: 0.8125rem;
 		color: hsl(var(--muted-foreground));
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.character-link {
+		margin-top: 2px;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: hsl(var(--link));
+		text-decoration: underline;
+		text-underline-offset: 3px;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

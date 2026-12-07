@@ -1,0 +1,520 @@
+<script lang="ts">
+	/**
+	 * The signed-in home page's first section: the main character's week. Score
+	 * and its change since the reset, Great Vault progress, the next three
+	 * keys toward the goal or next achievement, the distance to the season
+	 * title, and the saved team's best key.
+	 */
+	import { onMount } from 'svelte';
+	import { invalidate } from '$app/navigation';
+	import { countdownText, VAULT_THRESHOLDS } from '$lib/calculations/mythicWeek';
+	import type { DashboardWeek } from '$lib/calculations/dashboard';
+	import { classColorVar } from '$lib/ui/classColors';
+	import { accountChanged } from '$lib/account/accountStore.svelte';
+	import { logClientError } from '$lib/clientLog';
+	import type { Dashboard } from '$lib/account/types';
+	import TeamBestKey from './teamBestKey.svelte';
+
+	let { dashboard }: { dashboard: Dashboard } = $props();
+
+	const main = $derived(dashboard.main);
+	const summary = $derived(main?.summary ?? null);
+
+	let now = $state<number | null>(null);
+	let switching = $state(false);
+	let switchFailed = $state(false);
+	let loadingRoster = $state(false);
+	let rosterFailed = $state(false);
+
+	onMount(() => {
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), 60_000);
+		return () => clearInterval(timer);
+	});
+
+	async function chooseMain(key: string) {
+		switching = true;
+		switchFailed = false;
+		try {
+			const response = await fetch('/api/account/main', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ character: key })
+			});
+			if (!response.ok) throw new Error(`main ${response.status}`);
+			await invalidate('app:dashboard');
+		} catch (error) {
+			switchFailed = true;
+			logClientError('home', 'main switch failed', error);
+		} finally {
+			switching = false;
+		}
+	}
+
+	async function loadRoster() {
+		loadingRoster = true;
+		rosterFailed = false;
+		try {
+			const response = await fetch('/api/my-wow-characters?refresh=1');
+			if (!response.ok) throw new Error(`roster ${response.status}`);
+			accountChanged();
+			await invalidate('app:dashboard');
+		} catch (error) {
+			rosterFailed = true;
+			logClientError('home', 'roster load failed', error);
+		} finally {
+			loadingRoster = false;
+		}
+	}
+
+	const one = (n: number) =>
+		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+	const whole = (n: number) => Math.round(n).toLocaleString('en-US');
+	const signed = (n: number) => `${n >= 0 ? '+' : '−'}${one(Math.abs(n))}`;
+	const shortDate = (iso: string) =>
+		new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+	function vaultNote(week: DashboardWeek): string {
+		const slots = week.vaultLevels.map((level) => `+${level}`).join(', ');
+		const need = VAULT_THRESHOLDS.find((n) => n > week.keys);
+		if (need === undefined) return `All three slots: ${slots}`;
+		const more = need - week.keys;
+		const slot = VAULT_THRESHOLDS.indexOf(need) + 1;
+		const next = `${more} more ${more === 1 ? 'key' : 'keys'} for slot ${slot}`;
+		return slots ? `${next} · now ${slots}` : next;
+	}
+</script>
+
+<section class="dash" class:busy={switching} aria-labelledby="dash-heading" aria-busy={switching}>
+	{#if !main}
+		<h2 id="dash-heading" class="dash-title">Your week</h2>
+		<p class="muted">
+			Load your characters from Battle.net to see your main's score, Great Vault and next keys here.
+		</p>
+		<button class="action" type="button" onclick={loadRoster} disabled={loadingRoster}>
+			{loadingRoster ? 'Loading characters…' : 'Load from Battle.net'}
+		</button>
+		{#if rosterFailed}
+			<p class="error" role="alert">Battle.net didn't answer. Try again in a moment.</p>
+		{/if}
+	{:else}
+		<div class="dash-head">
+			<div class="dash-who">
+				<h2 id="dash-heading" class="dash-title">Your week</h2>
+				<p class="who">
+					<span
+						class="class-dot"
+						style={`background: ${classColorVar(main.className, 'currentColor')};`}
+						aria-hidden="true"
+					></span>
+					<a href={main.href}>{main.name}</a>
+					<span class="muted">{main.realmName} ({main.region.toUpperCase()})</span>
+				</p>
+			</div>
+			{#if dashboard.characters.length > 1}
+				<label class="switch">
+					<span>Main character</span>
+					<select
+						value={main.key}
+						disabled={switching}
+						onchange={(event) => void chooseMain(event.currentTarget.value)}
+					>
+						{#each dashboard.characters as c (c.key)}
+							<option value={c.key}
+								>{c.name} · {c.realmName}{c.score !== null ? ` · ${whole(c.score)}` : ''}</option
+							>
+						{/each}
+					</select>
+				</label>
+			{/if}
+		</div>
+		{#if switchFailed}
+			<p class="error" role="alert">Your main couldn't be changed. Try again.</p>
+		{/if}
+
+		{#if !summary}
+			<p class="muted">
+				{main.name} can't be loaded right now.
+				<a class="link" href={main.href}>Open the character page</a>
+				to try again.
+			</p>
+		{:else}
+			<div class="tiles">
+				<div class="tile">
+					<h3 class="tile-label">Mythic+ score</h3>
+					<p class="tile-value">{one(summary.score)}</p>
+					<p class="tile-note">
+						{summary.weekGain !== null
+							? `${signed(summary.weekGain)} this week`
+							: 'No change since the reset'}
+					</p>
+					<a class="tile-link" href={main.href}>Character page</a>
+				</div>
+
+				<div class="tile">
+					<h3 class="tile-label">Great Vault</h3>
+					<p class="tile-value">
+						{summary.week.keys}{summary.week.more ? '+' : ''}
+						<span class="tile-unit">{summary.week.keys === 1 ? 'key' : 'keys'} this week</span>
+					</p>
+					<div
+						class="pips"
+						role="img"
+						aria-label={`${summary.week.vaultSlots} of 3 dungeon slots unlocked`}
+					>
+						{#each VAULT_THRESHOLDS as need, i (need)}
+							<span class="pip" class:on={i < summary.week.vaultSlots}></span>
+						{/each}
+					</div>
+					<p class="tile-note">{vaultNote(summary.week)}</p>
+					<p class="tile-note">
+						{#if now === null}
+							Resets {shortDate(summary.week.nextReset)}
+						{:else}
+							Resets in {countdownText(Date.parse(summary.week.nextReset) - now)}
+						{/if}
+					</p>
+				</div>
+
+				<div class="tile tile-wide">
+					<h3 class="tile-label">
+						Next keys
+						<span class="tile-aside">
+							{summary.target.goal
+								? `toward your goal of ${whole(summary.target.score)}`
+								: `toward ${summary.target.label}, ${whole(summary.target.score)}`}
+						</span>
+					</h3>
+					{#if !summary.hasMythicPlus}
+						<p class="tile-note">No Mythic+ runs this season yet. Any timed +2 adds score.</p>
+					{:else if summary.nextKeys.length > 0}
+						<ol class="keys">
+							{#each summary.nextKeys as step (step.dungeon)}
+								<li>
+									<span class="level">+{step.toLevel}</span>
+									<span class="dungeon">{step.dungeon}</span>
+									<span class="gain">+{Math.round(step.gain)}</span>
+								</li>
+							{/each}
+						</ol>
+						{#if summary.reachable}
+							<p class="tile-note">
+								{summary.planKeys}
+								{summary.planKeys === 1 ? 'key gets' : 'keys get'} you there.
+							</p>
+						{/if}
+					{:else}
+						<p class="tile-note">Every dungeon is at the highest level the planner covers.</p>
+					{/if}
+					{#if summary.goal}
+						<div class="goal">
+							<span class="goal-text">
+								{summary.goal.achieved
+									? `Goal ${whole(summary.goal.target)} reached`
+									: `Goal ${whole(summary.goal.target)}: ${Math.round(summary.goal.progress * 100)}% of the way`}
+							</span>
+							<span class="bar" aria-hidden="true">
+								<span style={`width: ${Math.round(summary.goal.progress * 100)}%`}></span>
+							</span>
+						</div>
+					{/if}
+				</div>
+
+				<div class="tile">
+					<h3 class="tile-label">Season title</h3>
+					{#if summary.title}
+						{#if summary.title.inRange}
+							<p class="tile-value">In range</p>
+							<p class="tile-note">
+								Above the cutoff of {one(summary.title.cutoff)}. Stay there until the season ends.
+							</p>
+						{:else}
+							<p class="tile-value">
+								{whole(summary.title.gap)} <span class="tile-unit">to go</span>
+							</p>
+							<p class="tile-note">
+								Cutoff {one(summary.title.cutoff)}{summary.title.projectedGap !== null &&
+								summary.title.projected !== null
+									? `, about ${whole(summary.title.projected)} by ${shortDate(summary.title.projectedAt)}`
+									: ''}
+							</p>
+						{/if}
+					{:else}
+						<p class="tile-note">The title cutoff can't be loaded right now.</p>
+					{/if}
+					<a class="tile-link" href={`/week?region=${main.region}`}>This week in Mythic+</a>
+				</div>
+
+				{#if dashboard.team}
+					<div class="tile">
+						<TeamBestKey team={dashboard.team} />
+					</div>
+				{/if}
+			</div>
+		{/if}
+	{/if}
+</section>
+
+<style>
+	.dash {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 20px 0 28px;
+		transition: opacity 150ms ease;
+	}
+
+	.dash.busy {
+		opacity: 0.6;
+	}
+
+	.dash-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.dash-title {
+		font-family: var(--font-heading);
+		font-size: 1.25rem;
+		font-weight: 700;
+		margin: 0;
+	}
+
+	.who {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 8px;
+		margin: 4px 0 0;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+	}
+
+	.who a {
+		font-weight: 600;
+		color: hsl(var(--foreground));
+	}
+
+	.class-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 999px;
+	}
+
+	.switch {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.switch select {
+		max-width: min(100%, 22rem);
+		padding: 6px 10px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 6px;
+		background: hsl(var(--background));
+		color: hsl(var(--foreground));
+		font: inherit;
+		font-size: 0.875rem;
+	}
+
+	.muted {
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.error {
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		color: hsl(var(--destructive));
+	}
+
+	.link {
+		color: hsl(var(--link));
+		font-weight: 600;
+	}
+
+	.action {
+		width: fit-content;
+		padding: 8px 14px;
+		border: 0;
+		border-radius: 6px;
+		background: hsl(var(--primary));
+		color: hsl(var(--primary-foreground));
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.action:disabled {
+		cursor: progress;
+		opacity: 0.7;
+	}
+
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+		gap: 8px;
+	}
+
+	.tile {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+		padding: 12px 14px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 8px;
+		background: hsl(var(--card));
+		font-family: var(--font-body);
+	}
+
+	.tile-wide {
+		grid-column: span 2;
+	}
+
+	/* One column left: spanning two would add a column. */
+	@media (max-width: 340px) {
+		.tile-wide {
+			grid-column: auto;
+		}
+	}
+
+	.tile :global(.tile-label) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px 8px;
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.tile-aside {
+		font-weight: 400;
+	}
+
+	.tile-value {
+		margin: 0;
+		font-size: 1.5rem;
+		font-weight: 600;
+		color: hsl(var(--foreground));
+	}
+
+	.tile-unit {
+		font-size: 0.875rem;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.tile :global(.tile-note) {
+		margin: 0;
+		font-size: 0.8125rem;
+		line-height: 1.45;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.tile :global(.tile-key) {
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 600;
+		color: hsl(var(--foreground));
+	}
+
+	.tile :global(.level) {
+		font-family: var(--font-heading);
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.tile :global(.tile-link) {
+		margin-top: auto;
+		padding-top: 4px;
+		width: fit-content;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: hsl(var(--link));
+	}
+
+	.pips {
+		display: flex;
+		gap: 4px;
+		margin: 2px 0;
+	}
+
+	.pip {
+		width: 28px;
+		height: 8px;
+		border-radius: 999px;
+		background: hsl(var(--border));
+	}
+
+	.pip.on {
+		background: hsl(var(--link));
+	}
+
+	.keys {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		font-size: 0.9375rem;
+	}
+
+	.keys li {
+		display: grid;
+		grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+		gap: 8px;
+		align-items: baseline;
+	}
+
+	.keys .dungeon {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.keys .gain {
+		font-variant-numeric: tabular-nums;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.goal {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin-top: 6px;
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.bar {
+		display: block;
+		height: 8px;
+		border-radius: 999px;
+		background: hsl(var(--border));
+		overflow: hidden;
+	}
+
+	.bar span {
+		display: block;
+		height: 100%;
+		border-radius: 999px;
+		background: hsl(var(--link));
+	}
+</style>

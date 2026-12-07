@@ -15,7 +15,8 @@ const SEGMENT_LABELS: Record<string, string> = {
 	privacy: 'Privacy',
 	cookie: 'Cookies',
 	mythic: 'Mythic',
-	heroic: 'Heroic'
+	heroic: 'Heroic',
+	week: 'This week in Mythic+'
 };
 
 export type BreadcrumbItem = {

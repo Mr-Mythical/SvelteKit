@@ -5,7 +5,6 @@
 // (toast / popup state). Callers in the component layer wire the result into
 // stores or UI feedback as appropriate.
 import { dungeonCount } from '$lib/types/dungeons';
-import type { RaiderIoRun } from '$lib/types/apiTypes';
 
 export interface DungeonRun {
 	dungeon: string;
@@ -35,7 +34,8 @@ export type FetchRunsResult =
 	| { kind: 'error'; status: number };
 
 /**
- * Fetch Mythic+ runs from `/api/raiderio` for the given character.
+ * Fetch a character's best Mythic+ runs this season (from Battle.net, via
+ * `/api/character-runs`).
  * Returns a discriminated union — the caller decides whether to toast or
  * update a store. Pure (other than the fetch itself) and store-free.
  *
@@ -47,7 +47,7 @@ export async function fetchRuns(
 	characterName: string
 ): Promise<FetchRunsResult> {
 	const url =
-		`/api/raiderio?name=${encodeURIComponent(characterName)}` +
+		`/api/character-runs?name=${encodeURIComponent(characterName)}` +
 		`&region=${encodeURIComponent(region)}` +
 		`&realm=${encodeURIComponent(realm)}`;
 
@@ -62,7 +62,7 @@ export async function fetchRuns(
 		return { kind: 'error', status: response.status };
 	}
 
-	const data = (await response.json()) as { runs?: RaiderIoRun[] };
+	const data = (await response.json()) as { runs?: DungeonRun[] };
 	if (!data.runs?.length) return { kind: 'empty' };
 
 	const mappedRuns: DungeonRun[] = data.runs.slice(0, dungeonCount).map((run) => ({

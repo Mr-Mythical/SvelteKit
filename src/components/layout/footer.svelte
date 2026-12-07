@@ -1,18 +1,35 @@
 <script lang="ts">
 	import { DISCORD_URL } from '$lib/data/addons';
+	import {
+		ADDONS_PAGE,
+		BOSS_GUIDES,
+		CHARACTER_LOOKUP,
+		GEARING,
+		GUILD_LOOKUP,
+		LOG_VISUALIZER,
+		SCORE_CALCULATOR,
+		TEAM_PLANNER,
+		THIS_WEEK
+	} from '$lib/data/siteNav';
 
 	const currentYear = new Date().getFullYear();
 
+	// Same names as the header (src/lib/data/siteNav.ts).
 	const product = [
-		{ href: '/rating-calculator', label: 'Calculator' },
-		{ href: '/gearing', label: 'Farm priority' },
-		{ href: '/raid', label: 'Open a log' },
-		{ href: '/raid/boss', label: 'Boss guides' },
-		{ href: '/addons', label: 'Addons' }
+		SCORE_CALCULATOR,
+		TEAM_PLANNER,
+		THIS_WEEK,
+		CHARACTER_LOOKUP,
+		GUILD_LOOKUP,
+		GEARING,
+		LOG_VISUALIZER,
+		BOSS_GUIDES,
+		ADDONS_PAGE
 	];
 
 	const site = [
 		{ href: '/about', label: 'About' },
+		{ href: '/support', label: 'Support the site' },
 		{ href: '/privacy', label: 'Privacy' },
 		{ href: '/cookie', label: 'Cookies' }
 	];
@@ -71,11 +88,11 @@
 
 		<div class="legal">
 			<p class="legal-line">
-				© {currentYear} Mr. Mythical. Data via
+				© {currentYear} Mr. Mythical. Data via Battle.net,
 				<a href="https://www.warcraftlogs.com" target="_blank" rel="noopener noreferrer"
 					>Warcraft Logs</a
 				>
-				and <a href="https://raider.io" target="_blank" rel="noopener noreferrer">Raider.io</a>.
+				and <a href="https://raider.io" target="_blank" rel="noopener noreferrer">Raider.IO</a>.
 			</p>
 			<p class="legal-disclaimer">
 				World of Warcraft is a trademark of Blizzard Entertainment. This site is not affiliated with
