@@ -82,12 +82,18 @@ async function fetchProfileData(key: CharacterKey): Promise<CharacterProfileData
  */
 export async function loadCharacterProfile(
 	key: CharacterKey,
-	opts: { refresh?: boolean; now?: Date } = {}
+	opts: {
+		refresh?: boolean;
+		/** Never call the APIs: serve the stored copy or nothing (share images). */
+		storedOnly?: boolean;
+		now?: Date;
+	} = {}
 ): Promise<CharacterProfile | null> {
 	const now = opts.now ?? new Date();
 	const stored = await getCharacterSnapshot<CharacterProfileData>(key);
 	const age = stored ? now.getTime() - stored.fetchedAt.getTime() : Infinity;
-	const wantsFetch = opts.refresh ? age >= REFRESH_AFTER_MS : age >= FRESH_FOR_MS;
+	const wantsFetch =
+		!opts.storedOnly && (opts.refresh ? age >= REFRESH_AFTER_MS : age >= FRESH_FOR_MS);
 
 	let data = stored?.data ?? null;
 	let fetchedAt = stored?.fetchedAt ?? now;

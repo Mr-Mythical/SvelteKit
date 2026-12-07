@@ -25,6 +25,7 @@
 	import type { LoadedGameData } from '$lib/gearing/loadGameData';
 	import OwnerGearPlanner from '../../../../../components/character/ownerGearPlanner.svelte';
 	import { DISCORD_URL } from '$lib/data/addons';
+	import { SITE_ORIGIN } from '$lib/seo';
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 
@@ -98,6 +99,10 @@
 		`/gearing?${new URLSearchParams({ region: key.region, realm: key.realm, name: key.name })}`
 	);
 
+	/** Versioned by the last update, so previews pick up a new score. */
+	const shareImage = $derived(
+		`${SITE_ORIGIN}${characterPath(key.region, key.realm, key.name)}/card.png?v=${new Date(profile.fetchedAt).getTime()}`
+	);
 	const seoTitle = $derived(
 		`${armory.name} (${realmName} ${regionLabel}): Mythic+ score and next keys | Mr. Mythical`
 	);
@@ -212,7 +217,12 @@
 	});
 </script>
 
-<SEO title={seoTitle} description={seoDescription} />
+<SEO
+	title={seoTitle}
+	description={seoDescription}
+	image={shareImage}
+	imageSize={{ width: 1200, height: 630 }}
+/>
 
 <main class="container mx-auto px-4 py-8">
 	<!-- Header -->
