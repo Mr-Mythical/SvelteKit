@@ -6,18 +6,23 @@ const db = vi.hoisted(() => ({
 	claimStaleMembers: vi.fn(),
 	saveMemberLookups: vi.fn(),
 	countStaleMembers: vi.fn(),
-	releaseClaims: vi.fn()
+	releaseClaims: vi.fn(),
+	delayRosterFetch: vi.fn(),
+	guildsDue: vi.fn()
 }));
 vi.mock('$lib/db/guilds', () => db);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: vi.fn() }));
 
 import {
+	JOB_MEMBER_FRESH_MS,
 	loadGuild,
 	MEMBER_FRESH_MS,
 	refreshGuildMembers,
+	refreshTrackedGuilds,
 	RETRY_AFTER_MS,
-	ROSTER_FRESH_MS
+	ROSTER_FRESH_MS,
+	ROSTER_RETRY_MS
 } from '../guildService';
 import { clearSeasonCache } from '../seasonProfile';
 
@@ -158,5 +163,68 @@ describe('refreshGuildMembers', () => {
 			refreshGuildMembers(key, 3, { now, readers: { profile: failing, gameData: failing } })
 		).rejects.toThrow('503');
 		expect(db.releaseClaims).toHaveBeenCalledWith(claimed, expect.any(Date), expect.anything());
+	});
+});
+
+describe('loadGuild retries', () => {
+	it('serves the stored copy when Battle.net drops the guild, and waits an hour', async () => {
+		db.getGuild.mockResolvedValue(stored(ROSTER_FRESH_MS + 1));
+		const loaded = await loadGuild(key, {
+			now,
+			readers: { profile: profileReader('other'), gameData }
+		});
+		expect(loaded).toMatchObject({ kind: 'ok', stale: true });
+		const [, retryAt] = db.delayRosterFetch.mock.calls[0];
+		expect(retryAt.getTime()).toBe(now.getTime() - ROSTER_FRESH_MS + ROSTER_RETRY_MS);
+		expect(db.saveGuildRoster).not.toHaveBeenCalled();
+	});
+});
+
+describe('refreshTrackedGuilds', () => {
+	const due = (slug: string, rosterAgeMs: number) => ({
+		...stored(rosterAgeMs),
+		slug
+	});
+	const claimed = (n: number) =>
+		Array.from({ length: n }, (_, i) => ({
+			region: 'eu',
+			realm: 'tarren-mill',
+			name: `m${i}`,
+			displayName: `M${i}`,
+			score: null,
+			scoreAt: null
+		}));
+
+	it('fetches old rosters and looks up members within the request budget', async () => {
+		db.guildsDue.mockResolvedValue([
+			due('pugs-anonymous', ROSTER_FRESH_MS + 1),
+			due('other-guild', 60_000)
+		]);
+		db.getGuild.mockResolvedValueOnce(stored(ROSTER_FRESH_MS + 1)).mockResolvedValueOnce(stored(0));
+		db.claimStaleMembers
+			.mockImplementationOnce(async (_k, _s, limit) => claimed(Math.min(limit, 5)))
+			.mockImplementationOnce(async (_k, _s, limit) => claimed(limit));
+		db.countStaleMembers.mockResolvedValueOnce(0).mockResolvedValueOnce(7);
+
+		const result = await refreshTrackedGuilds('eu', 12, {
+			now,
+			readers: { profile: profileReader(), gameData }
+		});
+
+		// 2 requests for the roster, 5 lookups, then the 5 left for the second guild.
+		expect(db.claimStaleMembers.mock.calls.map((c) => c[2])).toEqual([10, 5]);
+		const [, staleBefore] = db.claimStaleMembers.mock.calls[0];
+		expect(staleBefore.getTime()).toBe(now.getTime() - JOB_MEMBER_FRESH_MS);
+		expect(result).toEqual({ guilds: 2, rosters: 1, updated: 10, failed: 0, remaining: true });
+	});
+
+	it('stops when the budget cannot cover the next guild', async () => {
+		db.guildsDue.mockResolvedValue([due('pugs-anonymous', ROSTER_FRESH_MS + 1)]);
+		const result = await refreshTrackedGuilds('eu', 2, {
+			now,
+			readers: { profile: profileReader(), gameData }
+		});
+		expect(result).toEqual({ guilds: 0, rosters: 0, updated: 0, failed: 0, remaining: true });
+		expect(db.claimStaleMembers).not.toHaveBeenCalled();
 	});
 });

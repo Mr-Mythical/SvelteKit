@@ -3,6 +3,7 @@ import {
 	cleanText,
 	formatGoalDigest,
 	formatGoalLine,
+	formatGuildWeekly,
 	formatPlanSteps,
 	formatScoreBreakdown,
 	type GoalLine
@@ -83,5 +84,46 @@ describe('formatGoalDigest', () => {
 		const text = formatGoalDigest('Intro', Array(12).fill(long), 'Footer');
 		expect(text.length).toBeLessThanOrEqual(2000);
 		expect(text.endsWith('Footer')).toBe(true);
+	});
+});
+
+describe('formatGuildWeekly', () => {
+	const week = {
+		guildName: 'Pugs Anonymous',
+		realmName: 'Tarren Mill',
+		region: 'eu',
+		weekOf: new Date('2026-12-02T04:00:00Z'),
+		gainers: [
+			{ displayName: 'Galdris', weekGain: 139.4, score: 2976.2 },
+			{ displayName: 'Quiet', weekGain: null, score: 2000 }
+		],
+		top: [
+			{ displayName: 'Zoltan', score: 3408 },
+			{ displayName: 'Helka', score: 3339.4 }
+		],
+		url: 'https://mrmythical.com/guild/eu/tarren-mill/pugs-anonymous'
+	};
+
+	it("lists last week's gains and the top scores with a link", () => {
+		const text = formatGuildWeekly(week);
+		expect(text).toContain('**Pugs Anonymous** · Tarren Mill EU · Mythic+ week of 2 Dec');
+		expect(text).toContain('1. Galdris **+139** (2,976)');
+		expect(text).not.toContain('Quiet');
+		expect(text).toContain('1. Zoltan 3,408\n2. Helka 3,339');
+		expect(text.endsWith('<https://mrmythical.com/guild/eu/tarren-mill/pugs-anonymous>')).toBe(
+			true
+		);
+	});
+
+	it('says so when nobody gained, and strips markup from names', () => {
+		const text = formatGuildWeekly({
+			...week,
+			guildName: '@everyone **Raid**',
+			gainers: [],
+			top: []
+		});
+		expect(text).toContain('No score gained that week.');
+		expect(text).toContain('No member has a Mythic+ score yet.');
+		expect(text).not.toContain('@');
 	});
 });

@@ -11,14 +11,25 @@ const db = vi.hoisted(() => ({
 const runs = vi.hoisted(() => ({ fetchCharacterRuns: vi.fn() }));
 const digest = vi.hoisted(() => ({ buildGoalDigest: vi.fn() }));
 
+const guildPosts = vi.hoisted(() => ({
+	MAX_POSTS_PER_SERVER: 5,
+	setGuildPost: vi.fn(),
+	removeGuildPost: vi.fn()
+}));
+const guildService = vi.hoisted(() => ({ loadGuild: vi.fn() }));
+const guildsDb = vi.hoisted(() => ({ getGuild: vi.fn() }));
+
 vi.mock('$lib/db/discordLinks', () => db);
+vi.mock('$lib/db/discordGuildPosts', () => guildPosts);
+vi.mock('$lib/server/guildService', () => guildService);
+vi.mock('$lib/db/guilds', () => guildsDb);
 vi.mock('../digest', () => digest);
 vi.mock('$lib/server/characterRuns', async (original) => ({
 	...(await original<typeof import('$lib/server/characterRuns')>()),
 	fetchCharacterRuns: runs.fetchCharacterRuns
 }));
 
-import { handleCommand, type CommandResult, type Interaction } from '../handlers';
+import { canManageServer, handleCommand, type CommandResult, type Interaction } from '../handlers';
 
 const user = { id: '42', username: 'tester' };
 
@@ -142,4 +153,104 @@ describe('linked commands', () => {
 
 it('returns null for unknown commands', () => {
 	expect(handleCommand(command('nope'))).toBeNull();
+});
+
+describe('canManageServer', () => {
+	it('reads Manage Server or Administrator from the bit set', () => {
+		expect(canManageServer('32')).toBe(true);
+		expect(canManageServer('8')).toBe(true);
+		// Every permission, past 32 bits.
+		expect(canManageServer('2251799813685247')).toBe(true);
+		expect(canManageServer('2048')).toBe(false);
+		expect(canManageServer('0')).toBe(false);
+		expect(canManageServer(undefined)).toBe(false);
+		expect(canManageServer('32; drop')).toBe(false);
+	});
+});
+
+describe('/guild-post', () => {
+	const args = { guild: 'Pugs Anonymous', realm: 'Tarren Mill', region: 'eu' };
+	const key = { region: 'eu', realm: 'tarren-mill', slug: 'pugs-anonymous' };
+	const stored = { ...key, name: 'Pugs Anonymous', realmName: 'Tarren Mill' };
+
+	function guildPost(
+		sub: 'set' | 'stop',
+		options: Record<string, string> = {},
+		permissions = '32'
+	): Interaction {
+		return {
+			type: 2,
+			token: 'tok',
+			guild_id: 'server-1',
+			channel_id: 'channel-1',
+			member: { user, permissions },
+			data: {
+				name: 'guild-post',
+				options: [
+					{
+						name: sub,
+						type: 1,
+						options: Object.entries(options).map(([n, value]) => ({ name: n, type: 3, value }))
+					}
+				]
+			}
+		};
+	}
+
+	it('needs a server channel and the Manage Server permission', () => {
+		const dm = handleCommand({ ...guildPost('set', args), guild_id: undefined });
+		expect(dm?.kind === 'message' && dm.message.content).toContain('server channel');
+		const member = handleCommand(guildPost('set', args, '2048'));
+		expect(member?.kind === 'message' && member.message.flags).toBe(64);
+		expect(guildService.loadGuild).not.toHaveBeenCalled();
+	});
+
+	it('looks the guild up and saves the channel', async () => {
+		guildService.loadGuild.mockResolvedValue({ kind: 'ok', guild: stored, stale: false });
+		guildPosts.setGuildPost.mockResolvedValue('saved');
+		const result = handleCommand(guildPost('set', args));
+		expect(result?.kind === 'deferred' && result.ephemeral).toBe(false);
+		const message = await reply(result);
+		expect(guildService.loadGuild).toHaveBeenCalledWith(key);
+		expect(guildPosts.setGuildPost).toHaveBeenCalledWith(
+			{ channelId: 'channel-1', discordGuildId: 'server-1', key, createdBy: '42' },
+			expect.any(Date)
+		);
+		expect(message.content).toContain('**Pugs Anonymous** (Tarren Mill EU)');
+		expect(message.content).toContain('/guild/eu/tarren-mill/pugs-anonymous>');
+	});
+
+	it('follows a guild Battle.net knows by another slug', async () => {
+		guildService.loadGuild
+			.mockResolvedValueOnce({ kind: 'moved', key })
+			.mockResolvedValueOnce({ kind: 'ok', guild: stored, stale: false });
+		guildPosts.setGuildPost.mockResolvedValue('saved');
+		await reply(handleCommand(guildPost('set', { ...args, guild: "Pugs' Anonymous" })));
+		expect(guildService.loadGuild).toHaveBeenLastCalledWith(key);
+		expect(guildPosts.setGuildPost).toHaveBeenCalled();
+	});
+
+	it('explains a missing guild, an outage and a full server', async () => {
+		guildService.loadGuild.mockResolvedValueOnce({ kind: 'missing' });
+		expect((await reply(handleCommand(guildPost('set', args)))).content).toContain(
+			'Could not find Pugs Anonymous'
+		);
+		guildService.loadGuild.mockRejectedValueOnce(new Error('503'));
+		expect((await reply(handleCommand(guildPost('set', args)))).content).toContain(
+			'not responding'
+		);
+		guildService.loadGuild.mockResolvedValueOnce({ kind: 'ok', guild: stored, stale: false });
+		guildPosts.setGuildPost.mockResolvedValueOnce('limit-reached');
+		expect((await reply(handleCommand(guildPost('set', args)))).content).toContain('already has 5');
+	});
+
+	it('stops a channel', async () => {
+		guildPosts.removeGuildPost.mockResolvedValueOnce({ channelId: 'channel-1', key });
+		guildsDb.getGuild.mockResolvedValueOnce(stored);
+		const result = handleCommand(guildPost('stop'));
+		expect(result?.kind === 'deferred' && result.ephemeral).toBe(true);
+		expect((await reply(result)).content).toContain('weekly leaderboard of Pugs Anonymous');
+		guildPosts.removeGuildPost.mockResolvedValueOnce(null);
+		expect((await reply(handleCommand(guildPost('stop')))).content).toContain('has no weekly');
+	});
 });

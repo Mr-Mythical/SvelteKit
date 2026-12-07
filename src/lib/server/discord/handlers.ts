@@ -4,7 +4,7 @@
  * requires the first reply within three seconds).
  */
 import { calculateKeystoneBreakdown } from '$lib/calculations/keystoneCalculations';
-import { planKeysForGoal } from '$lib/calculations/goalPlan';
+import { planKeysForGoal, weekStartFor } from '$lib/calculations/goalPlan';
 import { dungeonCount } from '$lib/types/dungeons';
 import { SITE_ORIGIN } from '$lib/seo';
 import {
@@ -14,6 +14,10 @@ import {
 	unlinkDiscordUser
 } from '$lib/db/discordLinks';
 import { fetchCharacterRuns, planTargetFor, realmSlug } from '$lib/server/characterRuns';
+import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
+import { getGuild } from '$lib/db/guilds';
+import { MAX_POSTS_PER_SERVER, removeGuildPost, setGuildPost } from '$lib/db/discordGuildPosts';
+import { loadGuild } from '$lib/server/guildService';
 import type { DiscordMessage } from './api';
 import { buildGoalDigest } from './digest';
 import {
@@ -28,12 +32,24 @@ import {
 export interface Interaction {
 	type: number;
 	token: string;
+	/** Set when the command runs in a server. */
+	guild_id?: string;
+	channel_id?: string;
 	data?: {
 		name?: string;
-		options?: { name: string; value: string | number | boolean }[];
+		options?: CommandOption[];
 	};
-	member?: { user?: DiscordUser };
+	/** In a server: the member, with their permissions in the channel as a bit set. */
+	member?: { user?: DiscordUser; permissions?: string };
 	user?: DiscordUser;
+}
+
+interface CommandOption {
+	name: string;
+	/** 1 = subcommand, whose own options are in `options`. */
+	type?: number;
+	value?: string | number | boolean;
+	options?: CommandOption[];
 }
 
 interface DiscordUser {
@@ -56,6 +72,26 @@ function option<T extends string | number | boolean>(
 	name: string
 ): T | undefined {
 	return interaction.data?.options?.find((o) => o.name === name)?.value as T | undefined;
+}
+
+function subOption<T extends string | number | boolean>(
+	sub: CommandOption | undefined,
+	name: string
+): T | undefined {
+	return sub?.options?.find((o) => o.name === name)?.value as T | undefined;
+}
+
+function privateReply(content: string): CommandResult {
+	return { kind: 'message', message: { content, flags: EPHEMERAL } };
+}
+
+const MANAGE_GUILD = 0x20;
+const ADMINISTRATOR = 0x8;
+
+/** Whether a member's channel permissions (a decimal bit set) include Manage Server. */
+export function canManageServer(permissions: string | undefined): boolean {
+	if (!permissions || !/^\d{1,30}$/.test(permissions)) return false;
+	return (BigInt(permissions) & BigInt(MANAGE_GUILD | ADMINISTRATOR)) !== BigInt(0);
 }
 
 function validTarget(value: unknown): value is number {
@@ -196,6 +232,73 @@ function unlinkCommand(user: DiscordUser): CommandResult {
 	};
 }
 
+function guildPostCommand(interaction: Interaction, user: DiscordUser): CommandResult {
+	const channelId = interaction.channel_id;
+	const discordGuildId = interaction.guild_id;
+	if (!channelId || !discordGuildId) return privateReply('Use this command in a server channel.');
+	if (!canManageServer(interaction.member?.permissions)) {
+		return privateReply('You need the Manage Server permission to change the weekly guild post.');
+	}
+
+	const sub = interaction.data?.options?.[0];
+	if (sub?.name === 'stop') {
+		return {
+			kind: 'deferred',
+			ephemeral: true,
+			run: async () => {
+				const removed = await removeGuildPost(channelId);
+				if (!removed) return { content: 'This channel has no weekly guild leaderboard.' };
+				const guild = await getGuild(removed.key);
+				return {
+					content: `Stopped. This channel no longer gets the weekly leaderboard of ${cleanText(guild?.name ?? removed.key.slug)}.`
+				};
+			}
+		};
+	}
+	if (sub?.name !== 'set') return privateReply('Use `/guild-post set` or `/guild-post stop`.');
+
+	const guildName = cleanText(String(subOption<string>(sub, 'guild') ?? ''), 40);
+	const realm = cleanText(String(subOption<string>(sub, 'realm') ?? ''), 40);
+	const region = String(subOption<string>(sub, 'region') ?? '').toLowerCase();
+	const key = REGIONS.has(region) ? guildKeyFrom(region, realmSlug(realm), guildName) : null;
+	if (!key) return privateReply('Give the guild name, its realm and its region.');
+
+	return {
+		kind: 'deferred',
+		ephemeral: false,
+		run: async () => {
+			let loaded = await loadGuild(key).catch(() => null);
+			// A typed name Battle.net knows by another slug (apostrophes).
+			if (loaded?.kind === 'moved') loaded = await loadGuild(loaded.key).catch(() => null);
+			if (!loaded) {
+				return { content: 'Battle.net is not responding right now. Try again in a minute.' };
+			}
+			if (loaded.kind !== 'ok') {
+				return {
+					content: `Could not find ${guildName} on ${realm} (${region.toUpperCase()}). Check the spelling and the realm.`
+				};
+			}
+			const { guild } = loaded;
+			const guildKey = { region: guild.region, realm: guild.realm, slug: guild.slug };
+			const saved = await setGuildPost(
+				{ channelId, discordGuildId, key: guildKey, createdBy: user.id },
+				weekStartFor(region, new Date())
+			);
+			if (saved === 'limit-reached') {
+				return {
+					content: `This server already has ${MAX_POSTS_PER_SERVER} weekly guild posts. Run \`/guild-post stop\` in one of those channels first.`
+				};
+			}
+			return {
+				content:
+					`Done. After each weekly reset I'll post the Mythic+ leaderboard of **${cleanText(guild.name)}** ` +
+					`(${cleanText(guild.realmName)} ${region.toUpperCase()}) here: last week's biggest gains and the top scores. ` +
+					`Make sure I can send messages in this channel.\n<${SITE_ORIGIN}${guildPath(guildKey)}>`
+			};
+		}
+	};
+}
+
 /** Route an application command. Returns null for commands this bot doesn't know. */
 export function handleCommand(interaction: Interaction): CommandResult | null {
 	const user = interaction.member?.user ?? interaction.user;
@@ -208,5 +311,6 @@ export function handleCommand(interaction: Interaction): CommandResult | null {
 	if (name === 'link') return linkCommand(user);
 	if (name === 'remind') return remindCommand(interaction, user);
 	if (name === 'unlink') return unlinkCommand(user);
+	if (name === 'guild-post') return guildPostCommand(interaction, user);
 	return null;
 }

@@ -4,7 +4,7 @@
  * pages, ranks and sitemap entries like collected players. Hidden characters
  * are left out of everything a guild page shows.
  */
-import { and, asc, desc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { getUserDb } from './userDb';
 import {
@@ -203,7 +203,10 @@ export function claimStaleMembers(
 	});
 }
 
-/** Max-level members still waiting for a check since `staleBefore`. */
+/**
+ * Max-level members still waiting for a check since `staleBefore`: the ones
+ * claimStaleMembers would pick (same join and filters).
+ */
 export function countStaleMembers(
 	key: GuildKey,
 	staleBefore: Date,
@@ -213,7 +216,7 @@ export function countStaleMembers(
 		const [row] = await db
 			.select({ n: sql<number>`count(*)::int` })
 			.from(guildMembers)
-			.leftJoin(
+			.innerJoin(
 				knownCharacters,
 				and(
 					eq(knownCharacters.region, guildMembers.region),
@@ -407,29 +410,87 @@ export function getGuildMemberRows(
 	});
 }
 
+export interface GuildsDue {
+	/** Guilds opened since then are tracked (as are guilds posted to Discord). */
+	viewedAfter: Date;
+	/** Rosters fetched before then are due. */
+	rosterBefore: Date;
+	/** Members not checked since then are due. */
+	membersBefore: Date;
+	limit: number;
+}
+
 /**
- * Guilds to keep fresh in the background: opened since `viewedAfter`, or
- * posted to a Discord channel each week. Least recently refreshed first.
+ * Tracked guilds with work due for the background refresh: an old roster, or
+ * members to look up. Tracked means opened recently or posted to a Discord
+ * channel each week. Oldest roster first.
  */
-export function trackedGuilds(
+export function guildsDue(
 	region: string,
-	viewedAfter: Date,
+	due: GuildsDue,
 	db: UserDb = getUserDb()
 ): Promise<GuildRow[]> {
-	return dbOperation('trackedGuilds', async () => {
+	return dbOperation('guildsDue', async () => {
+		const subscribed = db
+			.select({ one: sql`1` })
+			.from(discordGuildPosts)
+			.where(
+				and(
+					eq(discordGuildPosts.region, guilds.region),
+					eq(discordGuildPosts.guildRealm, guilds.realm),
+					eq(discordGuildPosts.guildSlug, guilds.slug)
+				)
+			);
+		const staleMember = db
+			.select({ one: sql`1` })
+			.from(guildMembers)
+			.innerJoin(
+				knownCharacters,
+				and(
+					eq(knownCharacters.region, guildMembers.region),
+					eq(knownCharacters.realm, guildMembers.realm),
+					eq(knownCharacters.name, guildMembers.name)
+				)
+			)
+			.where(
+				and(
+					eq(guildMembers.region, guilds.region),
+					eq(guildMembers.guildRealm, guilds.realm),
+					eq(guildMembers.guildSlug, guilds.slug),
+					gte(guildMembers.level, GUILD_MIN_LEVEL),
+					staleOrUnchecked(knownCharacters.runsCheckedAt, due.membersBefore),
+					hiddenFilter(guildMembers.region, guildMembers.realm, guildMembers.name)
+				)
+			);
 		return db
 			.select()
 			.from(guilds)
 			.where(
 				and(
 					eq(guilds.region, region),
-					or(
-						gte(guilds.lastViewedAt, viewedAfter),
-						sql`exists (select 1 from ${discordGuildPosts} p where p.region = ${guilds.region} and p.guild_realm = ${guilds.realm} and p.guild_slug = ${guilds.slug})`
-					)
+					or(gte(guilds.lastViewedAt, due.viewedAfter), exists(subscribed)),
+					or(lt(guilds.rosterAt, due.rosterBefore), exists(staleMember))
 				)
 			)
-			.orderBy(asc(guilds.rosterAt));
+			.orderBy(asc(guilds.rosterAt))
+			.limit(due.limit);
+	});
+}
+
+/**
+ * Put off the next roster fetch after a failed one: the roster counts as
+ * fetched at `rosterAt` (never moved back).
+ */
+export function delayRosterFetch(
+	key: GuildKey,
+	rosterAt: Date,
+	db: UserDb = getUserDb()
+): Promise<void> {
+	return dbOperation('delayRosterFetch', async () => {
+		await db
+			.update(guilds)
+			.set({ rosterAt })
+			.where(and(guildMatches(key), lt(guilds.rosterAt, rosterAt)));
 	});
 }
 

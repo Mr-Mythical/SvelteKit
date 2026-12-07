@@ -76,5 +76,51 @@
 	{
 		"name": "unlink",
 		"description": "Remove the link between your Discord account and mrmythical.com"
+	},
+	{
+		"name": "guild-post",
+		"description": "Post a WoW guild's Mythic+ leaderboard to this channel after each weekly reset",
+		"default_member_permissions": "32",
+		"contexts": [0],
+		"options": [
+			{
+				"type": 1,
+				"name": "set",
+				"description": "Post this guild's weekly leaderboard to this channel",
+				"options": [
+					{
+						"type": 3,
+						"name": "guild",
+						"description": "Guild name",
+						"required": true,
+						"max_length": 40
+					},
+					{
+						"type": 3,
+						"name": "realm",
+						"description": "Realm, e.g. Tarren Mill",
+						"required": true,
+						"max_length": 40
+					},
+					{
+						"type": 3,
+						"name": "region",
+						"description": "Region",
+						"required": true,
+						"choices": [
+							{ "name": "US", "value": "us" },
+							{ "name": "EU", "value": "eu" },
+							{ "name": "KR", "value": "kr" },
+							{ "name": "TW", "value": "tw" }
+						]
+					}
+				]
+			},
+			{
+				"type": 1,
+				"name": "stop",
+				"description": "Stop the weekly guild leaderboard in this channel"
+			}
+		]
 	}
 ]

@@ -6,7 +6,9 @@
 import {
 	claimStaleMembers,
 	countStaleMembers,
+	delayRosterFetch,
 	getGuild,
+	guildsDue,
 	releaseClaims,
 	saveGuildRoster,
 	saveMemberLookups,
@@ -22,6 +24,8 @@ import { currentSeasonId, lookupSeasonProfile } from './seasonProfile';
 
 /** The roster is fetched again after this long. */
 export const ROSTER_FRESH_MS = 24 * 60 * 60 * 1000;
+/** After a failed roster fetch, the next try waits this long. */
+export const ROSTER_RETRY_MS = 60 * 60 * 1000;
 /** A member's score and runs are looked up again after this long. */
 export const MEMBER_FRESH_MS = 12 * 60 * 60 * 1000;
 /** A failed lookup (rate limit, outage) is tried again after this long instead. */
@@ -51,8 +55,9 @@ export type LoadedGuild =
 
 /**
  * The stored guild, fetching the roster from Battle.net when it is missing or
- * older than a day. A failed fetch serves the stored copy (`stale`), or throws
- * when there is none.
+ * older than a day. When the fetch fails, or Battle.net no longer returns a
+ * guild it returned before (it drops inactive guilds at times), the stored
+ * copy is served as `stale`; with no stored copy a failure throws.
  */
 export async function loadGuild(
 	key: GuildKey,
@@ -66,6 +71,11 @@ export async function loadGuild(
 	}
 
 	const readers = opts.readers ?? blizzardReaders(key.region);
+	const serveStored = async (guild: GuildRow): Promise<LoadedGuild> => {
+		// Try again in an hour, not on every view or scheduled call.
+		await delayRosterFetch(key, new Date(now.getTime() - ROSTER_FRESH_MS + ROSTER_RETRY_MS), db);
+		return { kind: 'ok', guild, stale: true };
+	};
 	let fetched;
 	try {
 		fetched = await fetchGuild(
@@ -74,10 +84,10 @@ export async function loadGuild(
 			stored ? [key.slug] : guildSlugCandidates(key.slug)
 		);
 	} catch (error) {
-		if (stored) return { kind: 'ok', guild: stored, stale: true };
+		if (stored) return serveStored(stored);
 		throw error;
 	}
-	if (!fetched) return { kind: 'missing' };
+	if (!fetched) return stored ? serveStored(stored) : { kind: 'missing' };
 	if (fetched.slug !== key.slug) return { kind: 'moved', key: { ...key, slug: fetched.slug } };
 
 	await saveGuildRoster(key, fetched, now, db);
@@ -159,4 +169,90 @@ export async function refreshGuildMembers(
 		failed: failed.length,
 		remaining: await countStaleMembers(key, staleBefore, db)
 	};
+}
+
+/** The scheduled job looks members up again after this long (pages use MEMBER_FRESH_MS). */
+export const JOB_MEMBER_FRESH_MS = 20 * 60 * 60 * 1000;
+/** Guilds opened within this long, or posted to Discord, are kept fresh by the job. */
+export const TRACK_VIEWED_MS = 14 * 24 * 60 * 60 * 1000;
+/** Battle.net requests a roster fetch costs (summary and roster). */
+const ROSTER_COST = 2;
+/** Guilds read per scheduled call; more are left for the next call. */
+const GUILDS_PER_CALL = 25;
+
+export interface GuildJobResult {
+	/** Guilds worked on in this call. */
+	guilds: number;
+	/** Rosters fetched again. */
+	rosters: number;
+	updated: number;
+	failed: number;
+	/** More is due: call again. */
+	remaining: boolean;
+}
+
+/**
+ * One call of the scheduled guild refresh: fetch old rosters and look up
+ * members of tracked guilds, spending at most `budget` Battle.net requests.
+ * Guilds with the oldest roster go first.
+ */
+export async function refreshTrackedGuilds(
+	region: string,
+	budget: number,
+	opts: { now?: Date; db?: UserDb; readers?: Readers } = {}
+): Promise<GuildJobResult> {
+	const now = opts.now ?? new Date();
+	const db = opts.db ?? getUserDb();
+	const readers = opts.readers ?? blizzardReaders(region);
+	const due = await guildsDue(
+		region,
+		{
+			viewedAfter: new Date(now.getTime() - TRACK_VIEWED_MS),
+			rosterBefore: new Date(now.getTime() - ROSTER_FRESH_MS),
+			membersBefore: new Date(now.getTime() - JOB_MEMBER_FRESH_MS),
+			limit: GUILDS_PER_CALL
+		},
+		db
+	);
+
+	const result: GuildJobResult = {
+		guilds: 0,
+		rosters: 0,
+		updated: 0,
+		failed: 0,
+		remaining: due.length === GUILDS_PER_CALL
+	};
+	let left = budget;
+	for (const guild of due) {
+		const key = { region, realm: guild.realm, slug: guild.slug };
+		const rosterDue = now.getTime() - guild.rosterAt.getTime() >= ROSTER_FRESH_MS;
+		if (left < (rosterDue ? ROSTER_COST + 1 : 1)) {
+			result.remaining = true;
+			break;
+		}
+		result.guilds += 1;
+		if (rosterDue) {
+			left -= ROSTER_COST;
+			try {
+				const loaded = await loadGuild(key, { now, db, readers });
+				if (loaded.kind === 'ok' && !loaded.stale) result.rosters += 1;
+			} catch {
+				// Battle.net is down: the members below fail the same way and are retried.
+			}
+		}
+		const progress = await refreshGuildMembers(key, left, {
+			now,
+			db,
+			readers,
+			freshMs: JOB_MEMBER_FRESH_MS
+		});
+		left -= progress.updated + progress.failed;
+		result.updated += progress.updated;
+		result.failed += progress.failed;
+		if (progress.remaining > 0) {
+			result.remaining = true;
+			break;
+		}
+	}
+	return result;
 }

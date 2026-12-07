@@ -100,3 +100,54 @@ export function formatGoalDigest(intro: string, goals: GoalLine[], footer: strin
 	}
 	return `${message}\n\n${footer}`.slice(0, 2000);
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2 Dec", in UTC so the server's locale and zone don't matter. */
+export function dayMonth(date: Date): string {
+	return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+}
+
+function score(n: number): string {
+	return Math.round(n).toLocaleString('en-US');
+}
+
+export interface GuildWeekly {
+	guildName: string;
+	realmName: string;
+	region: string;
+	/** Start of the week the gains are from. */
+	weekOf: Date;
+	gainers: { displayName: string; weekGain: number | null; score: number }[];
+	top: { displayName: string; score: number }[];
+	url: string;
+}
+
+/** The weekly guild leaderboard posted to a Discord channel after each reset. */
+export function formatGuildWeekly(week: GuildWeekly): string {
+	const lines = [
+		`**${cleanText(week.guildName)}** · ${cleanText(week.realmName)} ${week.region.toUpperCase()} · Mythic+ week of ${dayMonth(week.weekOf)}`,
+		'',
+		'**Biggest gains**'
+	];
+	const gainers = week.gainers.filter((g) => g.weekGain !== null && g.weekGain > 0);
+	if (gainers.length === 0) {
+		lines.push('No score gained that week.');
+	} else {
+		gainers.forEach((g, i) =>
+			lines.push(
+				`${i + 1}. ${cleanText(g.displayName, 24)} **+${score(g.weekGain!)}** (${score(g.score)})`
+			)
+		);
+	}
+	lines.push('', '**Top scores**');
+	if (week.top.length === 0) {
+		lines.push('No member has a Mythic+ score yet.');
+	} else {
+		week.top.forEach((t, i) =>
+			lines.push(`${i + 1}. ${cleanText(t.displayName, 24)} ${score(t.score)}`)
+		);
+	}
+	const footer = `Full leaderboard and the keys that help the most members: <${week.url}>`;
+	return `${lines.join('\n').slice(0, MAX_MESSAGE_LEN - footer.length - 2)}\n\n${footer}`;
+}
