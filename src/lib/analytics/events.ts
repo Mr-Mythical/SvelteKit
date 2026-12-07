@@ -32,7 +32,9 @@ export const USAGE_EVENTS = [
 	/** A team plan was loaded; label is the number of members. */
 	'team_plan',
 	/** A team was saved under a short link; label is `new` or `copy`. */
-	'team_saved'
+	'team_saved',
+	/** A site search result was opened; label is `<type>:<where>`, e.g. `character:header`. */
+	'site_search'
 ] as const;
 
 export type UsageEventName = (typeof USAGE_EVENTS)[number];

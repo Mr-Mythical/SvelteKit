@@ -3,6 +3,7 @@
 	import SEO from '../components/seo.svelte';
 	import Footer from '../components/layout/footer.svelte';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import { ADDONS_PAGE, GEARING, SCORE_CALCULATOR } from '$lib/data/siteNav';
 
 	const is404 = $derived(page.status === 404);
 	const seo = $derived(is404 ? PAGE_SEO.notFound : PAGE_SEO.error);
@@ -40,9 +41,9 @@
 			<a class="text-link font-semibold" href={retry.href}>{retry.label}</a>
 		{/if}
 		<a class="text-link font-semibold" href="/">Home</a>
-		<a class="text-link font-semibold" href="/gearing">Farm priority</a>
-		<a class="text-link font-semibold" href="/rating-calculator">Mythic+ calculator</a>
-		<a class="text-link font-semibold" href="/addons">Addons</a>
+		{#each [SCORE_CALCULATOR, GEARING, ADDONS_PAGE] as link (link.href)}
+			<a class="text-link font-semibold" href={link.href}>{link.label}</a>
+		{/each}
 	</nav>
 </main>
 

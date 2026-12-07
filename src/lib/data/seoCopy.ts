@@ -4,7 +4,7 @@ export const PAGE_SEO = {
 	home: {
 		title: 'Mr. Mythical | Mythic+ & Raid Tools',
 		description:
-			'Mythic+ score calculator, Battle.net farm priority, raid logs, boss profiles, and free WoW addons.'
+			'Look up any WoW character or guild, plan Mythic+ keys for you or your group, see what to farm, and read raid logs. Free tools and addons.'
 	},
 	calculator: {
 		title: 'Mythic+ Score Calculator | Mr. Mythical',
@@ -69,8 +69,8 @@ export const PAGE_SEO = {
 		description: 'How mrmythical.com uses cookies for Google AdSense advertising.'
 	},
 	profile: {
-		title: 'Profile | Mr. Mythical',
-		description: 'Battle.net account details for signed-in Mr. Mythical users.'
+		title: 'Your profile | Mr. Mythical',
+		description: 'Your WoW characters, saved Mythic+ teams and guilds in one place.'
 	},
 	notFound: {
 		title: 'Page not found | Mr. Mythical',

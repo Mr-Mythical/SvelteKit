@@ -433,7 +433,9 @@ export const knownCharacters = pgTable(
 			table.specName,
 			table.score
 		),
-		scoreAtIdx: index('idx_known_characters_score_at').on(table.region, table.scoreAt)
+		scoreAtIdx: index('idx_known_characters_score_at').on(table.region, table.scoreAt),
+		// Site search: `name like 'thra%'` across realms.
+		namePrefixIdx: index('idx_known_characters_name_prefix').on(table.name.op('text_pattern_ops'))
 	})
 );
 
@@ -513,7 +515,9 @@ export const guilds = pgTable(
 	},
 	(table) => ({
 		pk: primaryKey({ columns: [table.region, table.realm, table.slug] }),
-		viewedIdx: index('idx_guilds_last_viewed').on(table.region, table.lastViewedAt)
+		viewedIdx: index('idx_guilds_last_viewed').on(table.region, table.lastViewedAt),
+		// Site search: `slug like 'pugs-an%'`.
+		slugPrefixIdx: index('idx_guilds_slug_prefix').on(table.slug.op('text_pattern_ops'))
 	})
 );
 

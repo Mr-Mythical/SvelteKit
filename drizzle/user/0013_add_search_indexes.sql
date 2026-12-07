@@ -1,0 +1,2 @@
+CREATE INDEX "idx_guilds_slug_prefix" ON "guilds" USING btree ("slug" text_pattern_ops);--> statement-breakpoint
+CREATE INDEX "idx_known_characters_name_prefix" ON "known_characters" USING btree ("name" text_pattern_ops);

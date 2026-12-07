@@ -13,6 +13,7 @@
 	import { parseMemberKey } from '$lib/calculations/teamPlan';
 	import { sameTeam } from '$lib/calculations/savedTeam';
 	import { logClientError } from '$lib/clientLog';
+	import { accountChanged } from '$lib/account/accountStore.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -53,6 +54,7 @@
 				toast.error(await errorFrom(response, 'Could not save the team. Try again shortly.'));
 				return;
 			}
+			accountChanged();
 			await invalidate('app:saved-team');
 			toast.success('Saved. Everyone with the link sees the new team.');
 		} catch (error) {
@@ -71,6 +73,7 @@
 				body: JSON.stringify({ name })
 			});
 			if (!response.ok) return errorFrom(response, 'Could not rename the team.');
+			accountChanged();
 			await invalidate('app:saved-team');
 			return null;
 		} catch (error) {
@@ -91,6 +94,7 @@
 				deleting = false;
 				return;
 			}
+			accountChanged();
 			await goto('/team');
 			toast.success('Team deleted.');
 		} catch (error) {

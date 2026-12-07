@@ -7,6 +7,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import BossPreviewChart from '../components/charts/bossPreviewChart.svelte';
 	import ScorePlanner from '../components/calculator/scorePlanner.svelte';
+	import SiteSearch from '../components/layout/siteSearch.svelte';
 	import { currentSeasonBosses } from '$lib/types/bossData';
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
 	import { ADDONS, DISCORD_URL } from '$lib/data/addons';
@@ -80,9 +81,15 @@
 		<p class="page-eyebrow">Mythic+ &amp; raid toolkit</p>
 		<h1 class="page-title">Mr. Mythical</h1>
 		<p class="page-lede">
-			Score plans, a season gearing dashboard, raid logs, and boss profiles for when you need a
-			quick answer between keys.
+			Look up any character or guild, plan keys for yourself or your whole group, see what to farm
+			next, and read your raid logs. Quick answers between keys.
 		</p>
+		<div class="hero-search">
+			<SiteSearch variant="hero" />
+			<p class="hero-hint">
+				Type a name, or Name-Realm like Thrall-TarrenMill, or paste a Raider.IO or Armory link.
+			</p>
+		</div>
 	</header>
 
 	<!-- TOOLKIT: editorial rows, not a card grid -->
@@ -341,44 +348,34 @@
 		</article>
 	</section>
 
-	<section class="discord" aria-labelledby="discord-heading">
-		<div class="discord-copy">
-			<p class="tool-eyebrow">Community</p>
-			<h2 id="discord-heading" class="tool-title">Join the Discord</h2>
+	<section class="community" aria-labelledby="community-heading">
+		<div class="community-copy">
+			<p class="tool-eyebrow">About</p>
+			<h2 id="community-heading" class="tool-title">Built by a player, for keys and pulls.</h2>
 			<p class="tool-body">
-				Feedback, bug reports, and addon talk between keys. Come say what broke, or what you want
-				next.
+				Mr. Mythical turns Warcraft Logs, keystone math and season loot into answers you can use
+				between runs. It grows with what players ask for in the Discord: come say what broke, or
+				what you want next.
 			</p>
+			<a href="/about" class="tool-link">
+				More about the site
+				<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
+					<path
+						d="M3 2l5 4-5 4"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</svg>
+			</a>
 		</div>
-		<div class="discord-actions">
+		<div class="community-actions">
 			<Button href={DISCORD_URL} target="_blank" rel="noopener noreferrer" variant="default">
-				Join Discord
+				Join the Discord
 			</Button>
+			<p class="community-note">Feedback, bug reports and addon talk between keys.</p>
 		</div>
-	</section>
-
-	<section class="about">
-		<p class="tool-eyebrow">About</p>
-		<h2 class="tool-title">Built by a player, for keys and pulls.</h2>
-		<p class="about-body">
-			Mr. Mythical turns Warcraft Logs, keystone math, and season loot into answers you can use
-			between runs. It is built by a player who wanted better tools for planning keys, reading raid
-			logs, and ranking upgrades, and it stays updated with help from the community. The aim is
-			simple: show the data that helps you decide which keystone to run next, what to farm, or how
-			to handle a tricky boss.
-		</p>
-		<a href="/about" class="tool-link">
-			Read more
-			<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
-				<path
-					d="M3 2l5 4-5 4"
-					stroke="currentColor"
-					stroke-width="1.5"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-			</svg>
-		</a>
 	</section>
 </main>
 
@@ -868,37 +865,44 @@
 		}
 	}
 
-	/* ---- DISCORD ---- */
+	/* ---- ABOUT AND DISCORD ---- */
 
-	.discord {
+	.community {
 		display: grid;
-		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 		gap: clamp(24px, 4vw, 56px);
-		align-items: start;
-		padding: 36px 0;
+		align-items: center;
+		padding: 32px 0 8px;
 		border-top: 1px solid hsl(var(--border));
-		border-bottom: 1px solid hsl(var(--border));
 	}
 
-	.discord-copy {
+	.community-copy {
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
 		min-width: 0;
+		max-width: 64ch;
 	}
 
-	.discord-actions {
+	.community-actions {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 12px;
+		gap: 10px;
+	}
+
+	.community-note {
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		color: hsl(var(--muted-foreground));
 	}
 
 	@media (max-width: 800px) {
-		.discord {
+		.community {
 			grid-template-columns: 1fr;
 			gap: 16px;
-			padding: 28px 0;
+			padding-top: 28px;
 		}
 	}
 
@@ -909,17 +913,17 @@
 		}
 	}
 
-	/* ---- ABOUT ---- */
+	/* ---- HERO SEARCH ---- */
 
-	.about {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding-top: 8px;
-		max-width: 64ch;
+	.hero-search {
+		margin-top: 14px;
+		max-width: 560px;
 	}
 
-	.about-body {
+	.hero-hint {
+		margin: 8px 2px 0;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
 		color: hsl(var(--muted-foreground));
 	}
 </style>

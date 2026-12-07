@@ -59,7 +59,6 @@ describe('Homepage', () => {
 			if (i % 2 === 0) expect(row).not.toHaveClass('tool-row--reverse');
 			else expect(row).toHaveClass('tool-row--reverse');
 		});
-		expect(container.querySelector('.discord')).not.toHaveClass('discord--reverse');
 
 		const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
 		expect(headings).toEqual([
@@ -70,12 +69,31 @@ describe('Homepage', () => {
 			'Visualize your raid logs.',
 			'Read the spikes that decide pulls.',
 			'Mr. Mythical addons',
-			'Join the Discord',
 			'Built by a player, for keys and pulls.'
 		]);
 		expect(
 			screen.getByRole('heading', { level: 2, name: 'See what to farm first, instantly.' })
 		).toBeInTheDocument();
+	});
+
+	it('leads with a character and guild search', () => {
+		renderHome();
+
+		expect(screen.getByText(/Look up any character or guild/)).toBeInTheDocument();
+		expect(
+			screen.getByRole('combobox', { name: /search characters, guilds and saved teams/i })
+		).toBeInTheDocument();
+	});
+
+	it('ends with one section for the Discord and the about page', () => {
+		const { container } = renderHome();
+
+		expect(container.querySelector('.discord')).toBeNull();
+		const community = screen.getByRole('region', {
+			name: 'Built by a player, for keys and pulls.'
+		});
+		expect(community.querySelector('a[href="/about"]')).toBeTruthy();
+		expect(community.querySelector('a[href*="discord"]')).toBeTruthy();
 	});
 
 	it('renders main content structure', () => {

@@ -1,17 +1,28 @@
 <script lang="ts">
 	import { DISCORD_URL } from '$lib/data/addons';
+	import {
+		ADDONS_PAGE,
+		BOSS_GUIDES,
+		CHARACTER_LOOKUP,
+		GEARING,
+		GUILD_LOOKUP,
+		LOG_VISUALIZER,
+		SCORE_CALCULATOR,
+		TEAM_PLANNER
+	} from '$lib/data/siteNav';
 
 	const currentYear = new Date().getFullYear();
 
+	// Same names as the header (src/lib/data/siteNav.ts).
 	const product = [
-		{ href: '/rating-calculator', label: 'Calculator' },
-		{ href: '/team', label: 'Team planner' },
-		{ href: '/character', label: 'Character lookup' },
-		{ href: '/guild', label: 'Guild lookup' },
-		{ href: '/gearing', label: 'Farm priority' },
-		{ href: '/raid', label: 'Open a log' },
-		{ href: '/raid/boss', label: 'Boss guides' },
-		{ href: '/addons', label: 'Addons' }
+		SCORE_CALCULATOR,
+		TEAM_PLANNER,
+		CHARACTER_LOOKUP,
+		GUILD_LOOKUP,
+		GEARING,
+		LOG_VISUALIZER,
+		BOSS_GUIDES,
+		ADDONS_PAGE
 	];
 
 	const site = [

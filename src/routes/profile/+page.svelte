@@ -1,123 +1,498 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/button/button.svelte';
-	import { signIn } from '@auth/sveltekit/client';
-	import User from '@lucide/svelte/icons/user';
-	import Key from '@lucide/svelte/icons/key';
-	import Hash from '@lucide/svelte/icons/hash';
-	import LogIn from '@lucide/svelte/icons/log-in';
-
-	import type { PageData } from './$types';
+	import { invalidate } from '$app/navigation';
+	import { signIn, signOut } from '@auth/sveltekit/client';
 	import type { Session } from '@auth/core/types';
+	import LogIn from '@lucide/svelte/icons/log-in';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import Shield from '@lucide/svelte/icons/shield';
+	import Users from '@lucide/svelte/icons/users';
+	import Plus from '@lucide/svelte/icons/plus';
+	import { Button } from '$lib/components/ui/button';
 	import SEO from '../../components/seo.svelte';
+	import Footer from '../../components/layout/footer.svelte';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import { DISCORD_URL } from '$lib/data/addons';
+	import { classColorVar } from '$lib/ui/classColors';
+	import { logClientError } from '$lib/clientLog';
+	import { track } from '$lib/analytics/client';
+	import { accountChanged, forgetAccount } from '$lib/account/accountStore.svelte';
+	import type { PageData } from './$types';
 
-	type AppSession = Session & {
-		accessToken?: string;
-		user?: { battletag?: string } & NonNullable<Session['user']>;
-	};
+	type AppSession = Session & { user?: { battletag?: string } & NonNullable<Session['user']> };
 
-	interface Props {
-		data: PageData;
+	let { data }: { data: PageData } = $props();
+
+	const session = $derived(data.session as AppSession | null | undefined);
+	const battletag = $derived(session?.user?.battletag ?? session?.user?.name ?? '');
+	const tagName = $derived(battletag.split('#')[0]);
+	const tagNumber = $derived(battletag.split('#')[1] ?? '');
+	const account = $derived(data.account);
+
+	let refreshing = $state(false);
+	let refreshFailed = $state(false);
+	let signingOut = $state(false);
+
+	async function refreshRoster() {
+		refreshing = true;
+		refreshFailed = false;
+		try {
+			const response = await fetch('/api/my-wow-characters?refresh=1');
+			if (!response.ok) throw new Error(`roster refresh ${response.status}`);
+			accountChanged();
+			await invalidate('app:account');
+		} catch (error) {
+			refreshFailed = true;
+			logClientError('profile', 'roster refresh failed', error);
+		} finally {
+			refreshing = false;
+		}
 	}
 
-	let { data }: Props = $props();
+	async function handleSignOut() {
+		signingOut = true;
+		try {
+			forgetAccount();
+			await signOut({ redirectTo: '/' });
+		} catch (error) {
+			logClientError('profile', 'sign out failed', error);
+			signingOut = false;
+		}
+	}
 
-	let session = $derived(data.session as AppSession | undefined);
-	let userBattletag = $derived(session?.user?.battletag ?? null);
-	let accessToken = $derived(session?.accessToken ?? null);
+	function score(value: number): string {
+		return Math.round(value).toLocaleString('en-US');
+	}
+
+	function players(count: number): string {
+		return `${count} ${count === 1 ? 'player' : 'players'}`;
+	}
 </script>
 
 <SEO title={PAGE_SEO.profile.title} description={PAGE_SEO.profile.description} robots="noindex" />
 
-<div class="container mx-auto max-w-4xl px-4 py-8">
-	<div class="mb-8">
-		<h1 class="font-heading text-foreground mb-2 text-3xl font-bold">Profile</h1>
-		<p class="text-muted-foreground">
-			View your Battle.net account information and authentication details.
-		</p>
-	</div>
-
-	{#if session?.user}
-		<div class="grid gap-6">
-			<!-- User Information Card -->
-			<div class="border-border bg-card rounded-lg border p-6 shadow-sm">
-				<div class="mb-4 flex items-center gap-3">
-					<div class="bg-primary/10 rounded-lg p-2">
-						<User class="text-primary h-5 w-5" />
-					</div>
-					<h2 class="text-card-foreground text-xl font-semibold">Account Information</h2>
-				</div>
-
-				<div class="grid gap-4 md:grid-cols-2">
-					<div class="space-y-2">
-						<div class="text-muted-foreground flex items-center gap-2 text-sm font-medium">
-							<User class="h-4 w-4" />
-							Battle.net ID
-						</div>
-						<p class="bg-muted/50 text-card-foreground rounded-md px-3 py-2 text-lg font-semibold">
-							{userBattletag || session.user.name || 'Unknown'}
-						</p>
-					</div>
-
-					<div class="space-y-2">
-						<div class="text-muted-foreground flex items-center gap-2 text-sm font-medium">
-							<Hash class="h-4 w-4" />
-							User ID
-						</div>
-						<p
-							class="bg-muted/50 text-card-foreground rounded-md px-3 py-2 font-mono text-sm break-all"
-						>
-							{session.user.id}
-						</p>
-					</div>
-				</div>
-			</div>
-
-			<!-- API Access Card -->
-			{#if accessToken}
-				<div class="border-border bg-card rounded-lg border p-6 shadow-sm">
-					<div class="mb-4 flex items-center gap-3">
-						<div class="bg-accent/10 rounded-lg p-2">
-							<Key class="text-accent-foreground h-5 w-5" />
-						</div>
-						<h2 class="text-card-foreground text-xl font-semibold">API Access</h2>
-					</div>
-
-					<div class="space-y-2">
-						<div class="text-muted-foreground flex items-center gap-2 text-sm font-medium">
-							<Key class="h-4 w-4" />
-							Access Token
-						</div>
-						<div class="bg-muted/50 rounded-md p-3">
-							<p class="text-card-foreground font-mono text-xs break-all">
-								{accessToken.substring(0, 40)}...
-							</p>
-							<p class="text-muted-foreground mt-2 text-xs">
-								This token can be used to make authenticated API calls to Battle.net services.
-							</p>
-						</div>
-					</div>
-				</div>
-			{/if}
-		</div>
-	{:else}
-		<!-- Not Signed In State -->
-		<div class="py-12 text-center">
-			<div class="bg-muted/50 mx-auto mb-6 w-fit rounded-full p-4">
-				<User class="text-muted-foreground h-12 w-12" />
-			</div>
-			<h2 class="text-foreground mb-2 text-2xl font-semibold">Sign In Required</h2>
-			<p class="text-muted-foreground mx-auto mb-6 max-w-md">
-				Please sign in with your Battle.net account to view your profile information and access API
-				features.
+<main class="container mx-auto max-w-5xl px-4 py-8">
+	{#if !session?.user}
+		<header class="page-header">
+			<p class="page-eyebrow">Your profile</p>
+			<h1 class="page-title">Your characters, teams and guilds in one place.</h1>
+			<p class="page-lede">
+				Sign in with Battle.net to see your characters with their Mythic+ scores, the teams you
+				saved and your guilds. They are also one click away in the menu at the top of every page.
 			</p>
-			<Button
-				onclick={() => signIn('battlenet')}
-				class="bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-md transition-all duration-200 hover:from-blue-700 hover:to-blue-800 hover:shadow-lg"
-			>
-				<LogIn class="mr-2 h-4 w-4" />
-				Sign in with Battle.net
+			<div>
+				<Button
+					onclick={() => {
+						track('sign_in_click', 'profile');
+						void signIn('battlenet');
+					}}
+				>
+					<LogIn class="mr-2 h-4 w-4" />
+					Sign in with Battle.net
+				</Button>
+			</div>
+		</header>
+	{:else}
+		<header class="page-header">
+			<p class="page-eyebrow">Your profile</p>
+			<h1 class="page-title">
+				{tagName}{#if tagNumber}<span class="tag-number">#{tagNumber}</span>{/if}
+			</h1>
+			<p class="page-lede">
+				Your characters, saved teams and guilds. The same list opens from your name at the top of
+				every page.
+			</p>
+		</header>
+
+		{#if data.loadFailed}
+			<p class="notice" role="alert">
+				Your characters and teams didn't load. Reload the page to try again.
+			</p>
+		{/if}
+
+		{#if account}
+			<section class="section" id="characters" aria-labelledby="characters-heading">
+				<div class="section-head">
+					<h2 class="section-title" id="characters-heading">Characters</h2>
+					<button type="button" class="text-btn" onclick={refreshRoster} disabled={refreshing}>
+						<RefreshCw size={14} aria-hidden="true" class={refreshing ? 'spin' : ''} />
+						{refreshing ? 'Reading Battle.net…' : 'Refresh from Battle.net'}
+					</button>
+				</div>
+				{#if refreshFailed}
+					<p class="notice" role="alert">Battle.net didn't answer. Try again in a minute.</p>
+				{/if}
+				{#if account.characters.length}
+					<ul class="cards">
+						{#each account.characters as character (character.href)}
+							<li>
+								<a class="card" href={character.href}>
+									<span class="card-top">
+										<span class="card-name" style:color={classColorVar(character.className)}
+											>{character.name}</span
+										>
+										{#if character.score}
+											<span class="card-score">{score(character.score)}</span>
+										{/if}
+									</span>
+									<span class="card-detail"
+										>{character.realmName} · {character.region.toUpperCase()}</span
+									>
+									<span class="card-detail">
+										{[character.className, `Level ${character.level}`].filter(Boolean).join(' · ')}
+									</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="empty">
+						No characters yet. They are read from Battle.net when you sign in; refresh if you just
+						made one.
+					</p>
+				{/if}
+			</section>
+
+			<section class="section" id="teams" aria-labelledby="teams-heading">
+				<div class="section-head">
+					<h2 class="section-title" id="teams-heading">Saved teams</h2>
+					<a class="text-btn" href="/team"><Plus size={14} aria-hidden="true" /> New team</a>
+				</div>
+				{#if account.teams.length}
+					<ul class="cards">
+						{#each account.teams as team (team.code)}
+							<li>
+								<a class="card" href={team.path}>
+									<span class="card-top">
+										<span class="card-name"
+											><Users size={14} class="card-icon" aria-hidden="true" />{team.name}</span
+										>
+									</span>
+									<span class="card-detail">
+										{players(team.members.length)}{team.level ? ` · +${team.level}` : ''}
+									</span>
+									<span class="card-detail">mrmythical.com{team.path}</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="empty">
+						Save a group in the <a class="inline-link" href="/team">team planner</a> and it gets a short
+						link that stays the same all season.
+					</p>
+				{/if}
+			</section>
+
+			<section class="section" id="guilds" aria-labelledby="guilds-heading">
+				<div class="section-head">
+					<h2 class="section-title" id="guilds-heading">Guilds</h2>
+					<a class="text-btn" href="/guild">Look up a guild</a>
+				</div>
+				{#if account.guilds.length}
+					<ul class="cards">
+						{#each account.guilds as guild (guild.href)}
+							<li>
+								<a class="card" href={guild.href}>
+									<span class="card-top">
+										<span class="card-name"
+											><Shield size={14} class="card-icon" aria-hidden="true" />{guild.name}</span
+										>
+									</span>
+									<span class="card-detail">{guild.realmName} · {guild.region.toUpperCase()}</span>
+									<span class="card-detail">{guild.characters} of your characters</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="empty">None of your characters are in a guild yet.</p>
+				{/if}
+			</section>
+
+			<section class="section" id="discord" aria-labelledby="discord-heading">
+				<h2 class="section-title" id="discord-heading">Discord</h2>
+				{#if account.discordLinked}
+					<p class="body">
+						Your Discord account is linked. Run <code>/goals</code> to see your score goals, and you
+						get your plan by message at each weekly reset (<code>/remind</code> turns that off).
+					</p>
+				{:else}
+					<p class="body">
+						Run <code>/link</code> with the Mr. Mythical bot and open the link it sends while signed
+						in here. Then <code>/goals</code> shows your score goals in Discord.
+					</p>
+				{/if}
+				<p class="links">
+					<a class="inline-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
+						>Join the Mr. Mythical Discord</a
+					>
+					{#if data.discordInstallUrl}
+						·
+						<a
+							class="inline-link"
+							href={data.discordInstallUrl}
+							target="_blank"
+							rel="noopener noreferrer">Add the bot to your server</a
+						>
+					{/if}
+				</p>
+			</section>
+		{/if}
+
+		<section class="section" id="support" aria-labelledby="support-heading">
+			<h2 class="section-title" id="support-heading">Supporter</h2>
+			{#if data.supporter}
+				<p class="body">Thanks for supporting the site. You see no ads while signed in.</p>
+				<p class="links"><a class="inline-link" href="/support">Manage on the support page</a></p>
+			{:else}
+				<p class="body">
+					Every tool is free. Supporters on Patreon keep it that way and browse without ads.
+				</p>
+				<p class="links"><a class="inline-link" href="/support">Go ad-free</a></p>
+			{/if}
+		</section>
+
+		<div class="signout">
+			<Button variant="outline" onclick={handleSignOut} disabled={signingOut}>
+				<LogOut class="mr-2 h-4 w-4" />
+				{signingOut ? 'Signing out…' : 'Sign out'}
 			</Button>
 		</div>
 	{/if}
-</div>
+</main>
+
+<Footer />
+
+<style>
+	.page-header {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		max-width: 72ch;
+		padding-bottom: clamp(20px, 3vw, 32px);
+	}
+
+	.page-eyebrow {
+		font-family: var(--font-body);
+		font-size: 0.75rem;
+		font-weight: 500;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: hsl(var(--link));
+		margin: 0;
+	}
+
+	.page-title {
+		font-family: var(--font-heading);
+		font-size: clamp(1.75rem, 4vw, 2.5rem);
+		font-weight: 700;
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+		color: hsl(var(--foreground));
+		margin: 0;
+	}
+
+	.tag-number {
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.page-lede {
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+		line-height: 1.6;
+		color: hsl(var(--muted-foreground));
+		margin: 0;
+	}
+
+	.section {
+		padding: 24px 0;
+		border-top: 1px solid hsl(var(--border));
+		scroll-margin-top: 72px;
+	}
+
+	.section-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
+		margin-bottom: 12px;
+	}
+
+	.section-title {
+		font-family: var(--font-heading);
+		font-size: 1.25rem;
+		font-weight: 700;
+		margin: 0 0 8px;
+	}
+
+	.section-head .section-title {
+		margin: 0;
+	}
+
+	.text-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: hsl(var(--link));
+		text-decoration: none;
+		cursor: pointer;
+	}
+
+	.text-btn:hover {
+		text-decoration: underline;
+	}
+
+	.text-btn:disabled {
+		cursor: progress;
+		opacity: 0.75;
+	}
+
+	.text-btn :global(.spin) {
+		animation: spin 1s linear infinite;
+	}
+
+	.cards {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+		gap: 8px;
+	}
+
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		height: 100%;
+		padding: 10px 14px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 8px;
+		background: hsl(var(--card));
+		color: hsl(var(--foreground));
+		text-decoration: none;
+		transition: border-color 150ms cubic-bezier(0.25, 1, 0.5, 1);
+	}
+
+	.card:hover {
+		border-color: hsl(var(--foreground));
+	}
+
+	.card:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
+	}
+
+	.card-top {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.card-name {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		font-family: var(--font-heading);
+		font-size: 1rem;
+		font-weight: 700;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.card :global(.card-icon) {
+		flex: 0 0 auto;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.card-score {
+		font-family: var(--font-body);
+		font-size: 0.9rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.card-detail {
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.empty,
+	.body {
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+		line-height: 1.6;
+		color: hsl(var(--muted-foreground));
+		margin: 0;
+		max-width: 72ch;
+	}
+
+	.links {
+		margin: 8px 0 0;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.inline-link {
+		color: hsl(var(--link));
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	code {
+		font-size: 0.875em;
+		padding: 1px 5px;
+		border-radius: 4px;
+		background: hsl(var(--secondary));
+		color: hsl(var(--foreground));
+	}
+
+	.notice {
+		margin: 0 0 12px;
+		padding: 10px 14px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 8px;
+		background: hsl(var(--secondary));
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+	}
+
+	.signout {
+		padding: 24px 0 8px;
+		border-top: 1px solid hsl(var(--border));
+	}
+
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.card {
+			transition: none;
+		}
+
+		.text-btn :global(.spin) {
+			animation: none;
+		}
+	}
+</style>

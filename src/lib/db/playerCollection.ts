@@ -232,6 +232,46 @@ export interface CharacterRanks {
 	spec: { rank: number; of: number; className: string; specName: string } | null;
 }
 
+export interface KnownScore {
+	score: number | null;
+	className: string | null;
+}
+
+/** Latest stored scores for these characters, keyed `region:realm:name` (lowercase). */
+export function knownScores(
+	keys: CharacterKey[],
+	db: UserDb = getUserDb()
+): Promise<Map<string, KnownScore>> {
+	return dbOperation('knownScores', async () => {
+		const found = new Map<string, KnownScore>();
+		if (keys.length === 0) return found;
+		const k = knownCharacters;
+		const rows = await db
+			.select({
+				region: k.region,
+				realm: k.realm,
+				name: k.name,
+				score: k.score,
+				className: k.className
+			})
+			.from(k)
+			.where(
+				or(
+					...keys.map((key) =>
+						and(eq(k.region, key.region), eq(k.realm, key.realm), eq(k.name, key.name))
+					)
+				)
+			);
+		for (const row of rows) {
+			found.set(`${row.region}:${row.realm}:${row.name}`, {
+				score: row.score,
+				className: row.className
+			});
+		}
+		return found;
+	});
+}
+
 /**
  * Rank among tracked characters with a score: on the realm, and among the
  * same spec in the region. `score` is the character's current score.

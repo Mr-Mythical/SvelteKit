@@ -92,6 +92,13 @@
 			"when": 1796626031016,
 			"tag": "0012_add_guilds_and_teams",
 			"breakpoints": true
+		},
+		{
+			"idx": 13,
+			"version": "7",
+			"when": 1796631308298,
+			"tag": "0013_add_search_indexes",
+			"breakpoints": true
 		}
 	]
 }

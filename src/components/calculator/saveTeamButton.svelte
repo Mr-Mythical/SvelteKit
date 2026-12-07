@@ -8,6 +8,7 @@
 	import type { SavedTeamSummary } from '$lib/calculations/savedTeam';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
+	import { accountChanged } from '$lib/account/accountStore.svelte';
 
 	interface Props {
 		/** Member keys, `region:realm:name`. */
@@ -39,6 +40,7 @@
 				| null;
 			if (!response.ok || !body?.path) return body?.error ?? FAILED;
 			track('team_saved', kind);
+			accountChanged();
 			await goto(body.path);
 			toast.success('Saved. This link stays the same all season.');
 			return null;
