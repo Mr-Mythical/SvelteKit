@@ -24,7 +24,13 @@ export const USAGE_EVENTS = [
 	/** Server-side: a Discord account was linked to a site account. */
 	'discord_link',
 	/** Server-side: a weekly reset message was delivered by DM. */
-	'discord_reminder'
+	'discord_reminder',
+	/** Click on "Connect Patreon". */
+	'patreon_connect_click',
+	/** Server-side: a Patreon account was connected; label is `supporter` or `not_supporter`. */
+	'patreon_linked',
+	/** A team plan was loaded; label is the number of members. */
+	'team_plan'
 ] as const;
 
 export type UsageEventName = (typeof USAGE_EVENTS)[number];

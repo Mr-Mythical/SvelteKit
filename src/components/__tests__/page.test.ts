@@ -4,6 +4,7 @@ import Page from '../../routes/+page.svelte';
 
 const homeData = {
 	session: null,
+	supporter: false,
 	validation: {
 		upgrade_picks_pct: 96.4,
 		upgrade_size_error_pct: 0.41,

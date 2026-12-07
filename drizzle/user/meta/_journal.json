@@ -57,6 +57,13 @@
 			"when": 1796615918684,
 			"tag": "0007_add_discord_links",
 			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "7",
+			"when": 1796617170256,
+			"tag": "0008_add_patreon_links",
+			"breakpoints": true
 		}
 	]
 }

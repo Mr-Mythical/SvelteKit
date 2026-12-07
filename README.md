@@ -8,6 +8,8 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 - **Raid analytics** (`/raid`) — boss-by-boss log browsing, top-player leaderboards, healer-comp filtering, death hotspots, damage/healing/cast charts.
 - **Score goals** — signed-in players save a target score per character; the calculator shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
 - **Usage counters** — anonymous daily totals of page views, outbound clicks and key actions (`analytics_daily`, `/api/usage`, `$lib/analytics`). No visitor identifiers are stored. Run `npm run usage:report [days]` to print them.
+- **Team planner** (`/team`) — up to five characters and a key level; dungeons ranked by total score gained across the group, shareable by link (`/api/team-plan`).
+- **Supporters** (`/support`) — connect Patreon; active patrons of the campaign get no ads. No feature is gated. See [Supporters](#supporters).
 - **Discord bot** — slash commands answered by `/api/discord/interactions` using the same server-side calculations as the site, plus a weekly reset message. See [Discord bot](#discord-bot).
 - **Account features** — Battle.net OAuth sign-in, recent characters/reports, persisted calculator state.
 
@@ -53,7 +55,7 @@ npm run test         # vitest
 npm run build        # production build
 ```
 
-Set `DATABASE_USER_URL`, `AUTH_BATTLENET_ID`, `AUTH_BATTLENET_SECRET`, and `AUTH_SECRET` in `.env` for local dev. The `DISCORD_*` variables are optional; without them the bot endpoints return 503.
+Set `DATABASE_USER_URL`, `AUTH_BATTLENET_ID`, `AUTH_BATTLENET_SECRET`, and `AUTH_SECRET` in `.env` for local dev. The `DISCORD_*` and `PATREON_*` variables are optional; without them the bot endpoints return 503 and Patreon connect is hidden.
 
 ## Discord bot
 
@@ -84,6 +86,16 @@ while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
 ```
 
 Discord only delivers the DM to users who share a server with the bot and allow DMs from it.
+
+## Supporters
+
+Supporter status only removes ads (the AdSense loader and the banner in the root layout). Every tool stays free for everyone.
+
+1. Register an API client at Patreon (Creators → Developers) with redirect URI `https://mrmythical.com/api/patreon/callback`.
+2. Set `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET` and `PATREON_CAMPAIGN_ID` in the Cloudflare Pages environment. Without them `/support` hides the connect button.
+3. Apply `drizzle/user/0008_add_patreon_links.sql`.
+
+A user counts as a supporter while Patreon reports `active_patron` on that campaign. The status is stored and re-checked in the background at most once a day; `/support` has a "Check again" button for someone who just pledged. The Discord role and polls mentioned on `/support` are Patreon's own features and are configured there.
 
 ## Deployment
 

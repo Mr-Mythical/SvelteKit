@@ -306,3 +306,30 @@ export const discordLinkCodes = pgTable('discord_link_codes', {
 	discordUsername: text('discord_username').notNull(),
 	expiresAt: timestamp('expires_at', { mode: 'date' }).notNull()
 });
+
+// =============================================================================
+// SUPPORTERS (PATREON)
+// =============================================================================
+
+// A site account's connected Patreon account and whether it currently supports
+// the campaign. Supporters get no ads; no feature depends on this.
+export const patreonLinks = pgTable(
+	'patreon_links',
+	{
+		userId: text('userId')
+			.notNull()
+			.primaryKey()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		patreonUserId: text('patreon_user_id').notNull(),
+		patronStatus: text('patron_status'),
+		isSupporter: boolean('is_supporter').default(false).notNull(),
+		accessToken: text('access_token').notNull(),
+		refreshToken: text('refresh_token'),
+		tokenExpiresAt: timestamp('token_expires_at', { mode: 'date' }),
+		checkedAt: timestamp('checked_at', { mode: 'date' }).defaultNow().notNull(),
+		linkedAt: timestamp('linked_at', { mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => ({
+		patreonIdx: uniqueIndex('idx_patreon_links_patreon_user').on(table.patreonUserId)
+	})
+);

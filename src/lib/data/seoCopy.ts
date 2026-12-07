@@ -11,6 +11,16 @@ export const PAGE_SEO = {
 		description:
 			'Set a target Mythic+ rating and see the keystones that get you there. Import a character and share the plan.'
 	},
+	team: {
+		title: 'Mythic+ Team Planner | Mr. Mythical',
+		description:
+			'Add up to five characters and see which dungeons give your group the most Mythic+ score at a key level. Share the plan by link.'
+	},
+	support: {
+		title: 'Support Mr. Mythical | Go Ad-Free',
+		description:
+			'Every Mr. Mythical tool is free. Support the site on Patreon, connect your account, and browse without ads.'
+	},
 	gearing: {
 		title: 'Farm Priority | Mr. Mythical',
 		description:

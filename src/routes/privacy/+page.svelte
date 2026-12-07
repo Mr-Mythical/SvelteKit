@@ -44,6 +44,12 @@
 			<code>/unlink</code> command deletes it.
 		</p>
 
+		<p class="mt-4">
+			If you connect Patreon, we store your Patreon user ID, whether you have an active pledge to
+			Mr. Mythical, and the access tokens Patreon issues so we can re-check that. We use it only to
+			switch ads off for supporters. Disconnecting on the Support page deletes it.
+		</p>
+
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>
 		<p>This information is used to:</p>
 

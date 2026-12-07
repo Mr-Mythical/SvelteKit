@@ -323,6 +323,32 @@
 							{/if}
 						</div>
 
+						{#if goal.history.length > 1}
+							<details class="goal-history">
+								<summary>Weekly history</summary>
+								<table class="history-table tabular">
+									<thead>
+										<tr
+											><th scope="col">Week of</th><th scope="col">Score</th><th scope="col"
+												>Gain</th
+											></tr
+										>
+									</thead>
+									<tbody>
+										{#each goal.history as week (week.weekStart)}
+											<tr>
+												<td>{shortDate(week.weekStart)}</td>
+												<td>{week.startScore.toFixed(0)} → {week.endScore.toFixed(0)}</td>
+												<td class:up={week.gain > 0}>
+													{week.gain > 0 ? `+${week.gain.toFixed(0)}` : '0'}
+												</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							</details>
+						{/if}
+
 						{#if !reached}
 							<div class="goal-plan">
 								<span class="plan-label">Keys to time</span>
@@ -607,6 +633,41 @@
 
 	.goal-week.up,
 	.goal-reached {
+		color: hsl(var(--link));
+		font-weight: 500;
+	}
+
+	.goal-history summary {
+		width: fit-content;
+		cursor: pointer;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.goal-history summary:hover {
+		color: hsl(var(--foreground));
+	}
+
+	.history-table {
+		margin-top: 8px;
+		border-collapse: collapse;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+	}
+
+	.history-table th {
+		text-align: left;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.history-table th,
+	.history-table td {
+		padding: 3px 20px 3px 0;
+	}
+
+	.history-table td.up {
 		color: hsl(var(--link));
 		font-weight: 500;
 	}

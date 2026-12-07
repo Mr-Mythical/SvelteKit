@@ -21,7 +21,18 @@ export interface ScoreGoal {
 	createdAt: string;
 	/** Progress in the current Mythic+ week, or null before the first check of the week. */
 	week: { gain: number; since: string } | null;
+	/** Past weeks with a recorded check, newest first. */
+	history: GoalWeekHistory[];
 }
+
+export interface GoalWeekHistory {
+	weekStart: string;
+	startScore: number;
+	endScore: number;
+	gain: number;
+}
+
+const MAX_HISTORY_WEEKS = 12;
 
 type GoalRow = typeof scoreGoals.$inferSelect;
 type WeekRow = typeof scoreGoalWeeks.$inferSelect;
@@ -30,7 +41,7 @@ function round1(n: number): number {
 	return Math.round(n * 10) / 10;
 }
 
-function toGoal(row: GoalRow, week: WeekRow | undefined): ScoreGoal {
+function toGoal(row: GoalRow, week: WeekRow | undefined, weeks: WeekRow[]): ScoreGoal {
 	return {
 		id: row.id,
 		region: row.region,
@@ -49,7 +60,17 @@ function toGoal(row: GoalRow, week: WeekRow | undefined): ScoreGoal {
 					gain: round1(week.endScore - week.baselineScore),
 					since: week.baselineAt.toISOString()
 				}
-			: null
+			: null,
+		history: weeks
+			.slice()
+			.sort((a, b) => b.weekStart.getTime() - a.weekStart.getTime())
+			.slice(0, MAX_HISTORY_WEEKS)
+			.map((w) => ({
+				weekStart: w.weekStart.toISOString(),
+				startScore: round1(w.baselineScore),
+				endScore: round1(w.endScore),
+				gain: round1(w.endScore - w.baselineScore)
+			}))
 	};
 }
 
@@ -87,8 +108,9 @@ export function listScoreGoals(userId: string, now: Date = new Date()): Promise<
 
 		return rows.map((row) => {
 			const start = weekStartFor(row.region, now).getTime();
-			const week = weeks.find((w) => w.goalId === row.id && w.weekStart.getTime() === start);
-			return toGoal(row, week);
+			const goalWeeks = weeks.filter((w) => w.goalId === row.id);
+			const week = goalWeeks.find((w) => w.weekStart.getTime() === start);
+			return toGoal(row, week, goalWeeks);
 		});
 	});
 }

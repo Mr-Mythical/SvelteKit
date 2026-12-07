@@ -85,11 +85,9 @@
 			class="relative mx-auto h-[90px] w-full max-w-[728px] overflow-hidden rounded-lg border-2 border-purple-500 bg-gradient-to-r from-purple-500/10 to-pink-500/10 shadow-lg"
 		>
 			<a
-				href="https://www.patreon.com/MrMythical"
-				target="_blank"
-				rel="noopener noreferrer"
+				href="/support"
 				class="flex h-full items-center justify-center gap-4 px-6 transition-transform hover:scale-105"
-				aria-label="Support Mr. Mythical on Patreon"
+				aria-label="Become a supporter and go ad-free"
 			>
 				<svg
 					class="h-10 w-10 flex-shrink-0 text-purple-600"
@@ -102,11 +100,10 @@
 				</svg>
 				<div class="text-left">
 					<p class="text-lg leading-tight font-bold text-purple-700 dark:text-purple-300">
-						Support on Patreon
+						Go ad-free
 					</p>
 					<p class="text-xs leading-tight text-gray-700 dark:text-gray-200">
-						Support Mr. Mythical on Patreon to help keep these free, open-source WoW utilities
-						accurate and up-to-date.
+						Every tool here is free. Supporters on Patreon keep it that way and browse without ads.
 					</p>
 				</div>
 			</a>
