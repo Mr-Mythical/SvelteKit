@@ -85,14 +85,6 @@ export const SITE_ROUTES: SiteRoute[] = [
 		});
 	}),
 	{
-		path: '/team',
-		lastmod: '2026-12-07',
-		changefreq: 'weekly',
-		priority: 0.85,
-		...PAGE_SEO.team,
-		inFeed: true
-	},
-	{
 		path: '/support',
 		lastmod: '2026-12-07',
 		changefreq: 'monthly',

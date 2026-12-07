@@ -14,7 +14,6 @@
 	const links = [
 		{ href: '/', label: 'Home' },
 		{ href: '/rating-calculator', label: 'Calculator' },
-		{ href: '/team', label: 'Team' },
 		{ href: '/gearing', label: 'Gearing' },
 		{ href: '/raid', label: 'Logs' },
 		{ href: '/raid/boss', label: 'Bosses' },

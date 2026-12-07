@@ -2,15 +2,12 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import { toast, Toaster } from 'svelte-sonner';
+	import { toast } from 'svelte-sonner';
 	import ArrowUp from '@lucide/svelte/icons/chevron-up';
 	import ArrowDown from '@lucide/svelte/icons/chevron-down';
 	import X from '@lucide/svelte/icons/x';
 	import LinkIcon from '@lucide/svelte/icons/link';
-	import SEO from '../../components/seo.svelte';
-	import Footer from '../../components/layout/footer.svelte';
-	import RealmCombobox from '../../components/combobox/realmCombobox.svelte';
-	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import RealmCombobox from '../combobox/realmCombobox.svelte';
 	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { myWowCharacters } from '$lib/data/myWowCharacters';
 	import { getClassColor } from '$lib/ui/classColors';
@@ -25,7 +22,7 @@
 		type TeamMember
 	} from '$lib/calculations/teamPlan';
 	import { KEYSTONE_SCORING } from '$lib/calculations/keystoneCalculations';
-	import type { TeamPlanResponse } from '../api/team-plan/+server';
+	import type { TeamPlanResponse } from '../../routes/api/team-plan/+server';
 
 	const MIN_LEVEL = KEYSTONE_SCORING.MIN_TIMED_LEVEL;
 	const MAX_LEVEL = KEYSTONE_SCORING.MAX_LEVEL_SEARCH;
@@ -74,15 +71,17 @@
 			: key;
 	}
 
+	/** Team state lives in `team` / `teamLevel`; the calculator's own params are left alone. */
 	function syncUrl() {
-		const params = new URLSearchParams();
-		for (const key of keys) params.append('m', key);
-		if (level !== null && keys.length > 0) params.set('level', String(level));
-		const query = params.toString();
 		try {
-			replaceState(query ? `/team?${query}` : '/team', {});
+			const url = new URL(window.location.href);
+			url.searchParams.delete('team');
+			url.searchParams.delete('teamLevel');
+			for (const key of keys) url.searchParams.append('team', key);
+			if (level !== null && keys.length > 0) url.searchParams.set('teamLevel', String(level));
+			replaceState(url.pathname + url.search + url.hash, {});
 		} catch (error) {
-			logClientError('team', 'Failed to update URL', error);
+			logClientError('teamPlanner', 'Failed to update URL', error);
 		}
 	}
 
@@ -111,7 +110,7 @@
 			track('team_plan', String(members.length));
 			syncUrl();
 		} catch (error) {
-			logClientError('team', 'Failed to load team plan', error);
+			logClientError('teamPlanner', 'Failed to load team plan', error);
 			toast.error('Could not load the team. Try again shortly.');
 		} finally {
 			loading = false;
@@ -157,23 +156,28 @@
 
 	async function copyLink() {
 		try {
-			await navigator.clipboard.writeText(window.location.href);
+			// Share only the team, not whatever is loaded in the calculator above.
+			const url = new URL(window.location.pathname, window.location.origin);
+			for (const key of keys) url.searchParams.append('team', key);
+			if (level !== null) url.searchParams.set('teamLevel', String(level));
+			url.hash = 'team';
+			await navigator.clipboard.writeText(url.toString());
 			track('share_link');
 			toast.success('Link copied.');
 		} catch (error) {
-			logClientError('team', 'Failed to copy link', error);
+			logClientError('teamPlanner', 'Failed to copy link', error);
 			toast.error('Could not copy the link.');
 		}
 	}
 
 	onMount(() => {
 		const fromUrl = page.url.searchParams
-			.getAll('m')
+			.getAll('team')
 			.map(parseMemberKey)
 			.filter((m) => m !== null)
 			.map(memberKey);
 		keys = Array.from(new Set(fromUrl)).slice(0, MAX_TEAM_SIZE);
-		const urlLevel = Number(page.url.searchParams.get('level'));
+		const urlLevel = Number(page.url.searchParams.get('teamLevel'));
 		if (Number.isInteger(urlLevel) && urlLevel >= MIN_LEVEL && urlLevel <= MAX_LEVEL) {
 			level = urlLevel;
 		}
@@ -182,20 +186,17 @@
 	});
 </script>
 
-<SEO title={PAGE_SEO.team.title} description={PAGE_SEO.team.description} />
-
-<main class="container mx-auto px-4 py-8">
-	<header class="page-header">
-		<p class="page-eyebrow">Team planner</p>
-		<h1 class="page-title">See which keys lift your whole group.</h1>
-		<p class="page-lede">
-			Add up to five characters, pick a key level, and get the dungeons ranked by total Mythic+
-			score gained. Share the link with your group.
+<section class="team-planner" id="team" aria-labelledby="team-heading">
+	<header class="team-header">
+		<h2 id="team-heading" class="team-title">Team planner</h2>
+		<p class="team-lede">
+			Add up to five characters, pick a key level, and see the dungeons ranked by total score gained
+			across the group. Share the link with your group.
 		</p>
 	</header>
 
 	<section class="team" aria-label="Team members">
-		<h2 class="col-label">Team ({keys.length}/{MAX_TEAM_SIZE})</h2>
+		<h3 class="col-label">Team ({keys.length}/{MAX_TEAM_SIZE})</h3>
 
 		{#if keys.length > 0}
 			<ul class="member-list">
@@ -293,7 +294,7 @@
 		<section class="plan" aria-labelledby="plan-heading">
 			<div class="plan-head">
 				<div class="plan-summary">
-					<h2 id="plan-heading" class="col-label">Best keys for the group</h2>
+					<h3 id="plan-heading" class="col-label">Best keys for the group</h3>
 					{#if top}
 						<p class="plan-answer">
 							At <strong>+{level}</strong>, run <strong>{top.dungeon}</strong> first:
@@ -374,21 +375,31 @@
 	{:else if keys.length === 0}
 		<p class="empty">Add a character to start. The plan appears here.</p>
 	{/if}
-
-	<Toaster richColors />
-</main>
-<Footer />
+</section>
 
 <style>
-	.page-header {
+	.team-planner {
+		margin-block: clamp(28px, 4vw, 48px);
+		scroll-margin-top: 80px;
+	}
+
+	.team-header {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
 		max-width: 72ch;
-		padding-bottom: clamp(20px, 3vw, 32px);
+		padding-bottom: 16px;
 	}
 
-	.page-eyebrow,
+	.team-title {
+		font-family: var(--font-heading);
+		font-size: clamp(1.375rem, 3vw, 1.75rem);
+		font-weight: 700;
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+		margin: 0;
+	}
+
 	.col-label,
 	.field-label {
 		font-family: var(--font-body);
@@ -396,32 +407,15 @@
 		font-weight: 500;
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
-		margin: 0;
-	}
-
-	.page-eyebrow {
-		color: hsl(var(--link));
-	}
-
-	.col-label,
-	.field-label {
 		color: hsl(var(--muted-foreground));
+		margin: 0;
 	}
 
 	.field-label {
 		font-size: 0.6875rem;
 	}
 
-	.page-title {
-		font-family: var(--font-heading);
-		font-size: clamp(1.75rem, 4vw, 2.5rem);
-		font-weight: 700;
-		line-height: 1.08;
-		letter-spacing: -0.02em;
-		margin: 0;
-	}
-
-	.page-lede,
+	.team-lede,
 	.empty,
 	.footnote {
 		font-family: var(--font-body);

@@ -3,6 +3,7 @@
 	import ScoreExplanation from '../../components/calculator/scoreExplanation.svelte';
 	import ApiForm from '../../components/calculator/apiForm.svelte';
 	import GoalTracker from '../../components/calculator/goalTracker.svelte';
+	import TeamPlanner from '../../components/calculator/teamPlanner.svelte';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
 	import { Toaster } from 'svelte-sonner';
@@ -99,7 +100,8 @@
 		<h1 class="page-title">Mythic+ score calculator.</h1>
 		<p class="page-lede">
 			Calculate the keystones to reach your target Mythic+ score, plan dungeon runs, and share your
-			setup by URL.
+			setup by URL. Playing as a group?
+			<a class="page-link" href="#team">Plan keys for your team.</a>
 		</p>
 	</header>
 	{#if data.goals.length > 0}
@@ -109,6 +111,7 @@
 		<KeystoneTable />
 		<GoalTracker initialGoals={data.goals} />
 	{/if}
+	<TeamPlanner />
 	<ScoreExplanation />
 	<ApiForm data={data.form} />
 	<section class="mt-12">
@@ -153,6 +156,12 @@
 		letter-spacing: -0.02em;
 		color: hsl(var(--foreground));
 		margin: 0;
+	}
+
+	.page-link {
+		color: hsl(var(--link));
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 
 	.page-lede {

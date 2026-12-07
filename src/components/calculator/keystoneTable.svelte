@@ -65,12 +65,31 @@
 	let lastUrlScore = '';
 	let isMounted = $state(false);
 
+	// The team planner below keeps its own state in `team` / `teamLevel`. Those
+	// are not part of the calculator's saved state and must survive a restore.
+	const TEAM_PARAMS = ['team', 'teamLevel'];
+
+	function withoutTeamParams(search: string): string {
+		const params = new URLSearchParams(search);
+		for (const name of TEAM_PARAMS) params.delete(name);
+		return params.toString();
+	}
+
+	function withCurrentTeamParams(savedParams: string): string {
+		const params = new URLSearchParams(withoutTeamParams(savedParams));
+		const current = new URLSearchParams(window.location.search);
+		for (const name of TEAM_PARAMS) {
+			for (const value of current.getAll(name)) params.append(name, value);
+		}
+		return params.toString();
+	}
+
 	function updateAndSaveUrl(currentUrl: URL, context: string) {
 		try {
 			replaceState(currentUrl.pathname + currentUrl.search, {});
 
 			if (page.data.session?.user) {
-				const newUrlParams = currentUrl.search.substring(1);
+				const newUrlParams = withoutTeamParams(currentUrl.search);
 				if (newUrlParams.length > 0) {
 					currentState.save(newUrlParams);
 				}
@@ -423,7 +442,7 @@
 						if (savedState.urlParams) {
 							// Simply update the URL parameters using replaceState (consistent with other URL updates)
 							const newUrl = new URL(window.location.href);
-							newUrl.search = savedState.urlParams;
+							newUrl.search = withCurrentTeamParams(savedState.urlParams);
 							replaceState(newUrl.pathname + newUrl.search, {});
 
 							const params = new URLSearchParams(savedState.urlParams);
@@ -483,7 +502,7 @@
 					if (savedState.urlParams) {
 						// Simply navigate to the saved URL parameters
 						const newUrl = new URL(window.location.href);
-						newUrl.search = savedState.urlParams;
+						newUrl.search = withCurrentTeamParams(savedState.urlParams);
 						await goto(newUrl.pathname + newUrl.search, { replaceState: true, noScroll: true });
 
 						// After URL navigation, manually process the URL parameters to update DOM

@@ -9,12 +9,7 @@ export const PAGE_SEO = {
 	calculator: {
 		title: 'Mythic+ Score Calculator | Mr. Mythical',
 		description:
-			'Set a target Mythic+ rating and see the keystones that get you there. Import a character and share the plan.'
-	},
-	team: {
-		title: 'Mythic+ Team Planner | Mr. Mythical',
-		description:
-			'Add up to five characters and see which dungeons give your group the most Mythic+ score at a key level. Share the plan by link.'
+			'Set a target Mythic+ rating and see the keystones that get you there. Import a character, plan keys for your group, and share the plan.'
 	},
 	support: {
 		title: 'Support Mr. Mythical | Go Ad-Free',
