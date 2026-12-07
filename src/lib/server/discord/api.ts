@@ -52,3 +52,34 @@ export async function sendDirectMessage(
 	});
 	return messageResponse.ok;
 }
+
+/**
+ * Post to a server channel as the bot. Returns Discord's status: 403 when the
+ * bot may not post there, 404 when the channel (or the bot's access) is gone.
+ */
+export async function sendChannelMessage(
+	botToken: string,
+	channelId: string,
+	message: DiscordMessage
+): Promise<{ ok: boolean; status: number }> {
+	const response = await fetch(`${API}/channels/${channelId}/messages`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', Authorization: `Bot ${botToken}` },
+		body: body(message)
+	});
+	return { ok: response.ok, status: response.status };
+}
+
+/** View channels, send messages, embed links: what posting a leaderboard needs. */
+const INSTALL_PERMISSIONS = 1024 + 2048 + 16384;
+
+/** "Add to Discord" link for server admins; null when the bot is not configured. */
+export function discordInstallUrl(applicationId: string | undefined): string | null {
+	if (!applicationId || !/^\d{5,25}$/.test(applicationId)) return null;
+	const params = new URLSearchParams({
+		client_id: applicationId,
+		scope: 'bot applications.commands',
+		permissions: String(INSTALL_PERMISSIONS)
+	});
+	return `https://discord.com/oauth2/authorize?${params}`;
+}

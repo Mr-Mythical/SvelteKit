@@ -19,6 +19,7 @@ import { hiddenFilter } from './playerCollection';
 import type { CharacterKey, UserDb } from './characterSnapshots';
 import type { BestRun } from '$lib/calculations/goalPlan';
 import type { FetchedGuild, GuildKey } from '$lib/server/guildRoster';
+import type { GuildMemberData } from '$lib/calculations/guildView';
 import type { SeasonProfile } from '$lib/server/seasonProfile';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 
@@ -232,6 +233,34 @@ export function countStaleMembers(
 	});
 }
 
+/**
+ * Set the last attempt of claimed members whose lookup failed, so they come
+ * due again at a chosen time rather than a full refresh interval later.
+ */
+export function releaseClaims(
+	members: CharacterKey[],
+	attemptedAt: Date,
+	db: UserDb = getUserDb()
+): Promise<void> {
+	return dbOperation('releaseClaims', async () => {
+		if (members.length === 0) return;
+		await db
+			.update(knownCharacters)
+			.set({ runsCheckedAt: attemptedAt })
+			.where(
+				or(
+					...members.map((m) =>
+						and(
+							eq(knownCharacters.region, m.region),
+							eq(knownCharacters.realm, m.realm),
+							eq(knownCharacters.name, m.name)
+						)
+					)
+				)
+			);
+	});
+}
+
 export interface MemberLookup {
 	member: ClaimedMember;
 	/** Null when Battle.net has no Mythic+ profile for the character this season. */
@@ -310,20 +339,8 @@ export function saveMemberLookups(
 	});
 }
 
-export interface GuildMemberRow {
-	realm: string;
-	name: string;
-	displayName: string;
-	className: string | null;
-	specName: string | null;
-	level: number;
-	rank: number;
-	score: number | null;
-	runs: BestRun[] | null;
-	checkedAt: Date | null;
-	/** This week's (or the given week's) score row, when recorded. */
-	week: { baselineScore: number; baselineAt: Date; endScore: number } | null;
-}
+/** A member with known score, runs and the score row of the requested week. */
+export type GuildMemberRow = GuildMemberData;
 
 /** Every visible member with known score, runs and the score row for `weekStart`. */
 export function getGuildMemberRows(
@@ -343,7 +360,8 @@ export function getGuildMemberRows(
 				specName: knownCharacters.specName,
 				score: knownCharacters.score,
 				runs: knownCharacters.runs,
-				checkedAt: knownCharacters.runsCheckedAt,
+				lookedUpAt: knownCharacters.runsAt,
+				attemptedAt: knownCharacters.runsCheckedAt,
 				baselineScore: characterScoreWeeks.baselineScore,
 				baselineAt: characterScoreWeeks.baselineAt,
 				endScore: characterScoreWeeks.endScore
@@ -379,7 +397,8 @@ export function getGuildMemberRows(
 			rank: r.rank,
 			score: r.score,
 			runs: (r.runs as BestRun[] | null) ?? null,
-			checkedAt: r.checkedAt,
+			lookedUpAt: r.lookedUpAt,
+			attemptedAt: r.attemptedAt,
 			week:
 				r.baselineScore !== null && r.endScore !== null && r.baselineAt !== null
 					? { baselineScore: r.baselineScore, baselineAt: r.baselineAt, endScore: r.endScore }

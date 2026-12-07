@@ -101,6 +101,14 @@ export const SITE_ROUTES: SiteRoute[] = [
 		inFeed: true
 	},
 	{
+		path: '/guild',
+		lastmod: '2026-12-07',
+		changefreq: 'weekly',
+		priority: 0.8,
+		...PAGE_SEO.guild,
+		inFeed: true
+	},
+	{
 		path: '/support',
 		lastmod: '2026-12-07',
 		changefreq: 'monthly',

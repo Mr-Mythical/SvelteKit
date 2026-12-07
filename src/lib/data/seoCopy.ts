@@ -21,6 +21,11 @@ export const PAGE_SEO = {
 		description:
 			'Look up any World of Warcraft character: Mythic+ score, the next keys to run, the biggest gear upgrade to farm, and missing enchants or gems.'
 	},
+	guild: {
+		title: 'WoW Guild Mythic+ Leaderboard | Mr. Mythical',
+		description:
+			"Look up any World of Warcraft guild: a Mythic+ leaderboard for every max-level member, this week's biggest gains, and the keys that help the most members."
+	},
 	support: {
 		title: 'Support Mr. Mythical | Go Ad-Free',
 		description:

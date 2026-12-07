@@ -10,6 +10,15 @@ describe('normalizePath', () => {
 	it('collapses report codes into one path', () => {
 		expect(normalizePath('/raid/logs=aBcD1234')).toBe('/raid/logs');
 	});
+
+	it('collapses character, guild and saved team pages', () => {
+		expect(normalizePath('/character/eu/tarren-mill/thrall')).toBe('/character/page');
+		expect(normalizePath('/character/eu/tarren-mill/thrall/card.png')).toBe('/character/page');
+		expect(normalizePath('/guild/eu/tarren-mill/pugs-anonymous/')).toBe('/guild/page');
+		expect(normalizePath('/t/x7k2')).toBe('/t/team');
+		expect(normalizePath('/character')).toBe('/character');
+		expect(normalizePath('/guild')).toBe('/guild');
+	});
 });
 
 describe('normalizeLabel', () => {

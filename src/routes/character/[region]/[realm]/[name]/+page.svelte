@@ -11,6 +11,7 @@
 	import { logClientError } from '$lib/clientLog';
 	import { planKeysForGoal } from '$lib/calculations/goalPlan';
 	import { memberKey } from '$lib/calculations/teamPlan';
+	import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
 	import {
 		characterPath,
 		dungeonRows,
@@ -38,6 +39,13 @@
 	const key = $derived(profile.key);
 
 	const classColor = $derived(getClassColor(armory.characterClass, 'inherit'));
+	const guildHref = $derived.by(() => {
+		const guild = armory.guild;
+		if (!guild) return null;
+		// Copies stored before the guild slug was kept fall back to the name.
+		const guildKey = guildKeyFrom(key.region, guild.realmSlug, guild.slug ?? guild.name);
+		return guildKey ? guildPath(guildKey) : null;
+	});
 	const specLine = $derived(
 		[armory.activeSpec, armory.characterClass].filter(Boolean).join(' ') || 'Unknown spec'
 	);
@@ -234,7 +242,11 @@
 				<span>{specLine}</span>
 				{#if armory.guild}
 					<span aria-hidden="true">·</span>
-					<span>&lt;{armory.guild.name}&gt;</span>
+					{#if guildHref}
+						<a class="guild-link" href={guildHref}>&lt;{armory.guild.name}&gt;</a>
+					{:else}
+						<span>&lt;{armory.guild.name}&gt;</span>
+					{/if}
 				{/if}
 				{#if armory.equippedItemLevel}
 					<span aria-hidden="true">·</span>
@@ -761,6 +773,22 @@
 		margin: 0;
 		font-size: 0.9375rem;
 		color: hsl(var(--muted-foreground));
+	}
+
+	.guild-link {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: hsl(var(--border));
+		text-underline-offset: 3px;
+	}
+
+	.guild-link:hover {
+		text-decoration-color: currentColor;
+	}
+
+	.guild-link:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
 	}
 
 	.score-block {

@@ -7,8 +7,10 @@ import {
 	claimStaleMembers,
 	countStaleMembers,
 	getGuild,
+	releaseClaims,
 	saveGuildRoster,
 	saveMemberLookups,
+	type ClaimedMember,
 	type GuildRow,
 	type MemberLookup
 } from '$lib/db/guilds';
@@ -22,27 +24,12 @@ import { currentSeasonId, lookupSeasonProfile } from './seasonProfile';
 export const ROSTER_FRESH_MS = 24 * 60 * 60 * 1000;
 /** A member's score and runs are looked up again after this long. */
 export const MEMBER_FRESH_MS = 12 * 60 * 60 * 1000;
+/** A failed lookup (rate limit, outage) is tried again after this long instead. */
+export const RETRY_AFTER_MS = 30 * 60 * 1000;
 /** Lookups per refresh call: stays well under Workers' subrequest limit. */
 export const REFRESH_BATCH = 20;
 /** Parallel Battle.net requests (Workers allow six open connections). */
 const CONCURRENCY = 5;
-
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
-
-/** Lowercase key from URL parts; null when they can't name a guild. */
-export function guildKeyFrom(region: string, realm: string, guild: string): GuildKey | null {
-	const r = region.toLowerCase();
-	if (!REGIONS.has(r)) return null;
-	const realmSlug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
-	const slug = guild.trim().toLowerCase().replace(/\s+/g, '-');
-	if (!/^[a-z0-9-]{1,64}$/.test(realmSlug)) return null;
-	if (!/^[\p{L}\p{N}'’-]{2,64}$/u.test(slug)) return null;
-	return { region: r, realm: realmSlug, slug };
-}
-
-export function guildPath(key: GuildKey): string {
-	return `/guild/${key.region}/${encodeURIComponent(key.realm)}/${encodeURIComponent(key.slug)}`;
-}
 
 export interface Readers {
 	profile: GameDataGet;
@@ -120,7 +107,11 @@ export interface RefreshProgress {
 	remaining: number;
 }
 
-/** Look up the next batch of members whose score is missing or old. */
+/**
+ * Look up the next batch of members whose score is missing or old. Members
+ * whose lookup fails count as due again after RETRY_AFTER_MS, so a page that
+ * keeps refreshing until nothing remains does not retry them in a loop.
+ */
 export async function refreshGuildMembers(
 	key: GuildKey,
 	limit: number = REFRESH_BATCH,
@@ -129,28 +120,43 @@ export async function refreshGuildMembers(
 	const now = opts.now ?? new Date();
 	const db = opts.db ?? getUserDb();
 	const readers = opts.readers ?? blizzardReaders(key.region);
-	const staleBefore = new Date(now.getTime() - (opts.freshMs ?? MEMBER_FRESH_MS));
-
-	const seasonId = await currentSeasonId(key.region, readers.gameData, now.getTime());
-	if (seasonId === null) throw new Error('No current Mythic+ season');
+	const freshMs = opts.freshMs ?? MEMBER_FRESH_MS;
+	const staleBefore = new Date(now.getTime() - freshMs);
+	// An attempt time that turns stale RETRY_AFTER_MS from now.
+	const retryMark = new Date(now.getTime() - freshMs + RETRY_AFTER_MS);
 
 	const claimed = await claimStaleMembers(key, staleBefore, limit, now, db);
+	if (claimed.length === 0) {
+		return { updated: 0, failed: 0, remaining: await countStaleMembers(key, staleBefore, db) };
+	}
+
+	let seasonId: number | null;
+	try {
+		seasonId = await currentSeasonId(key.region, readers.gameData, now.getTime());
+		if (seasonId === null) throw new Error('No current Mythic+ season');
+	} catch (error) {
+		await releaseClaims(claimed, retryMark, db);
+		throw error;
+	}
+
+	const season = seasonId;
 	const results = await inPool(claimed, CONCURRENCY, async (member) => ({
 		member,
-		result: await lookupSeasonProfile(readers.profile, member.realm, member.name, seasonId)
+		result: await lookupSeasonProfile(readers.profile, member.realm, member.name, season)
 	}));
 
 	const lookups: MemberLookup[] = [];
-	let failed = 0;
+	const failed: ClaimedMember[] = [];
 	for (const { member, result } of results) {
-		if (result.status === 'error') failed += 1;
+		if (result.status === 'error') failed.push(member);
 		else lookups.push({ member, profile: result.status === 'ok' ? result.profile : null });
 	}
 	await saveMemberLookups(lookups, now, db);
+	await releaseClaims(failed, retryMark, db);
 
 	return {
 		updated: lookups.length,
-		failed,
+		failed: failed.length,
 		remaining: await countStaleMembers(key, staleBefore, db)
 	};
 }

@@ -48,12 +48,16 @@ const EVENT_SET: ReadonlySet<string> = new Set(USAGE_EVENTS);
 
 /**
  * Reduce a pathname to a stable, low-cardinality key: no query string, and
- * report codes collapsed so per-report URLs don't each get their own row.
+ * report codes, characters, guilds and saved teams collapsed so they don't
+ * each get their own row.
  */
 export function normalizePath(raw: string): string {
 	let path = raw.split(/[?#]/)[0] || '/';
 	if (!path.startsWith('/')) path = '/' + path;
 	path = path.replace(/^\/raid\/logs=[^/]+/, '/raid/logs');
+	// One row per kind of page, not per character, guild or saved team.
+	path = path.replace(/^\/(character|guild)\/[^/]+\/[^/]+\/[^/]+(\/.*)?$/, '/$1/page');
+	path = path.replace(/^\/t\/[^/]+$/, '/t/team');
 	if (path.length > 1) path = path.replace(/\/+$/, '');
 	return path.slice(0, MAX_PATH_LEN) || '/';
 }

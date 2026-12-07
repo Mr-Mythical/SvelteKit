@@ -7,6 +7,7 @@
 		{ href: '/rating-calculator', label: 'Calculator' },
 		{ href: '/team', label: 'Team planner' },
 		{ href: '/character', label: 'Character lookup' },
+		{ href: '/guild', label: 'Guild lookup' },
 		{ href: '/gearing', label: 'Farm priority' },
 		{ href: '/raid', label: 'Open a log' },
 		{ href: '/raid/boss', label: 'Boss guides' },

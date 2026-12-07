@@ -6,13 +6,7 @@
 import { classById } from '$lib/data/specIds';
 import type { GameDataGet } from './leaderboards';
 
-export interface GuildKey {
-	region: string;
-	/** Realm slug of the guild. */
-	realm: string;
-	/** Battle.net guild slug. */
-	slug: string;
-}
+export type { GuildKey } from '$lib/calculations/guildView';
 
 export interface GuildInfo {
 	name: string;

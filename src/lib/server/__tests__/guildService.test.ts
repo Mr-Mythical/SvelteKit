@@ -5,17 +5,18 @@ const db = vi.hoisted(() => ({
 	saveGuildRoster: vi.fn(),
 	claimStaleMembers: vi.fn(),
 	saveMemberLookups: vi.fn(),
-	countStaleMembers: vi.fn()
+	countStaleMembers: vi.fn(),
+	releaseClaims: vi.fn()
 }));
 vi.mock('$lib/db/guilds', () => db);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: vi.fn() }));
 
 import {
-	guildKeyFrom,
-	guildPath,
 	loadGuild,
+	MEMBER_FRESH_MS,
 	refreshGuildMembers,
+	RETRY_AFTER_MS,
 	ROSTER_FRESH_MS
 } from '../guildService';
 import { clearSeasonCache } from '../seasonProfile';
@@ -48,18 +49,6 @@ const gameData = vi.fn(async () => ({ current_season: { id: 17 } }));
 beforeEach(() => {
 	vi.clearAllMocks();
 	clearSeasonCache();
-});
-
-describe('guildKeyFrom', () => {
-	it('normalises URL parts and rejects nonsense', () => {
-		expect(guildKeyFrom('EU', 'Tarren Mill', 'Pugs Anonymous')).toEqual(key);
-		expect(guildKeyFrom('xx', 'a', 'bb')).toBeNull();
-		expect(guildKeyFrom('eu', 'tarren-mill', 'x')).toBeNull();
-		expect(guildKeyFrom('eu', 'tarren-mill', 'a/b')).toBeNull();
-		expect(guildPath({ region: 'eu', realm: 'draenor', slug: 'écho' })).toBe(
-			`/guild/eu/draenor/${encodeURIComponent('écho')}`
-		);
-	});
 });
 
 describe('loadGuild', () => {
@@ -137,5 +126,37 @@ describe('refreshGuildMembers', () => {
 			{ member: member('thrall'), profile: { score: 2500, runs: [] } },
 			{ member: member('jaina'), profile: null }
 		]);
+		// The failed lookup comes due again after RETRY_AFTER_MS, not a full interval.
+		const [released, attemptedAt] = db.releaseClaims.mock.calls[0];
+		expect(released).toEqual([member('velen')]);
+		expect(attemptedAt.getTime()).toBe(now.getTime() - MEMBER_FRESH_MS + RETRY_AFTER_MS);
+	});
+
+	it('skips Battle.net when nothing is due, and hands claims back when it fails', async () => {
+		db.claimStaleMembers.mockResolvedValueOnce([]);
+		db.countStaleMembers.mockResolvedValue(0);
+		const failing = vi.fn(async () => {
+			throw new Error('503');
+		});
+		expect(
+			await refreshGuildMembers(key, 3, { now, readers: { profile: failing, gameData: failing } })
+		).toEqual({ updated: 0, failed: 0, remaining: 0 });
+		expect(failing).not.toHaveBeenCalled();
+
+		const claimed = [
+			{
+				region: 'eu',
+				realm: 'tarren-mill',
+				name: 'thrall',
+				displayName: 'Thrall',
+				score: null,
+				scoreAt: null
+			}
+		];
+		db.claimStaleMembers.mockResolvedValueOnce(claimed);
+		await expect(
+			refreshGuildMembers(key, 3, { now, readers: { profile: failing, gameData: failing } })
+		).rejects.toThrow('503');
+		expect(db.releaseClaims).toHaveBeenCalledWith(claimed, expect.any(Date), expect.anything());
 	});
 });

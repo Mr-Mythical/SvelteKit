@@ -9,6 +9,35 @@ import { KEYSTONE_SCORING, scoreFormula } from './keystoneCalculations';
 import { characterPath } from './characterProfile';
 import { memberKey } from './teamPlan';
 
+export interface GuildKey {
+	region: string;
+	/** Realm slug of the guild. */
+	realm: string;
+	/** Battle.net guild slug. */
+	slug: string;
+}
+
+const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
+
+/**
+ * Lowercase key from URL parts or a typed guild name; null when they can't
+ * name a guild. A typed name becomes a slug (spaces as hyphens); the guild
+ * page sends a visitor on when Battle.net knows the guild by another slug.
+ */
+export function guildKeyFrom(region: string, realm: string, guild: string): GuildKey | null {
+	const r = region.toLowerCase();
+	if (!REGIONS.has(r)) return null;
+	const realmSlug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	const slug = guild.trim().toLowerCase().replace(/\s+/g, '-');
+	if (!/^[a-z0-9-]{1,64}$/.test(realmSlug)) return null;
+	if (!/^[\p{L}\p{N}'’-]{2,64}$/u.test(slug)) return null;
+	return { region: r, realm: realmSlug, slug };
+}
+
+export function guildPath(key: GuildKey): string {
+	return `/guild/${key.region}/${encodeURIComponent(key.realm)}/${encodeURIComponent(key.slug)}`;
+}
+
 export interface GuildMemberData {
 	realm: string;
 	name: string;
@@ -19,7 +48,10 @@ export interface GuildMemberData {
 	rank: number;
 	score: number | null;
 	runs: BestRun[] | null;
-	checkedAt: Date | null;
+	/** Last successful Battle.net lookup of score and runs. */
+	lookedUpAt: Date | null;
+	/** Last lookup attempt, failed ones included. */
+	attemptedAt: Date | null;
 	week: { baselineScore: number; baselineAt: Date; endScore: number } | null;
 }
 
@@ -51,10 +83,12 @@ export interface GuildView {
 	memberCount: number;
 	/** Max-level members (the ones ranked and looked up). */
 	maxLevelCount: number;
-	/** Max-level members checked recently enough to count as up to date. */
+	/** Max-level members looked up recently enough to count as up to date. */
 	checkedCount: number;
+	/** Max-level members due for a lookup (never tried, or not for a while). */
+	pendingCount: number;
 	leaderboard: LeaderboardEntry[];
-	/** Checked max-level members with no Mythic+ score this season. */
+	/** Max-level members Battle.net reports no Mythic+ score for this season. */
 	unscored: { key: string; href: string; displayName: string; className: string | null }[];
 	gainers: LeaderboardEntry[];
 	players: GuildPlayer[];
@@ -108,7 +142,7 @@ export function buildGuildView(
 					scores
 				});
 			}
-		} else if (m.checkedAt) {
+		} else if (m.lookedUpAt) {
 			unscored.push({ key, href, displayName: m.displayName, className: m.className });
 		}
 	}
@@ -123,7 +157,10 @@ export function buildGuildView(
 	return {
 		memberCount: members.length,
 		maxLevelCount: maxLevel.length,
-		checkedCount: maxLevel.filter((m) => m.checkedAt && m.checkedAt.getTime() >= freshAfter).length,
+		checkedCount: maxLevel.filter((m) => m.lookedUpAt && m.lookedUpAt.getTime() >= freshAfter)
+			.length,
+		pendingCount: maxLevel.filter((m) => !m.attemptedAt || m.attemptedAt.getTime() < freshAfter)
+			.length,
 		leaderboard,
 		unscored,
 		gainers,
