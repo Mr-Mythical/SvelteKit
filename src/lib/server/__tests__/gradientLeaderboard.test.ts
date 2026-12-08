@@ -5,12 +5,14 @@ const store = vi.hoisted(() => ({
 	readLeaderboard: vi.fn(),
 	rebuildLeaderboard: vi.fn()
 }));
-const db = vi.hoisted(() => ({ connection: 'one' }));
+const connections = vi.hoisted(() => ({ opened: 0 }));
 vi.mock('$lib/db/gradientLeaderboard', () => store);
-vi.mock('$lib/db/userDb', () => ({ getUserDb: () => db }));
+vi.mock('$lib/db/userDb', () => ({
+	getUserDb: () => ({ connection: ++connections.opened })
+}));
 vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));
 
-import { gradientBar } from '$lib/calculations/gradient';
+import { gradientBar, gradientScore } from '$lib/calculations/gradient';
 import type { ScoreTiers } from '$lib/calculations/scoreColor';
 import {
 	coloursKey,
@@ -38,7 +40,10 @@ function stored(position: number, userId: string, changes: object = {}) {
 			name: `Char${position}`,
 			className: 'Mage'
 		},
-		scores: [3000 - position * 10],
+		characters: [
+			{ region: 'eu', realm: 'tarren-mill', name: `char${position}`, score: 3000 - position * 10 }
+		],
+		gradient: gradientScore(bar, [3000 - position * 10]),
 		preferences: {},
 		profileExists: true,
 		...changes
@@ -52,7 +57,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	store.leaderboardStamp.mockResolvedValue(fresh());
 	store.readLeaderboard.mockResolvedValue([stored(1, 'a'), stored(2, 'b'), stored(3, 'c')]);
-	store.rebuildLeaderboard.mockResolvedValue(undefined);
+	store.rebuildLeaderboard.mockResolvedValue(true);
 });
 
 describe('loadGradientLeaderboard', () => {
@@ -74,7 +79,10 @@ describe('loadGradientLeaderboard', () => {
 		store.leaderboardStamp.mockResolvedValueOnce(null).mockResolvedValueOnce(fresh());
 		const board = await load();
 		expect(store.rebuildLeaderboard).toHaveBeenCalledTimes(1);
-		expect(store.rebuildLeaderboard.mock.calls[0][1]).toBe(db);
+		// Its own connection, so the read does not wait for the build.
+		expect(store.rebuildLeaderboard.mock.calls[0][1]).not.toBe(
+			store.readLeaderboard.mock.calls[0][0]
+		);
 		expect(board?.entries).toHaveLength(3);
 	});
 
@@ -99,8 +107,9 @@ describe('loadGradientLeaderboard', () => {
 	it('hands the build a rule for a current list', async () => {
 		store.leaderboardStamp.mockResolvedValueOnce(null).mockResolvedValueOnce(fresh());
 		await load();
-		const { isCurrent, colours } = store.rebuildLeaderboard.mock.calls[0][0];
+		const { isCurrent, colours, bar: built } = store.rebuildLeaderboard.mock.calls[0][0];
 		expect(colours).toBe(coloursKey(bar));
+		expect(built).toBe(bar);
 		expect(isCurrent(null)).toBe(false);
 		expect(isCurrent(fresh())).toBe(true);
 		expect(isCurrent({ ...fresh(), colours: 'other' })).toBe(false);
@@ -127,9 +136,39 @@ describe('loadGradientLeaderboard', () => {
 		expect(JSON.stringify(board)).not.toContain('"userId"');
 	});
 
-	it('has nothing without the score colours', async () => {
+	it('shows the stored list as built without the score colours, and builds nothing', async () => {
+		store.leaderboardStamp.mockResolvedValue({ ...fresh(), colours: 'other' });
+		const board = await load({ bar: null });
+		expect(board?.entries.map((e) => e.name)).toEqual(['Char1', 'Char2', 'Char3']);
+		expect(store.rebuildLeaderboard).not.toHaveBeenCalled();
+	});
+
+	it('has nothing without the score colours before the first build', async () => {
+		store.leaderboardStamp.mockResolvedValue(null);
 		expect(await load({ bar: null })).toBeNull();
-		expect(store.leaderboardStamp).not.toHaveBeenCalled();
+		expect(store.rebuildLeaderboard).not.toHaveBeenCalled();
+	});
+
+	it('has nothing while another request makes the first build', async () => {
+		store.leaderboardStamp.mockResolvedValue(null);
+		store.rebuildLeaderboard.mockResolvedValue(false);
+		expect(await load()).toBeNull();
+	});
+
+	it('works the order out again when a character was hidden since the build', async () => {
+		// The read leaves hidden characters out: Char1 kept only its lower one.
+		store.readLeaderboard.mockResolvedValue([
+			stored(1, 'a', {
+				characters: [{ region: 'eu', realm: 'tarren-mill', name: 'alt', score: 1500 }]
+			}),
+			stored(2, 'b'),
+			stored(3, 'c', { characters: [] })
+		]);
+		const board = await load();
+		expect(board?.entries.map((e) => [e.rank, e.name, e.scores])).toEqual([
+			[1, 'Char2', [2980]],
+			[2, 'Char1', [1500]]
+		]);
 	});
 
 	it('has nothing when the list cannot be read, as before its migration', async () => {

@@ -11,10 +11,15 @@ const lookupsDb = vi.hoisted(() => ({
 		`${key.region}:${key.realm}:${key.name}`
 }));
 const saved = vi.hoisted(() => ({ saveCharacterLookups: vi.fn() }));
+const profiles = vi.hoisted(() => ({
+	hiddenAmong: vi.fn(async () => new Set<string>()),
+	getPreferences: vi.fn()
+}));
 
 vi.mock('$lib/data/myWow/userCharacters', () => charactersDb);
 vi.mock('$lib/db/accountLookups', () => lookupsDb);
 vi.mock('$lib/db/characterLookups', () => saved);
+vi.mock('$lib/db/publicProfiles', () => profiles);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 vi.mock('$lib/db/guilds', () => ({ getGuild: vi.fn() }));
 vi.mock('$lib/db/playerCollection', () => ({ knownScores: vi.fn() }));
@@ -188,6 +193,17 @@ describe('loadAccountScores', () => {
 			],
 			expect.anything()
 		);
+	});
+
+	it('marks the characters whose page the player hid', async () => {
+		charactersDb.getStoredCharacters.mockResolvedValue([stored('Thrall'), stored('Jaina')]);
+		knows({});
+		profiles.hiddenAmong.mockResolvedValueOnce(new Set(['eu:tarren-mill:jaina']));
+		const account = await loadAccountScores('u1', { now });
+		expect(account.characters.map((c) => [c.name, c.hidden])).toEqual([
+			['Jaina', true],
+			['Thrall', false]
+		]);
 	});
 
 	it('has nothing to check for an account without characters', async () => {

@@ -33,7 +33,8 @@ function character(name: string, score: number | null, checked = true): ScoredCh
 		level: 90,
 		score,
 		href: `/character/eu/draenor/${name.toLowerCase()}`,
-		checked
+		checked,
+		hidden: false
 	};
 }
 
@@ -81,7 +82,7 @@ function pageData(
 		account?: Account | null;
 		linked?: string | null;
 		loadFailed?: boolean;
-		share?: { name: string; href: string } | null;
+		profile?: { public: boolean; main: { name: string; href: string } | null } | null;
 		leaderboard?: Leaderboard | null;
 	} = {}
 ) {
@@ -93,7 +94,7 @@ function pageData(
 		account: null,
 		loadFailed: false,
 		linked: null,
-		share: null,
+		profile: null,
 		leaderboard: null,
 		...overrides
 	};
@@ -314,8 +315,11 @@ describe('Gradient Grinder, signed in', () => {
 	it('copies a link to the main’s page, whose preview shows the gradient', async () => {
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-		const share = { name: 'Thrall', href: '/character/eu/draenor/thrall' };
-		show(pageData({ account: account(roster), share }));
+		const profile = {
+			public: true,
+			main: { name: 'Thrall', href: '/character/eu/draenor/thrall' }
+		};
+		show(pageData({ account: account(roster), profile }));
 
 		expect(
 			screen.getByText(
@@ -330,8 +334,40 @@ describe('Gradient Grinder, signed in', () => {
 		expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
 	});
 
+	it('leaves characters whose page is hidden out of the gradient, and names them', () => {
+		const hiddenAlt = { ...character('Jaina', 3000), hidden: true };
+		show(pageData({ account: account([character('Thrall', 3250), hiddenAlt]) }));
+		expect(figures()[0]).toHaveAccessibleName(
+			new RegExp(`^Gradient score ${scoreOf([3250]).replace('.', '\\.')} of 100\\.`)
+		);
+		expect(screen.getByText(/^Page hidden, so left out of your gradient/)).toHaveTextContent(
+			'Page hidden, so left out of your gradient: Jaina.'
+		);
+	});
+
+	it('shows the link to copy by hand when the browser will not copy it', async () => {
+		const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		const profile = {
+			public: true,
+			main: { name: 'Thrall', href: '/character/eu/draenor/thrall' }
+		};
+		show(pageData({ account: account(roster), profile }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy a link to share it' }));
+		expect(
+			await screen.findByRole('link', {
+				name: 'https://mrmythical.com/character/eu/draenor/thrall?gradient'
+			})
+		).toBeInTheDocument();
+	});
+
 	it('offers no link to share when the profile is private, and says why', () => {
-		show(pageData({ account: account(roster), share: null }));
+		show(
+			pageData({
+				account: account(roster),
+				profile: { public: false, main: { name: 'Thrall', href: '/character/eu/draenor/thrall' } }
+			})
+		);
 
 		expect(screen.queryByRole('button', { name: 'Copy a link to share it' })).toBeNull();
 		const link = screen.getByRole('link', { name: 'your profile' });
@@ -362,7 +398,9 @@ describe('Gradient Grinder, signed in', () => {
 		expect(screen.getByText(/Asking Battle\.net for your characters' scores/)).toBeInTheDocument();
 		await waitFor(() =>
 			expect(
-				screen.getByText("Battle.net didn't answer for 1 character. The page asks again later.")
+				screen.getByText(
+					"Battle.net didn't answer for 1 character. Open the page again in a while to try again."
+				)
 			).toBeInTheDocument()
 		);
 		expect(fetch).toHaveBeenCalledTimes(2);
@@ -383,7 +421,7 @@ describe('Gradient Grinder, signed in', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Refresh scores' }));
 
 		expect(
-			await screen.findByText(/These scores are less than five minutes old\./)
+			await screen.findByText(/Every character was looked up in the last five minutes\./)
 		).toBeInTheDocument();
 		expect(fetch).toHaveBeenCalledWith(
 			'/api/account/scores',
@@ -462,7 +500,7 @@ describe('Gradient Grinder, the leaderboard', () => {
 				.getAllByRole('cell')
 				.map((cell) => cell.textContent?.trim())
 		).toEqual(['1', 'Leader1', score, '2']);
-		expect(within(first).getByLabelText(`Gradient score ${score} of 100`)).toBeInTheDocument();
+		expect(within(first).getByTitle(`Gradient score ${score} of 100`)).toBeInTheDocument();
 	});
 
 	it('shows the top 25 until asked for all', async () => {
@@ -481,7 +519,7 @@ describe('Gradient Grinder, the leaderboard', () => {
 		show(
 			pageData({
 				account: account([character('Thrall', 3250)]),
-				share: { name: 'Thrall', href: '/character/eu/draenor/thrall' },
+				profile: { public: true, main: { name: 'Thrall', href: '/character/eu/draenor/thrall' } },
 				leaderboard: board([leader(1), leader(2, true)])
 			})
 		);
@@ -497,7 +535,7 @@ describe('Gradient Grinder, the leaderboard', () => {
 		const { unmount } = show(
 			pageData({
 				account: own,
-				share: { name: 'Thrall', href: '/character/eu/draenor/thrall' },
+				profile: { public: true, main: { name: 'Thrall', href: '/character/eu/draenor/thrall' } },
 				leaderboard: board(entries)
 			})
 		);
@@ -506,9 +544,23 @@ describe('Gradient Grinder, the leaderboard', () => {
 		);
 		unmount();
 
-		show(pageData({ account: own, share: null, leaderboard: board(entries) }));
+		const { unmount: done } = show(
+			pageData({
+				account: own,
+				profile: { public: false, main: { name: 'Thrall', href: '/character/eu/draenor/thrall' } },
+				leaderboard: board(entries)
+			})
+		);
 		expect(within(section()).getByText(/^You are not on the list/)).toHaveTextContent(
 			'You are not on the list: your profile is private.'
+		);
+		done();
+
+		show(
+			pageData({ account: own, profile: { public: true, main: null }, leaderboard: board(entries) })
+		);
+		expect(within(section()).getByText(/^You are not on the list/)).toHaveTextContent(
+			'You are not on the list: the pages of all your characters are hidden.'
 		);
 	});
 

@@ -8,6 +8,7 @@ const profileData = vi.hoisted(() => ({
 const snapshots = vi.hoisted(() => ({ isCharacterHidden: vi.fn() }));
 const accounts = vi.hoisted(() => ({ loadCharacterAccount: vi.fn() }));
 const season = vi.hoisted(() => ({ getScoreTiersWithin: vi.fn() }));
+const known = vi.hoisted(() => ({ getKnownCharacter: vi.fn() }));
 const db = vi.hoisted(() => ({ connection: 'one' }));
 
 vi.mock('$lib/server/characterProfile', () => profileData);
@@ -15,6 +16,10 @@ vi.mock('$lib/db/characterSnapshots', () => snapshots);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => db }));
 vi.mock('$lib/server/publicProfile', () => accounts);
 vi.mock('$lib/server/raiderioSeason', () => season);
+vi.mock('$lib/db/playerCollection', () => known);
+vi.mock('$lib/server/siteSearch', () => ({
+	realmName: (_region: string, slug: string) => (slug === 'tarren-mill' ? 'Tarren Mill' : slug)
+}));
 
 import { GET } from '../+server';
 import { readOnly } from '$lib/server/__tests__/readOnlyResponse';
@@ -70,6 +75,7 @@ beforeEach(() => {
 	profileData.loadCharacterProfile.mockResolvedValue(PROFILE);
 	accounts.loadCharacterAccount.mockResolvedValue(ACCOUNT);
 	season.getScoreTiersWithin.mockResolvedValue(TIERS);
+	known.getKnownCharacter.mockResolvedValue(null);
 });
 
 describe('GET /character/…/gradient.png', () => {
@@ -96,6 +102,24 @@ describe('GET /character/…/gradient.png', () => {
 		snapshots.isCharacterHidden.mockResolvedValue(true);
 		await expect(call()).rejects.toMatchObject({ status: 404 });
 		expect(accounts.loadCharacterAccount).not.toHaveBeenCalled();
+	});
+
+	it('draws a character with no stored page from what the site knows of it', async () => {
+		profileData.loadCharacterProfile.mockResolvedValueOnce(null);
+		known.getKnownCharacter.mockResolvedValueOnce({
+			displayName: 'Thrall',
+			className: 'Shaman',
+			specName: null,
+			level: 90,
+			score: 3250
+		});
+		const response = await call();
+		expect(response.status).toBe(200);
+		expect(known.getKnownCharacter).toHaveBeenCalledWith(KEY, db);
+		expect(accounts.loadCharacterAccount).toHaveBeenCalledWith(KEY, 'Thrall', {
+			viewerId: null,
+			db
+		});
 	});
 
 	it('sends the character’s own image without a stored copy, a score or the colours', async () => {

@@ -306,6 +306,26 @@ export function charactersDueScore(
 	});
 }
 
+/**
+ * Look a character's score up again later, at `dueAt`, keeping the score it
+ * has: for a lookup Battle.net did not answer. Without it the same few
+ * characters would stay at the front of the queue and hold up the rest.
+ */
+export function deferKnownScore(key: CharacterKey, dueAt: Date): Promise<void> {
+	return dbOperation('deferKnownScore', async () => {
+		await getUserDb()
+			.update(knownCharacters)
+			.set({ scoreAt: dueAt })
+			.where(
+				and(
+					eq(knownCharacters.region, key.region),
+					eq(knownCharacters.realm, key.realm),
+					eq(knownCharacters.name, key.name)
+				)
+			);
+	});
+}
+
 /** Store a looked-up score; null when the character has no Mythic+ profile. */
 export function setKnownScore(key: CharacterKey, score: number | null, now: Date): Promise<void> {
 	return dbOperation('setKnownScore', async () => {

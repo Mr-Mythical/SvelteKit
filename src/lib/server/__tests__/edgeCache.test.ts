@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { keptResponse } from '../edgeCache';
 import { readOnly } from './readOnlyResponse';
 
-const KEY = 'https://mrmythical.com/gradient/card.png?k=abc';
+const KEY = 'https://mrmythical.com/character/eu/tarren-mill/thrall/gradient.png?k=abc';
 
 /** Cloudflare's cache, answering every key with this response. */
 function cacheWith(response: Response | undefined) {

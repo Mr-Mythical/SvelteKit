@@ -14,6 +14,7 @@ import {
 } from '$lib/db/accountLookups';
 import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
 import type { ClaimedMember, LookupDue } from '$lib/db/guilds';
+import { hiddenAmong } from '$lib/db/publicProfiles';
 import { getUserDb } from '$lib/db/userDb';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { accountCharacters } from './account';
@@ -70,6 +71,11 @@ export function isLookupDue(state: LookupState | undefined, due: LookupDue): boo
 export interface ScoredCharacter extends AccountCharacter {
 	/** Battle.net has answered for this character at least once. */
 	checked: boolean;
+	/**
+	 * The player hid this character's page: it is left out of the gradient,
+	 * as everywhere else the gradient is shown.
+	 */
+	hidden: boolean;
 }
 
 export interface AccountScores {
@@ -90,7 +96,9 @@ export async function loadAccountScores(
 ): Promise<AccountScores> {
 	const now = opts.now ?? new Date();
 	const stored = await getStoredCharacters(userId);
-	const states = await lookupStates(stored.map(keyOf), opts.db ?? getUserDb());
+	const keys = stored.map(keyOf);
+	const db = opts.db ?? getUserDb();
+	const [states, hidden] = await Promise.all([lookupStates(keys, db), hiddenAmong(keys, db)]);
 	let due = 0;
 	let oldest: Date | null = null;
 	const checked = new Set<string>();
@@ -102,16 +110,18 @@ export async function loadAccountScores(
 		checked.add(key);
 		if (!oldest || state.checkedAt < oldest) oldest = state.checkedAt;
 	}
-	const characters = accountCharacters(stored, states).map((character) => ({
-		...character,
-		checked: checked.has(
-			lookupKey({
-				region: character.region,
-				realm: character.realm,
-				name: character.name.toLowerCase()
-			})
-		)
-	}));
+	const characters = accountCharacters(stored, states).map((character) => {
+		const key = {
+			region: character.region,
+			realm: character.realm,
+			name: character.name.toLowerCase()
+		};
+		return {
+			...character,
+			checked: checked.has(lookupKey(key)),
+			hidden: hidden.has(`${key.region}:${key.realm}:${key.name}`)
+		};
+	});
 	return { characters, due, unchecked: stored.length - checked.size, checkedAt: oldest };
 }
 

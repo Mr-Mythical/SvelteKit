@@ -23,8 +23,10 @@ export const FULL_BAR_CHARACTERS = 13;
 /** How many times more the highest colour is worth than the lowest. */
 export const TOP_WORTH = 5;
 
-const STRETCH = 1 / FULL_BAR_CHARACTERS;
-const LEFTOVER = 1e-9;
+/** The share of the bar one character lights. */
+export const STRETCH = 1 / FULL_BAR_CHARACTERS;
+/** What rounding leaves at the bottom of a full bar; less than this is not lit. */
+export const LEFTOVER = 1e-9;
 
 export interface GradientBar {
 	/** Tier scores, lowest first. */

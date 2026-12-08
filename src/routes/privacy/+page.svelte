@@ -87,8 +87,9 @@
 			character page does, along with the character's name, realm and class. On their own these
 			copies are not linked to your account, and the characters can then be found through the site's
 			search like any other character. Hidden characters stay hidden. A link you copy for scores you
-			typed carries the scores only, never character names. The link to share your own gradient
-			opens your main's page, and is offered only while your profile is public.
+			typed carries the scores only, never character names. A link to share your own gradient opens
+			the page of one of your characters (on Gradient Grinder, your main's), and is offered only
+			while your profile is public.
 		</p>
 
 		<p class="mt-4">

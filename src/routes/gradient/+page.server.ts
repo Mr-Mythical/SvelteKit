@@ -17,15 +17,22 @@ export interface GradientAccount {
 	checkedAt: Date | null;
 }
 
-/** The main whose page shares the account's gradient; null when the profile is private or has no main. */
-export type GradientShare = { name: string; href: string } | null;
+/**
+ * The account's public profile: whether others see it, and the main whose
+ * page shares the gradient (null when every character's page is hidden).
+ * Null when it could not be loaded.
+ */
+export type GradientProfile = {
+	public: boolean;
+	main: { name: string; href: string } | null;
+} | null;
 
 /** Longest `scores` value read from a link. */
 const MAX_LINK_LENGTH = 400;
 
 /**
- * Signed in: the account's characters with their scores, and the main whose
- * page shares the gradient. For everyone: the
+ * Signed in: the account's characters with their scores, and its public
+ * profile: whether it is public and the main whose page shares the gradient. For everyone: the
  * scores a shared link carries (`?scores=3250,2900`), as the try-it field
  * shows them ("3250, 2900"). Null when the link carries none. And the
  * leaderboard of public profiles, with the viewer's own entry marked.
@@ -47,7 +54,7 @@ export const load: PageServerLoad = async ({ parent, depends, url, platform }) =
 			account: null as GradientAccount | null,
 			loadFailed: false,
 			linked,
-			share: null as GradientShare,
+			profile: null as GradientProfile,
 			leaderboard: await leaderboard
 		};
 	}
@@ -62,7 +69,9 @@ export const load: PageServerLoad = async ({ parent, depends, url, platform }) =
 		loadOwnProfile(userId),
 		leaderboard
 	]);
-	const share: GradientShare =
-		profile?.public && profile.main ? { name: profile.main.name, href: profile.main.href } : null;
-	return { ...loaded, linked, share, leaderboard: board };
+	const own: GradientProfile = profile && {
+		public: profile.public,
+		main: profile.main && { name: profile.main.name, href: profile.main.href }
+	};
+	return { ...loaded, linked, profile: own, leaderboard: board };
 };

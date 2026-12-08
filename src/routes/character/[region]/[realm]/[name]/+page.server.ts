@@ -1,6 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
-import { characterPath, currentRaidSummaries } from '$lib/calculations/characterProfile';
+import {
+	characterPath,
+	currentRaidSummaries,
+	GRADIENT_SHARE_PARAM
+} from '$lib/calculations/characterProfile';
 import { RAIDS, bossGuidePath, currentSeasonBosses } from '$lib/types/bossData';
 import {
 	characterKeyFrom,
@@ -27,11 +31,14 @@ import { memberKey } from '$lib/calculations/teamPlan';
 import { hasSupporterBadge } from '$lib/server/supporterBadges';
 import { loadCharacterAccount } from '$lib/server/publicProfile';
 import { logServerError } from '$lib/server/logger';
+import { realmName } from '$lib/server/siteSearch';
+import { sitemapCharacterLimit } from '$lib/server/characterSitemap';
 
 const NOT_FOUND =
 	'No character by that name on that realm. Check the spelling and the region, or the character may have been renamed or moved.';
 const HIDDEN = "This character's owner has hidden their page.";
 const UNAVAILABLE = 'Battle.net is not responding right now. Try again in a minute.';
+const DATABASE_DOWN = "This page can't be loaded right now. Try again in a minute.";
 const MIN_GOAL = 100;
 const MAX_GOAL = 5000;
 
@@ -46,12 +53,15 @@ function keyFor(params: { region: string; realm: string; name: string }) {
  * costs API calls and database writes, and crawlers follow links from
  * character to character, so a crawler has a character fetched only when it
  * is on the sitemap's list (at most once a day). Any other character is served
- * as stored, however old. Without a list to go by (never built, or before
- * migration 0017), the once-a-day rule applies to every character.
+ * as stored, however old. With the character sitemap turned off
+ * (CHARACTER_SITEMAP_MAX=0) no character is listed. Without a list to go by
+ * (never built, or before migration 0017), the once-a-day rule applies to
+ * every character.
  */
 async function crawlerOptions(
 	key: CharacterKey
 ): Promise<{ storedOnly: true } | { freshForMs: number }> {
+	if (sitemapCharacterLimit() === 0) return { storedOnly: true };
 	return (await sitemapListing(key)) === 'unlisted'
 		? { storedOnly: true }
 		: { freshForMs: CRAWLER_FRESH_FOR_MS };
@@ -91,9 +101,27 @@ export const load: PageServerLoad = async (event) => {
 	if (!profile) {
 		// A crawler that may not have this character fetched: a short page from
 		// what rosters and leaderboards told us, kept out of search results.
-		const known = storedOnly ? await getKnownCharacter(key) : null;
+		let known = null;
+		try {
+			known = storedOnly ? await getKnownCharacter(key) : null;
+		} catch {
+			// Logged where it failed. Not a 404: the page may well exist.
+			error(503, DATABASE_DOWN);
+		}
 		if (!known) error(404, NOT_FOUND);
-		return { pending: { key, ...known } };
+		// A gradient link (shared from Gradient Grinder) still previews the
+		// account's gradient, from what is stored.
+		const account =
+			url.searchParams.has(GRADIENT_SHARE_PARAM) && !viewer.hidden
+				? await loadCharacterAccount(key, known.displayName, { viewerId: null }).catch((err) => {
+						logServerError('character', 'account lookup failed', err);
+						return null;
+					})
+				: null;
+		const gradientScores = account?.public && account.scores.length ? account.scores : null;
+		return {
+			pending: { key, ...known, realmName: realmName(key.region, key.realm), gradientScores }
+		};
 	}
 
 	// Boss names link to our guides: Mythic once Heroic is down, otherwise Heroic.

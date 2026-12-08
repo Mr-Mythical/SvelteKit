@@ -132,6 +132,16 @@ describe('the account gradient on a character page', () => {
 		expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
 	});
 
+	it('shows the link to copy by hand when the browser will not copy it', async () => {
+		const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		show(account({ owner: true }));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy a link to share it' }));
+		const url = `${window.location.origin}/character/eu/tarren-mill/jaina?gradient`;
+		expect(await screen.findByRole('link', { name: url })).toHaveAttribute('href', url);
+	});
+
 	it('offers no link to visitors, nor to the owner of a private profile', () => {
 		show(account());
 		expect(screen.queryByRole('button', { name: 'Copy a link to share it' })).toBeNull();

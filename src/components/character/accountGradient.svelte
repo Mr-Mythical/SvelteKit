@@ -47,19 +47,24 @@
 
 	let copied = $state(false);
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+	/** A link the browser would not copy, shown to copy by hand. */
+	let uncopied = $state<string | null>(null);
 
 	/** The owner's link to this page whose preview is the gradient. */
 	async function copyShareLink() {
 		const path = gradientSharePath(
 			characterPath(character.region, character.realm, character.name)
 		);
+		const url = `${window.location.origin}${path}`;
+		uncopied = null;
 		try {
-			await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+			await navigator.clipboard.writeText(url);
 			copied = true;
 			clearTimeout(copiedTimer);
 			copiedTimer = setTimeout(() => (copied = false), 2000);
 			track('share_link', 'gradient_character');
 		} catch (error) {
+			uncopied = url;
 			logClientError('accountGradient', 'copy link failed', error);
 		}
 	}
@@ -156,6 +161,13 @@
 					{/if}
 					<a class="text-link" href="/profile#public-profile">Profile settings</a>
 				</p>
+				{#if uncopied}
+					<p class="own" role="status">
+						The browser would not copy it. The link: <a class="text-link" href={uncopied}
+							>{uncopied}</a
+						>
+					</p>
+				{/if}
 			{/if}
 			{#if checking}
 				<p class="own" aria-live="polite">Checking this account's characters on Battle.net…</p>

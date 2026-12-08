@@ -6,13 +6,20 @@ const db = vi.hoisted(() => ({
 	saveLeaderboardRuns: vi.fn(),
 	pruneLeaderboardRuns: vi.fn(),
 	charactersDueScore: vi.fn(),
-	setKnownScore: vi.fn()
+	setKnownScore: vi.fn(),
+	deferKnownScore: vi.fn()
 }));
 vi.mock('$lib/db/playerCollection', () => db);
 vi.mock('../logger', () => ({ logServerWarn: vi.fn() }));
 vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: vi.fn() }));
 
-import { crawlLeaderboards, RECRAWL_AFTER_MS, refreshKnownScores } from '../collector';
+import {
+	crawlLeaderboards,
+	RECRAWL_AFTER_MS,
+	refreshKnownScores,
+	SCORE_RETRY_MS,
+	SCORE_STALE_MS
+} from '../collector';
 import type { ScoreSource } from '../scoreSources';
 
 const now = new Date('2026-12-07T12:00:00Z');
@@ -117,7 +124,7 @@ describe('refreshKnownScores', () => {
 		} satisfies ScoreSource;
 	}
 
-	it('stores scores and "no score", and leaves rate-limited characters due', async () => {
+	it('stores scores and "no score", and puts rate-limited characters back for an hour', async () => {
 		db.charactersDueScore.mockResolvedValue(keys);
 		const progress = await refreshKnownScores(
 			'eu',
@@ -128,6 +135,7 @@ describe('refreshKnownScores', () => {
 		expect(db.setKnownScore).toHaveBeenCalledWith(keys[0], 2900, now);
 		expect(db.setKnownScore).toHaveBeenCalledWith(keys[1], null, now);
 		expect(db.setKnownScore).toHaveBeenCalledTimes(2);
+		expect(db.deferKnownScore).not.toHaveBeenCalled();
 		expect(progress).toEqual({
 			checked: 2,
 			found: 1,
@@ -148,6 +156,10 @@ describe('refreshKnownScores', () => {
 			status: 'stalled',
 			remaining: true
 		});
+		// Behind the rest of the queue, so the next batch is other characters.
+		const dueAgain = new Date(now.getTime() - SCORE_STALE_MS + SCORE_RETRY_MS);
+		expect(db.deferKnownScore).toHaveBeenCalledWith(keys[0], dueAgain);
+		expect(db.deferKnownScore).toHaveBeenCalledWith(keys[1], dueAgain);
 	});
 	it('does not lose an unanswered entry in an otherwise final batch', async () => {
 		db.charactersDueScore.mockResolvedValue(keys.slice(0, 2));

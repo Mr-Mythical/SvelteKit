@@ -26,6 +26,8 @@ vi.mock('$lib/server/supporterBadges', () => badges);
 vi.mock('$lib/server/publicProfile', () => accounts);
 vi.mock('$lib/server/logger', () => logger);
 vi.mock('$lib/db/playerCollection', () => collection);
+const sitemap = vi.hoisted(() => ({ sitemapCharacterLimit: vi.fn(() => 5000) }));
+vi.mock('$lib/server/characterSitemap', () => sitemap);
 vi.mock('$lib/db/characterSnapshots', () => ({
 	getCharacterSnapshot: vi.fn(),
 	setCharacterHidden: vi.fn()
@@ -69,8 +71,8 @@ const BROWSER =
 	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
 const CRAWLER = 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)';
 
-function call(session: unknown = null, userAgent: string | null = BROWSER) {
-	const url = new URL('https://mrmythical.com/character/eu/tarren-mill/ünï');
+function call(session: unknown = null, userAgent: string | null = BROWSER, query = '') {
+	const url = new URL(`https://mrmythical.com/character/eu/tarren-mill/ünï${query}`);
 	return load({
 		params: { region: 'eu', realm: 'tarren-mill', name: 'ünï' },
 		url,
@@ -197,9 +199,33 @@ describe('the character page, for a crawler and a character off the sitemap list
 		profileData.loadCharacterProfile.mockResolvedValue(null);
 		collection.getKnownCharacter.mockResolvedValue(KNOWN);
 		const data = await call(null, CRAWLER);
-		expect(data).toEqual({ pending: { key: KEY, ...KNOWN } });
+		expect(data).toEqual({
+			pending: { key: KEY, ...KNOWN, realmName: 'Tarren Mill', gradientScores: null }
+		});
 		expect(collection.getKnownCharacter).toHaveBeenCalledWith(KEY);
 		expect(community.loadCharacterCommunity).not.toHaveBeenCalled();
+		expect(accounts.loadCharacterAccount).not.toHaveBeenCalled();
+	});
+
+	it('keeps a gradient link’s preview on the short page, read as a visitor', async () => {
+		profileData.loadCharacterProfile.mockResolvedValue(null);
+		collection.getKnownCharacter.mockResolvedValue(KNOWN);
+		accounts.loadCharacterAccount.mockResolvedValue({ public: true, scores: [2412, 2100] });
+		const data = (await call(null, CRAWLER, '?gradient')) as {
+			pending: { gradientScores: number[] | null };
+		};
+		expect(data.pending.gradientScores).toEqual([2412, 2100]);
+		expect(accounts.loadCharacterAccount).toHaveBeenCalledWith(KEY, 'Ünï', { viewerId: null });
+
+		accounts.loadCharacterAccount.mockResolvedValue(null);
+		const none = (await call(null, CRAWLER, '?gradient')) as typeof data;
+		expect(none.pending.gradientScores).toBeNull();
+	});
+
+	it('answers 503, not 404, when the database cannot be read', async () => {
+		profileData.loadCharacterProfile.mockResolvedValue(null);
+		collection.getKnownCharacter.mockRejectedValue(new Error('down'));
+		await expect(call(null, CRAWLER)).rejects.toMatchObject({ status: 503 });
 	});
 
 	it('answers 404 for a character the database has never seen', async () => {
@@ -211,6 +237,13 @@ describe('the character page, for a crawler and a character off the sitemap list
 		await call();
 		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, {});
 		expect(collection.sitemapListing).not.toHaveBeenCalled();
+	});
+
+	it('fetches nothing for a crawler with the character sitemap turned off', async () => {
+		collection.sitemapListing.mockResolvedValue('unknown');
+		sitemap.sitemapCharacterLimit.mockReturnValueOnce(0);
+		await call(null, CRAWLER);
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { storedOnly: true });
 	});
 
 	it('keeps the once-a-day rule when there is no list to go by', async () => {

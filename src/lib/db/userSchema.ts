@@ -532,6 +532,14 @@ export const sitemapList = pgTable(
 	})
 ).enableRLS();
 
+/** A character on the Gradient Grinder leaderboard: its page key (lowercase) and whole score. */
+export interface LeaderboardCharacter {
+	region: string;
+	realm: string;
+	name: string;
+	score: number;
+}
+
 // The Gradient Grinder leaderboard: the public profiles with the highest
 // gradients, in order. Working one out reads every account's characters and
 // scores, so the list is built again every few hours (see gradientLeaderboard)
@@ -549,8 +557,12 @@ export const gradientLeaderboard = pgTable('gradient_leaderboard', {
 	mainKeyName: text('main_key_name').notNull(),
 	mainName: text('main_name').notNull(),
 	mainClass: text('main_class'),
-	/** Whole Mythic+ scores of the characters the profile shows, highest first. */
-	scores: jsonb('scores').$type<number[]>().notNull(),
+	/**
+	 * The characters with a score that the profile showed, highest first. Kept
+	 * by character, so one whose page is hidden later is left out when the
+	 * list is read.
+	 */
+	characters: jsonb('characters').$type<LeaderboardCharacter[]>().notNull(),
 	/** The gradient score as a share of the bar (0 to 1), with the colours of `colours`. */
 	gradient: real('gradient').notNull(),
 	/** When the list was built, and a key of the score colours it used: the same on every row. */

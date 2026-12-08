@@ -4,6 +4,10 @@
 	import Footer from '../../../../../components/layout/footer.svelte';
 	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import { classColorVar } from '$lib/ui/classColors';
+	import { characterGradientSeo } from '$lib/data/seoCopy';
+	import { characterPath, gradientSharePath } from '$lib/calculations/characterProfile';
+	import { shortHash } from '$lib/calculations/shortHash';
+	import { SITE_ORIGIN } from '$lib/seo';
 	import CharacterView from './CharacterView.svelte';
 
 	let { data, form } = $props();
@@ -15,13 +19,32 @@
 	{@const character = data.pending}
 	<!-- Only crawlers see this: a character with no stored profile, which a
 	     crawler may not have fetched. Kept out of search results. -->
-	<SEO
-		title={`${character.displayName} - ${character.key.realm} (${character.key.region.toUpperCase()})`}
-		description={`Mythic+ profile of ${character.displayName}.`}
-		robots="noindex"
-	/>
+	{@const path = characterPath(character.key.region, character.key.realm, character.key.name)}
+	{#if character.gradientScores}
+		<!-- A gradient link: its preview shows the account's gradient. -->
+		{@const seo = characterGradientSeo({
+			name: character.displayName,
+			realm: character.realmName,
+			region: character.key.region,
+			characters: character.gradientScores.length
+		})}
+		<SEO
+			title={seo.title}
+			description={seo.description}
+			image={`${SITE_ORIGIN}${path}/gradient.png?v=${shortHash(character.gradientScores.join(','))}`}
+			imageSize={{ width: 1200, height: 630 }}
+			shareUrl={`${SITE_ORIGIN}${gradientSharePath(path)}`}
+			robots="noindex"
+		/>
+	{:else}
+		<SEO
+			title={`${character.displayName} - ${character.realmName} (${character.key.region.toUpperCase()})`}
+			description={`Mythic+ profile of ${character.displayName}.`}
+			robots="noindex"
+		/>
+	{/if}
 	<main class="container mx-auto px-4 py-8">
-		<p class="eyebrow">{character.key.region.toUpperCase()} · {character.key.realm}</p>
+		<p class="eyebrow">{character.key.region.toUpperCase()} · {character.realmName}</p>
 		<h1 class="name" style={`color: ${classColorVar(character.className, 'inherit')};`}>
 			{character.displayName}
 		</h1>

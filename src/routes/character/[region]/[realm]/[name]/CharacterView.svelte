@@ -17,6 +17,7 @@
 		characterPath,
 		dungeonRows,
 		GRADIENT_SHARE_PARAM,
+		gradientSharePath,
 		findGearFixes,
 		nextMilestone,
 		SLOT_LABELS,
@@ -29,6 +30,7 @@
 	import OwnerGearPlanner from '../../../../../components/character/ownerGearPlanner.svelte';
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { SITE_ORIGIN } from '$lib/seo';
+	import { characterGradientSeo } from '$lib/data/seoCopy';
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
 	import AccountGradient from '../../../../../components/character/accountGradient.svelte';
 	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
@@ -148,14 +150,23 @@
 			? `${SITE_ORIGIN}${characterPath(key.region, key.realm, key.name)}/gradient.png?v=${shortHash(sharedGradient.scores.join(','))}`
 			: `${SITE_ORIGIN}${characterPath(key.region, key.realm, key.name)}/card.png?v=${new Date(profile.fetchedAt).getTime()}`
 	);
+	const gradientSeo = $derived(
+		sharedGradient &&
+			characterGradientSeo({
+				name: armory.name,
+				realm: realmName,
+				region: key.region,
+				characters: sharedGradient.scores.length
+			})
+	);
 	const seoTitle = $derived(
-		sharedGradient
-			? `${armory.name}'s Mythic+ gradient (${realmName} ${regionLabel}) | Mr. Mythical`
+		gradientSeo
+			? gradientSeo.title
 			: `${armory.name} (${realmName} ${regionLabel}): Mythic+ score and next keys | Mr. Mythical`
 	);
 	const seoDescription = $derived(
-		sharedGradient
-			? `The gradient ${sharedGradient.scores.length === 1 ? 'one character lights' : `${sharedGradient.scores.length} characters on ${armory.name}'s account light`} on Raider.IO's score colours. See it, then build your own with Gradient Grinder.`
+		gradientSeo
+			? gradientSeo.description
 			: profile.data.hasMythicPlus
 				? `${armory.name}, ${specLine} on ${realmName} (${regionLabel}): ${score.toFixed(0)} Mythic+ score.` +
 					(firstStep
@@ -271,6 +282,9 @@
 	description={seoDescription}
 	image={shareImage}
 	imageSize={{ width: 1200, height: 630 }}
+	shareUrl={sharedGradient
+		? `${SITE_ORIGIN}${gradientSharePath(characterPath(key.region, key.realm, key.name))}`
+		: undefined}
 />
 
 <main class="container mx-auto px-4 py-8">

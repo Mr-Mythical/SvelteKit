@@ -1,5 +1,5 @@
 {
-	"id": "40a5bf0a-ef86-42fa-baca-f4a4cf30cd56",
+	"id": "8c32292a-ea92-4c0d-828d-43a0a7442296",
 	"prevId": "5a2979f3-ab68-4d21-97dd-fbe4fc1feee1",
 	"version": "7",
 	"dialect": "postgresql",
@@ -1588,8 +1588,8 @@
 					"primaryKey": false,
 					"notNull": false
 				},
-				"scores": {
-					"name": "scores",
+				"characters": {
+					"name": "characters",
 					"type": "jsonb",
 					"primaryKey": false,
 					"notNull": true

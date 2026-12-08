@@ -54,8 +54,11 @@
 	const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 	// --- The account's own gradient.
-	const scored = $derived(account?.characters.filter((c) => c.score !== null) ?? []);
-	const unscored = $derived(account?.characters.filter((c) => c.score === null) ?? []);
+	// A character whose page the player hid is left out, as everywhere the gradient is shown.
+	const shownCharacters = $derived(account?.characters.filter((c) => !c.hidden) ?? []);
+	const hiddenCharacters = $derived(account?.characters.filter((c) => c.hidden) ?? []);
+	const scored = $derived(shownCharacters.filter((c) => c.score !== null));
+	const unscored = $derived(shownCharacters.filter((c) => c.score === null));
 	const noScore = $derived(unscored.filter((c) => c.checked));
 	const notChecked = $derived(unscored.filter((c) => !c.checked));
 	// Whole scores, as the page shows them and as a link carries them.
@@ -153,9 +156,12 @@
 
 	let copied = $state<'own' | 'try' | null>(null);
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+	/** A link the browser would not copy, shown to copy by hand. */
+	let uncopied = $state<{ which: 'own' | 'try'; url: string } | null>(null);
 
 	async function copyLink(which: 'own' | 'try', path: string) {
 		const url = `${page.url.origin}${path}`;
+		uncopied = null;
 		try {
 			await navigator.clipboard.writeText(url);
 			copied = which;
@@ -163,6 +169,7 @@
 			copiedTimer = setTimeout(() => (copied = null), 2000);
 			track('share_link', which === 'own' ? 'gradient_character' : 'gradient');
 		} catch (error) {
+			uncopied = { which, url };
 			logClientError('gradient', 'copy link failed', error);
 		}
 	}
@@ -173,6 +180,9 @@
 			`${count(view.lighting, 'character lights', 'characters light')} part of the colour bar.`
 		);
 	}
+
+	/** The main whose page shares the gradient: only for a public profile. */
+	const share = $derived(data.profile?.public ? data.profile.main : null);
 
 	const steps = $derived(bar ? ladder(bar) : []);
 
@@ -240,6 +250,16 @@
 	</ul>
 {/snippet}
 
+{#snippet uncopiedLink(which: 'own' | 'try')}
+	{#if uncopied?.which === which}
+		<p class="fine-print" role="status">
+			The browser would not copy it. The link: <a class="plain-link" href={uncopied.url}
+				>{uncopied.url}</a
+			>
+		</p>
+	{/if}
+{/snippet}
+
 {#snippet names(label: string, characters: readonly { name: string; href: string }[])}
 	{#if characters.length}
 		<p class="fine-print">
@@ -295,10 +315,11 @@
 				{:else if refreshFailed}
 					Battle.net didn't answer. Try again in a minute.
 				{:else if failed > 0}
-					Battle.net didn't answer for {count(failed, 'character', 'characters')}. The page asks
-					again later.
+					Battle.net didn't answer for {count(failed, 'character', 'characters')}. Open the page
+					again in a while to try again.
 				{:else if nothingDue}
-					These scores are less than five minutes old. Battle.net is asked again after that.
+					Every character was looked up in the last five minutes. Battle.net is asked again after
+					that.
 				{:else if account.checkedAt}
 					Scores from Battle.net, checked {ago(account.checkedAt)}.
 				{/if}
@@ -319,6 +340,7 @@
 				{/if}
 			{/if}
 			{@render names('No Mythic+ score this season', noScore)}
+			{@render names('Page hidden, so left out of your gradient', hiddenCharacters)}
 			{#if !lookingUp}
 				{@render names('Not looked up on Battle.net yet', notChecked)}
 			{/if}
@@ -334,12 +356,12 @@
 					another lights the next free colours below, so a push helps most when it frees colours for
 					the characters under it.
 				</p>
-				{#if data.share}
+				{#if share}
 					<p class="actions">
 						<button
 							type="button"
 							class="text-btn"
-							onclick={() => copyLink('own', gradientSharePath(data.share!.href))}
+							onclick={() => copyLink('own', gradientSharePath(share.href))}
 						>
 							{#if copied === 'own'}
 								<Check size={14} aria-hidden="true" /> Link copied
@@ -348,10 +370,11 @@
 							{/if}
 						</button>
 						<span class="fine-print inline"
-							>The link opens the page of your main, {data.share.name}, and its preview shows your
+							>The link opens the page of your main, {share.name}, and its preview shows your
 							gradient.</span
 						>
 					</p>
+					{@render uncopiedLink('own')}
 				{/if}
 				<p class="fine-print">
 					The pages of your max-level characters show this gradient too, with a link to your main
@@ -426,6 +449,7 @@
 						{/if}
 					</button>
 				</p>
+				{@render uncopiedLink('try')}
 			{/if}
 		{:else}
 			<p class="notice">The score colours can't be loaded right now. Reload in a moment.</p>
@@ -449,9 +473,12 @@
 			<p class="you-line">
 				{#if yourPlace}
 					You are <strong>#{yourPlace.rank}</strong> with {points(yourPlace.score)}.
-				{:else if account && !data.share}
+				{:else if data.profile && !data.profile.public}
 					You are not on the list: your profile is private.
 					<a class="plain-link" href="/profile#public-profile">Profile settings</a>
+				{:else if data.profile && !data.profile.main}
+					You are not on the list: the pages of all your characters are hidden.
+					<a class="plain-link" href="/profile#characters">Profile settings</a>
 				{:else if ownView}
 					Your gradient of {points(ownView.score)} is not on the list yet{#if lastPlace}; the lowest
 						on it has {points(lastPlace.score)}{/if}.
@@ -468,7 +495,7 @@
 							<th class="num" scope="col">#</th>
 							<th scope="col">Player</th>
 							<th scope="col">Gradient</th>
-							<th class="num" scope="col">Characters</th>
+							<th class="num" scope="col">Scored characters</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -484,11 +511,7 @@
 									>{#if entry.you}<span class="you-tag">You</span>{/if}
 								</td>
 								<td>
-									<span
-										class="grad-cell"
-										title={`Gradient score ${points(entry.score)} of 100`}
-										aria-label={`Gradient score ${points(entry.score)} of 100`}
-									>
+									<span class="grad-cell" title={`Gradient score ${points(entry.score)} of 100`}>
 										<GradientMini parts={entry.parts} />
 										<strong class="tabular">{points(entry.score)}</strong>
 									</span>
