@@ -6,6 +6,7 @@
 	import Footer from '../../components/layout/footer.svelte';
 	import ResetCountdowns from '../../components/week/resetCountdowns.svelte';
 	import TitleCutoffChart from '../../components/week/titleCutoffChart.svelte';
+	import ScoreColor from '../../components/scoreColor.svelte';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { TITLE_REGIONS, titleStanding, type TitleRegion } from '$lib/calculations/titleCutoff';
 	import { clockTime } from '$lib/calculations/mythicWeek';
@@ -146,7 +147,9 @@
 			<dl class="tiles">
 				<div class="tile">
 					<dt>Title cutoff</dt>
-					<dd class="tile-value">{one(trend.current)}</dd>
+					<dd class="tile-value">
+						<ScoreColor score={trend.current}>{one(trend.current)}</ScoreColor>
+					</dd>
 					{#if trend.thisWeek !== null}
 						<dd class="tile-note">{signed(trend.thisWeek)} since the reset</dd>
 					{/if}
@@ -154,7 +157,9 @@
 				{#if projectionLabel && trend.projected !== null}
 					<div class="tile">
 						<dt>{projectionLabel}</dt>
-						<dd class="tile-value">{whole(trend.projected)}</dd>
+						<dd class="tile-value">
+							<ScoreColor score={trend.projected}>{whole(trend.projected)}</ScoreColor>
+						</dd>
 						{#if trend.perWeek !== null}
 							<dd class="tile-note">{signed(trend.perWeek)} a week lately</dd>
 						{/if}
@@ -168,7 +173,11 @@
 				{#if title.cutoffs.top1}
 					<div class="tile">
 						<dt>Top 1%</dt>
-						<dd class="tile-value">{one(title.cutoffs.top1.score)}</dd>
+						<dd class="tile-value">
+							<ScoreColor score={title.cutoffs.top1.score}
+								>{one(title.cutoffs.top1.score)}</ScoreColor
+							>
+						</dd>
 						<dd class="tile-note">{whole(title.cutoffs.top1.players)} players</dd>
 					</div>
 				{/if}
@@ -194,7 +203,9 @@
 									></span>
 									{c.name}
 								</a>
-								<span class="standing-score">{one(c.score ?? 0)}</span>
+								<span class="standing-score"
+									><ScoreColor score={c.score}>{one(c.score ?? 0)}</ScoreColor></span
+								>
 								<span class="standing-gap">
 									{#if c.standing.inRange}
 										Above the cutoff today
@@ -249,7 +260,7 @@
 						{#each title.cutoffs.milestones as m (m.name)}
 							<tr>
 								<th scope="row">{m.name}</th>
-								<td>{whole(m.score)}</td>
+								<td><ScoreColor score={m.score}>{whole(m.score)}</ScoreColor></td>
 								<td>{whole(m.players)}</td>
 								<td>{percent(m.share)}</td>
 							</tr>

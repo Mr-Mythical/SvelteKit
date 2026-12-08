@@ -30,6 +30,12 @@ import { fetchRaiderIoExtras } from './raiderioCharacter';
 
 /** A stored copy younger than this is served without calling the APIs. */
 export const FRESH_FOR_MS = 30 * 60 * 1000;
+/**
+ * For a crawler the stored copy does for a day. Every fetch costs several API
+ * calls and rewrites the character's rows, and a crawler walking the site
+ * asks for far more characters than people do.
+ */
+export const CRAWLER_FRESH_FOR_MS = 24 * 60 * 60 * 1000;
 /** The refresh button works once the copy is at least this old. */
 export const REFRESH_AFTER_MS = 5 * 60 * 1000;
 
@@ -156,6 +162,8 @@ export async function loadCharacterProfile(
 		refresh?: boolean;
 		/** Never call the APIs: serve the stored copy or nothing (share images). */
 		storedOnly?: boolean;
+		/** How old a stored copy may be before it is fetched again; FRESH_FOR_MS when left out. */
+		freshForMs?: number;
 		/** Share one database connection with the caller's other queries. */
 		db?: UserDb;
 		now?: Date;
@@ -166,7 +174,8 @@ export async function loadCharacterProfile(
 	const stored = await getCharacterSnapshot<CharacterProfileData>(key, db);
 	const age = stored ? now.getTime() - stored.fetchedAt.getTime() : Infinity;
 	const wantsFetch =
-		!opts.storedOnly && (opts.refresh ? age >= REFRESH_AFTER_MS : age >= FRESH_FOR_MS);
+		!opts.storedOnly &&
+		(opts.refresh ? age >= REFRESH_AFTER_MS : age >= (opts.freshForMs ?? FRESH_FOR_MS));
 
 	let data = stored?.data ?? null;
 	let fetchedAt = stored?.fetchedAt ?? now;

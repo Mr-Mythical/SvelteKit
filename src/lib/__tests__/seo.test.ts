@@ -26,6 +26,12 @@ describe('canonicalUrl', () => {
 			canonicalUrl('/rating-calculator', new URLSearchParams('score=abc&utm_source=discord'))
 		).toBe('https://mrmythical.com/rating-calculator');
 	});
+
+	it('gives every shared gradient the one Gradient Grinder page', () => {
+		expect(canonicalUrl('/gradient', new URLSearchParams('scores=3250,2900,2650'))).toBe(
+			'https://mrmythical.com/gradient'
+		);
+	});
 });
 
 describe('breadcrumbItems', () => {
@@ -37,6 +43,13 @@ describe('breadcrumbItems', () => {
 		expect(
 			breadcrumbItems('/raid/boss/nekzali-the-soulcoiler/mythic').map((item) => item.name)
 		).toEqual(['Home', 'Raid', 'Bosses', "Nek'zali the Soulcoiler", 'Mythic']);
+	});
+
+	it('names Gradient Grinder in full', () => {
+		expect(breadcrumbItems('/gradient').map((item) => item.name)).toEqual([
+			'Home',
+			'Gradient Grinder'
+		]);
 	});
 
 	it('starts with Home and uses human labels', () => {

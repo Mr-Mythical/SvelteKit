@@ -3,13 +3,17 @@
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { initUsageTracking, track } from '$lib/analytics/client';
+	import { loadMissingScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { ModeWatcher } from 'mode-watcher';
 	import Header from '../components/layout/header.svelte';
 	import ContentShowcase from '../components/layout/contentShowcase.svelte';
 	/** @type {{children?: import('svelte').Snippet, data: import('./$types').LayoutData}} */
 	let { children, data } = $props();
 
-	onMount(initUsageTracking);
+	onMount(() => {
+		initUsageTracking();
+		void loadMissingScoreTiers();
+	});
 	afterNavigate(() => track('pageview'));
 </script>
 

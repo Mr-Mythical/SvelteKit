@@ -1,16 +1,27 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
-import { characterPath, currentRaidSummaries } from '$lib/calculations/characterProfile';
+import {
+	characterPath,
+	currentRaidSummaries,
+	GRADIENT_SHARE_PARAM
+} from '$lib/calculations/characterProfile';
 import { RAIDS, bossGuidePath, currentSeasonBosses } from '$lib/types/bossData';
 import {
 	characterKeyFrom,
+	CRAWLER_FRESH_FOR_MS,
 	loadCharacterProfile,
 	REFRESH_AFTER_MS,
 	type CharacterProfileData
 } from '$lib/server/characterProfile';
+import { isBotUserAgent } from '$lib/bots';
 import { getCharacterViewer, ownsCharacter } from '$lib/server/characterViewer';
 import { loadCharacterCommunity } from '$lib/server/characterCommunity';
-import { getCharacterSnapshot, setCharacterHidden } from '$lib/db/characterSnapshots';
+import {
+	getCharacterSnapshot,
+	setCharacterHidden,
+	type CharacterKey
+} from '$lib/db/characterSnapshots';
+import { getKnownCharacter, sitemapListing } from '$lib/db/playerCollection';
 import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { deleteScoreGoal, getScoreGoalRows, saveScoreGoal } from '$lib/db/scoreGoals';
 import { getLinkByUser, setReminders } from '$lib/db/discordLinks';
@@ -18,11 +29,16 @@ import { getRegionTitle } from '$lib/server/raiderioSeason';
 import { isTitleRegion, titleOutlook } from '$lib/calculations/titleCutoff';
 import { memberKey } from '$lib/calculations/teamPlan';
 import { hasSupporterBadge } from '$lib/server/supporterBadges';
+import { loadCharacterAccount } from '$lib/server/publicProfile';
+import { logServerError } from '$lib/server/logger';
+import { realmName } from '$lib/server/siteSearch';
+import { sitemapCharacterLimit } from '$lib/server/characterSitemap';
 
 const NOT_FOUND =
 	'No character by that name on that realm. Check the spelling and the region, or the character may have been renamed or moved.';
 const HIDDEN = "This character's owner has hidden their page.";
 const UNAVAILABLE = 'Battle.net is not responding right now. Try again in a minute.';
+const DATABASE_DOWN = "This page can't be loaded right now. Try again in a minute.";
 const MIN_GOAL = 100;
 const MAX_GOAL = 5000;
 
@@ -30,6 +46,25 @@ function keyFor(params: { region: string; realm: string; name: string }) {
 	const key = characterKeyFrom(params.region, params.realm, params.name);
 	if (!key) error(404, NOT_FOUND);
 	return key;
+}
+
+/**
+ * How a crawler's request may load a character. Fetching one from Battle.net
+ * costs API calls and database writes, and crawlers follow links from
+ * character to character, so a crawler has a character fetched only when it
+ * is on the sitemap's list (at most once a day). Any other character is served
+ * as stored, however old. With the character sitemap turned off
+ * (CHARACTER_SITEMAP_MAX=0) no character is listed. Without a list to go by
+ * (never built, or before migration 0017), the once-a-day rule applies to
+ * every character.
+ */
+async function crawlerOptions(
+	key: CharacterKey
+): Promise<{ storedOnly: true } | { freshForMs: number }> {
+	if (sitemapCharacterLimit() === 0) return { storedOnly: true };
+	return (await sitemapListing(key)) === 'unlisted'
+		? { storedOnly: true }
+		: { freshForMs: CRAWLER_FRESH_FOR_MS };
 }
 
 async function sessionUserId(event: RequestEvent): Promise<string | null> {
@@ -48,17 +83,46 @@ export const load: PageServerLoad = async (event) => {
 	}
 
 	const { session } = await event.parent();
-	const viewer = await getCharacterViewer(session?.user?.id ?? null, key);
+	const viewerId = session?.user?.id ?? null;
+	const viewer = await getCharacterViewer(viewerId, key);
 	if (viewer.hidden && !viewer.owner) error(404, HIDDEN);
 
+	const crawler = isBotUserAgent(event.request.headers.get('user-agent'));
 	let profile;
+	let storedOnly = false;
 	try {
-		profile = await loadCharacterProfile(key);
+		const options = crawler ? await crawlerOptions(key) : {};
+		storedOnly = 'storedOnly' in options;
+		profile = await loadCharacterProfile(key, options);
 	} catch (err) {
 		console.error('[character] load failed:', err);
 		error(502, UNAVAILABLE);
 	}
-	if (!profile) error(404, NOT_FOUND);
+	if (!profile) {
+		// A crawler that may not have this character fetched: a short page from
+		// what rosters and leaderboards told us, kept out of search results.
+		let known = null;
+		try {
+			known = storedOnly ? await getKnownCharacter(key) : null;
+		} catch {
+			// Logged where it failed. Not a 404: the page may well exist.
+			error(503, DATABASE_DOWN);
+		}
+		if (!known) error(404, NOT_FOUND);
+		// A gradient link (shared from Gradient Grinder) still previews the
+		// account's gradient, from what is stored.
+		const account =
+			url.searchParams.has(GRADIENT_SHARE_PARAM) && !viewer.hidden
+				? await loadCharacterAccount(key, known.displayName, { viewerId: null }).catch((err) => {
+						logServerError('character', 'account lookup failed', err);
+						return null;
+					})
+				: null;
+		const gradientScores = account?.public && account.scores.length ? account.scores : null;
+		return {
+			pending: { key, ...known, realmName: realmName(key.region, key.realm), gradientScores }
+		};
+	}
 
 	// Boss names link to our guides: Mythic once Heroic is down, otherwise Heroic.
 	const raids = currentRaidSummaries(
@@ -75,10 +139,18 @@ export const load: PageServerLoad = async (event) => {
 		}))
 	}));
 
-	const [community, regionTitle, supporter] = await Promise.all([
+	const [community, regionTitle, supporter, account] = await Promise.all([
 		loadCharacterCommunity(key),
 		isTitleRegion(key.region) ? getRegionTitle(key.region) : Promise.resolve(null),
-		hasSupporterBadge(memberKey(key), (promise) => event.platform?.context?.waitUntil(promise))
+		hasSupporterBadge(memberKey(key), (promise) => event.platform?.context?.waitUntil(promise)),
+		// The account the character is on, for its gradient: an extra the page does
+		// without when it fails. A hidden page is part of no profile.
+		viewer.hidden
+			? null
+			: loadCharacterAccount(key, profile.data.armory.name, { viewerId }).catch((err) => {
+					logServerError('character', 'account lookup failed', err);
+					return null;
+				})
 	]);
 	// How far the score is from the season title (top 0.1% of the region).
 	const title =
@@ -87,12 +159,15 @@ export const load: PageServerLoad = async (event) => {
 			: null;
 
 	return {
+		pending: null,
 		profile,
 		raids,
 		viewer,
 		community,
 		title,
 		supporter,
+		/** The account the character is on, when its player signed in here and shows it. */
+		account,
 		refreshAfterMs: REFRESH_AFTER_MS
 	};
 };
@@ -129,8 +204,7 @@ export const actions: Actions = {
 			characterName: key.name,
 			className: stored.data.armory.characterClass,
 			targetScore: target,
-			currentScore: stored.score,
-			scoreColor: null
+			currentScore: stored.score
 		});
 		if (result === 'limit-reached') {
 			return fail(409, { message: 'You already track 20 goals. Remove one on the calculator.' });

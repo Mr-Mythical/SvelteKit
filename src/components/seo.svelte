@@ -19,6 +19,11 @@
 		keywords?: string;
 		schemas?: Record<string, unknown>[];
 		robots?: string;
+		/**
+		 * The address link previews treat as the page shared, when it is not the
+		 * canonical one: a share link whose preview differs from the page's own.
+		 */
+		shareUrl?: string;
 	}
 
 	let {
@@ -28,7 +33,8 @@
 		imageSize,
 		keywords = '',
 		schemas = [],
-		robots = ''
+		robots = '',
+		shareUrl
 	}: Props = $props();
 
 	const canonical = $derived(canonicalUrl(page.url.pathname, page.url.searchParams));
@@ -62,7 +68,7 @@
 	{/if}
 
 	<meta property="og:site_name" content={SITE_NAME} />
-	<meta property="og:url" content={canonical} />
+	<meta property="og:url" content={shareUrl ?? canonical} />
 	<meta property="og:type" content="website" />
 	<meta property="og:title" content={title} />
 	<meta property="og:description" content={description} />
@@ -75,7 +81,7 @@
 
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta property="twitter:domain" content="mrmythical.com" />
-	<meta property="twitter:url" content={canonical} />
+	<meta property="twitter:url" content={shareUrl ?? canonical} />
 	<meta name="twitter:title" content={title} />
 	<meta name="twitter:description" content={description} />
 	<meta name="twitter:image" content={image} />

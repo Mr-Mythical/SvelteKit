@@ -10,20 +10,21 @@
 <main class="container mx-auto px-4 py-8">
 	<article class="mx-auto max-w-4xl">
 		<h1 class="mb-2 text-4xl font-bold">Privacy Policy</h1>
-		<p class="mb-4 text-sm italic">Updated: 7-Dec-2026</p>
+		<p class="mb-4 text-sm italic">Updated: 8-Dec-2026</p>
 
 		<p>
 			At Mr. Mythical, we respect your privacy and are committed to protecting it. This Privacy
 			Policy explains what data we (and the third-party tools we use) collect, how it’s used, and
-			how you can control it. We do not collect personal data directly from users, but we use Google
-			AdSense for advertising which may use cookies.
+			how you can control it. Unless you sign in, we do not collect personal data from you; we use
+			Google AdSense for advertising, which may use cookies.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">What Data Is Collected</h2>
 		<p>
-			Mr. Mythical does not collect any personal information such as names, email addresses, or
-			account details. However, we use Google AdSense for advertising, which may use cookies to
-			serve relevant ads and measure ad performance.
+			If you do not sign in, Mr. Mythical does not collect personal information such as names, email
+			addresses, or account details; what we store when you sign in is listed below. We use Google
+			AdSense for advertising, which may use cookies to serve relevant ads and measure ad
+			performance.
 		</p>
 
 		<p class="mt-4">
@@ -75,7 +76,39 @@
 			public Mythic+ score and runs. When a guild page is opened, we keep that roster (character
 			names, realms, classes, levels and guild ranks) and the members' scores and weekly score
 			changes. They are refreshed while the page is open, and every few hours for guilds viewed in
-			the last two weeks or posted to Discord. Hidden characters are left out.
+			the last two weeks or posted to Discord. Hidden characters are left out. Members whose player
+			signed in here are also shown with that player's gradient, and a Players list names each such
+			player by their main character, unless the player made their profile private (see below).
+		</p>
+
+		<p class="mt-4">
+			If you open Gradient Grinder (<code>/gradient</code>) while signed in with Battle.net, we look
+			up the public Mythic+ score of each max-level character on your account and keep it the way a
+			character page does, along with the character's name, realm and class. On their own these
+			copies are not linked to your account, and the characters can then be found through the site's
+			search like any other character. Hidden characters stay hidden. A link you copy for scores you
+			typed carries the scores only, never character names. A link to share your own gradient opens
+			the page of one of your characters (on Gradient Grinder, your main's), and is offered only
+			while your profile is public.
+		</p>
+
+		<p class="mt-4">
+			When you sign in with Battle.net, we store your BattleTag, your Battle.net account ID, the
+			access tokens Battle.net issues, and the list of your max-level characters (name, realm,
+			level, class, race, faction and guild), so the site can show you your own characters. Your
+			BattleTag is shown to you alone. Signing in also gives you a public profile, which is your
+			main character: the one you picked, or else the one with your highest Mythic+ score. Unless
+			you make the profile private on your profile page, the page of each of your max-level
+			characters shows the gradient your characters make together, how many characters that is and
+			the name of your main with a link to its page, and guild pages list you under your main with
+			your gradient and your characters in that guild. If your gradient is among the 100 highest,
+			the Gradient Grinder leaderboard lists it under your main, with how many characters make it.
+			Anyone who opens the page of one of your characters can therefore see that it is on the same
+			account as your main. The same holds for a link you share with <code>?gradient</code>: its
+			preview shows your gradient under that character's name. Characters whose page you hid are
+			left out of all of it. While one of these pages is open, we look up your characters' scores
+			the way a guild page does. Making the profile private removes all of this at once, for
+			everyone but you.
 		</p>
 
 		<p class="mt-4">
@@ -91,10 +124,10 @@
 		</p>
 
 		<p class="mt-4">
-			If you pick a main character on the home page, we store that choice with your account. The
-			This week in Mythic+ page (<code>/week</code>) picks a region from the country your connection
-			comes from, as our host Cloudflare reports it, and the Discord <code>/week</code> command may use
-			the language of your Discord app the same way. Neither is stored.
+			If you pick a main character, on the home page or on your profile page, we store that choice
+			with your account. The This week in Mythic+ page (<code>/week</code>) picks a region from the
+			country your connection comes from, as our host Cloudflare reports it, and the Discord
+			<code>/week</code> command may use the language of your Discord app the same way. Neither is stored.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>

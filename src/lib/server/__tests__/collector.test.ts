@@ -6,13 +6,20 @@ const db = vi.hoisted(() => ({
 	saveLeaderboardRuns: vi.fn(),
 	pruneLeaderboardRuns: vi.fn(),
 	charactersDueScore: vi.fn(),
-	setKnownScore: vi.fn()
+	setKnownScore: vi.fn(),
+	deferKnownScore: vi.fn()
 }));
 vi.mock('$lib/db/playerCollection', () => db);
 vi.mock('../logger', () => ({ logServerWarn: vi.fn() }));
 vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: vi.fn() }));
 
-import { crawlLeaderboards, RECRAWL_AFTER_MS, refreshKnownScores } from '../collector';
+import {
+	crawlLeaderboards,
+	RECRAWL_AFTER_MS,
+	refreshKnownScores,
+	SCORE_RETRY_MS,
+	SCORE_STALE_MS
+} from '../collector';
 import type { ScoreSource } from '../scoreSources';
 
 const now = new Date('2026-12-07T12:00:00Z');
@@ -111,14 +118,13 @@ describe('refreshKnownScores', () => {
 		return {
 			name: 'blizzard',
 			lookup: vi.fn(async (_region: string, realm: string, name: string) => ({
-				result:
-					name in scores ? { score: scores[name], color: null, source: 'blizzard' as const } : null,
+				result: name in scores ? { score: scores[name], source: 'blizzard' as const } : null,
 				attempts: [{ realm, name, status: statuses[name] ?? null }]
 			}))
 		} satisfies ScoreSource;
 	}
 
-	it('stores scores and "no score", and leaves rate-limited characters due', async () => {
+	it('stores scores and "no score", and puts rate-limited characters back for an hour', async () => {
 		db.charactersDueScore.mockResolvedValue(keys);
 		const progress = await refreshKnownScores(
 			'eu',
@@ -129,13 +135,59 @@ describe('refreshKnownScores', () => {
 		expect(db.setKnownScore).toHaveBeenCalledWith(keys[0], 2900, now);
 		expect(db.setKnownScore).toHaveBeenCalledWith(keys[1], null, now);
 		expect(db.setKnownScore).toHaveBeenCalledTimes(2);
-		expect(progress).toEqual({ checked: 2, found: 1, remaining: true });
+		expect(db.deferKnownScore).not.toHaveBeenCalled();
+		expect(progress).toEqual({
+			checked: 2,
+			found: 1,
+			failed: 0,
+			status: 'pending',
+			remaining: true
+		});
 	});
 
-	it('stops the loop when nothing could be looked up', async () => {
+	it('reports a stalled batch rather than falsely draining it', async () => {
 		db.charactersDueScore.mockResolvedValue(keys);
 		const progress = await refreshKnownScores('eu', source({}, {}), 2, now);
 		expect(db.setKnownScore).not.toHaveBeenCalled();
-		expect(progress.remaining).toBe(false);
+		expect(progress).toEqual({
+			checked: 0,
+			found: 0,
+			failed: 2,
+			status: 'stalled',
+			remaining: true
+		});
+		// Behind the rest of the queue, so the next batch is other characters.
+		const dueAgain = new Date(now.getTime() - SCORE_STALE_MS + SCORE_RETRY_MS);
+		expect(db.deferKnownScore).toHaveBeenCalledWith(keys[0], dueAgain);
+		expect(db.deferKnownScore).toHaveBeenCalledWith(keys[1], dueAgain);
+	});
+	it('does not lose an unanswered entry in an otherwise final batch', async () => {
+		db.charactersDueScore.mockResolvedValue(keys.slice(0, 2));
+		const progress = await refreshKnownScores(
+			'eu',
+			source({ a: 200, b: 429 }, { a: 2900 }),
+			2,
+			now
+		);
+		expect(db.setKnownScore).toHaveBeenCalledTimes(1);
+		expect(progress).toEqual({
+			checked: 1,
+			found: 1,
+			failed: 1,
+			status: 'pending',
+			remaining: true
+		});
+	});
+
+	it('reports drained only when every due entry in the final batch is answered', async () => {
+		db.charactersDueScore.mockResolvedValue(keys.slice(0, 1));
+		const progress = await refreshKnownScores('eu', source({ a: 404 }, {}), 2, now);
+		expect(progress).toEqual({
+			checked: 1,
+			found: 0,
+			failed: 0,
+			status: 'drained',
+			remaining: false
+		});
 	});
 });

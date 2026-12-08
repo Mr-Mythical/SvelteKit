@@ -21,6 +21,11 @@ export const PAGE_SEO = {
 		description:
 			"This week's Mythic+ affixes, reset times for every region, the season title cutoff with its trend and projection, and the highest keys timed this week."
 	},
+	gradient: {
+		title: 'Gradient Grinder: Mythic+ Alt Challenge | Mr. Mythical',
+		description:
+			"Build a gradient from your characters' Mythic+ scores: every alt lights a stretch of Raider.IO's score colours. See what to push next and the top 100 gradients."
+	},
 	character: {
 		title: 'WoW Character Lookup: Mythic+ and Gear | Mr. Mythical',
 		description:
@@ -114,4 +119,22 @@ export function bossSeoDescription(
 		if (withTeaser.length <= 160) return withTeaser;
 	}
 	return `${label} ${name} guide plus damage and death timing from public logs.`;
+}
+
+/** Title and description of a character page opened with a gradient link (`?gradient`). */
+export function characterGradientSeo(c: {
+	name: string;
+	realm: string;
+	region: string;
+	/** Characters on the account with a score. */
+	characters: number;
+}): { title: string; description: string } {
+	const lighting =
+		c.characters === 1
+			? 'one character lights'
+			: `${c.characters} characters on ${c.name}'s account light`;
+	return {
+		title: `${c.name}'s Mythic+ gradient (${c.realm} ${c.region.toUpperCase()}) | Mr. Mythical`,
+		description: `The gradient ${lighting} on Raider.IO's score colours. See it, then build your own with Gradient Grinder.`
+	};
 }

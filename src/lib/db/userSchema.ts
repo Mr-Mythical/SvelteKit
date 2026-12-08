@@ -102,6 +102,14 @@ export const verificationTokens = pgTable(
 	})
 );
 
+// Row level security is on for every table, with no policies: the site connects
+// as the owner of the tables, which row level security does not hold back, and
+// nothing else is meant to read them (see migration 0016). A new table needs
+// `.enableRLS()` too. Auth.js's adapter takes the four tables above with their
+// full type, which `.enableRLS()` in the definition would narrow, so they are
+// marked here instead.
+for (const table of [users, accounts, sessions, verificationTokens]) table.enableRLS();
+
 // =============================================================================
 // EXTENDED USER PROFILE DATA
 // =============================================================================
@@ -130,7 +138,7 @@ export const userProfiles = pgTable(
 		activeIdx: index('idx_profiles_active').on(table.isActive),
 		lastSeenIdx: index('idx_profiles_last_seen').on(table.lastSeenAt)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // USER ACTIVITY TRACKING
@@ -164,7 +172,7 @@ export const userRecents = pgTable(
 			table.entityId
 		)
 	})
-);
+).enableRLS();
 // Per-user WoW character roster — populated from Battle.net profile sync.
 // Migration: drizzle/user/0003_messy_iceman.sql.
 export const userCharacters = pgTable(
@@ -194,9 +202,16 @@ export const userCharacters = pgTable(
 			table.region,
 			table.realmSlug,
 			table.characterName
+		),
+		// From a character to its account: a guild page looks up the players of its members.
+		// Migration: drizzle/user/0014.
+		characterIdx: index('idx_user_characters_character').on(
+			table.region,
+			table.realmSlug,
+			table.characterName
 		)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // SCORE GOALS
@@ -220,6 +235,7 @@ export const scoreGoals = pgTable(
 		/** Score when the goal was created. */
 		startScore: real('start_score').notNull(),
 		currentScore: real('current_score').notNull(),
+		/** No longer read or written: a score's colour is looked up when it is shown. */
 		scoreColor: text('score_color'),
 		lastCheckedAt: timestamp('last_checked_at', { mode: 'date' }).defaultNow().notNull(),
 		achievedAt: timestamp('achieved_at', { mode: 'date' }),
@@ -235,7 +251,7 @@ export const scoreGoals = pgTable(
 			table.characterName
 		)
 	})
-);
+).enableRLS();
 
 // One row per goal per weekly reset. `baselineScore` is the last score we knew
 // before the first check of that week (recorded at `baselineAt`), so the UI can
@@ -255,7 +271,7 @@ export const scoreGoalWeeks = pgTable(
 	(table) => ({
 		uniqueWeek: uniqueIndex('idx_score_goal_weeks_unique').on(table.goalId, table.weekStart)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // ANONYMOUS USAGE COUNTERS
@@ -274,7 +290,7 @@ export const analyticsDaily = pgTable(
 	(table) => ({
 		pk: primaryKey({ columns: [table.day, table.event, table.path, table.label] })
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // DISCORD
@@ -297,7 +313,7 @@ export const discordLinks = pgTable(
 	(table) => ({
 		discordIdx: uniqueIndex('idx_discord_links_discord_user').on(table.discordUserId)
 	})
-);
+).enableRLS();
 
 // Short-lived codes handed out by `/link`, confirmed on the site while signed in.
 export const discordLinkCodes = pgTable('discord_link_codes', {
@@ -305,7 +321,7 @@ export const discordLinkCodes = pgTable('discord_link_codes', {
 	discordUserId: text('discord_user_id').notNull(),
 	discordUsername: text('discord_username').notNull(),
 	expiresAt: timestamp('expires_at', { mode: 'date' }).notNull()
-});
+}).enableRLS();
 
 // =============================================================================
 // SUPPORTERS (PATREON)
@@ -333,7 +349,7 @@ export const patreonLinks = pgTable(
 	(table) => ({
 		patreonIdx: uniqueIndex('idx_patreon_links_patreon_user').on(table.patreonUserId)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // CHARACTER PROFILES
@@ -353,10 +369,11 @@ export const characterSnapshots = pgTable(
 		fetchedAt: timestamp('fetched_at', { mode: 'date' }).notNull()
 	},
 	(table) => ({
-		pk: primaryKey({ columns: [table.region, table.realm, table.name] }),
-		fetchedIdx: index('idx_character_snapshots_fetched').on(table.fetchedAt)
+		// The only index: the latest copy is written in place on every fetch, and no
+		// read needs another one.
+		pk: primaryKey({ columns: [table.region, table.realm, table.name] })
 	})
-);
+).enableRLS();
 
 // One row per character per weekly reset, same shape as score_goal_weeks:
 // `baselineScore` is the last score known before the first check of the week.
@@ -374,7 +391,7 @@ export const characterScoreWeeks = pgTable(
 	(table) => ({
 		pk: primaryKey({ columns: [table.region, table.realm, table.name, table.weekStart] })
 	})
-);
+).enableRLS();
 
 // Characters whose owner hid their public page. Only the owner (the account
 // with the character on its Battle.net roster) can see a hidden page, and
@@ -393,7 +410,7 @@ export const characterHidden = pgTable(
 	(table) => ({
 		pk: primaryKey({ columns: [table.region, table.realm, table.name] })
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // PLAYER COLLECTION (Mythic+ leaderboards)
@@ -413,6 +430,10 @@ export const knownCharacters = pgTable(
 		specName: text('spec_name'),
 		score: real('score'),
 		scoreAt: timestamp('score_at', { mode: 'date' }),
+		/**
+		 * When a roster or a leaderboard last listed the character, to within
+		 * SEEN_AGAIN_MS: it is not written again on every sighting.
+		 */
 		lastSeenAt: timestamp('last_seen_at', { mode: 'date' }).defaultNow().notNull(),
 		level: integer('level'),
 		/** Best run per dungeon this season (BestRun[]), from Blizzard's season profile. */
@@ -423,22 +444,12 @@ export const knownCharacters = pgTable(
 	},
 	(table) => ({
 		pk: primaryKey({ columns: [table.region, table.realm, table.name] }),
-		realmScoreIdx: index('idx_known_characters_realm_score').on(
-			table.region,
-			table.realm,
-			table.score
-		),
-		specScoreIdx: index('idx_known_characters_spec_score').on(
-			table.region,
-			table.className,
-			table.specName,
-			table.score
-		),
+		// The score lookup queue (charactersDueScore) follows this one.
 		scoreAtIdx: index('idx_known_characters_score_at').on(table.region, table.scoreAt),
 		// Site search: `name like 'thra%'` across realms.
 		namePrefixIdx: index('idx_known_characters_name_prefix').on(table.name.op('text_pattern_ops'))
 	})
-);
+).enableRLS();
 
 // One timed or untimed key from a leaderboard. A run shows up on every member's
 // connected-realm leaderboard, so it is stored once.
@@ -462,7 +473,7 @@ export const leaderboardRuns = pgTable(
 		),
 		completedIdx: index('idx_leaderboard_runs_completed').on(table.completedAt)
 	})
-);
+).enableRLS();
 
 export const leaderboardRunMembers = pgTable(
 	'leaderboard_run_members',
@@ -483,7 +494,7 @@ export const leaderboardRunMembers = pgTable(
 			table.name
 		)
 	})
-);
+).enableRLS();
 
 // Crawl position per region: which connected realms are left this period.
 export const collectorState = pgTable('collector_state', {
@@ -492,7 +503,72 @@ export const collectorState = pgTable('collector_state', {
 	realmIds: jsonb('realm_ids').notNull(),
 	cursor: integer('cursor').default(0).notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull()
-});
+}).enableRLS();
+
+// The character sitemap's list: the highest-scored characters in order, as
+// they were at `builtAt`. Built again once a day (see sitemapCharacters in
+// playerCollection), so a crawler reading the sitemap reads these few rows and
+// not every known character.
+export const sitemapList = pgTable(
+	'sitemap_characters',
+	{
+		/** 1 for the highest score. */
+		position: integer('position').primaryKey(),
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		scoreAt: timestamp('score_at', { mode: 'date' }),
+		/** When the list was built, and for how many characters at most: the same on every row. */
+		builtAt: timestamp('built_at', { mode: 'date' }).notNull(),
+		cap: integer('cap').notNull()
+	},
+	(table) => ({
+		// Whether a crawler may have a character fetched depends on whether it is listed.
+		characterIdx: uniqueIndex('idx_sitemap_characters_character').on(
+			table.region,
+			table.realm,
+			table.name
+		)
+	})
+).enableRLS();
+
+/** A character on the Gradient Grinder leaderboard: its page key (lowercase) and whole score. */
+export interface LeaderboardCharacter {
+	region: string;
+	realm: string;
+	name: string;
+	score: number;
+}
+
+// The Gradient Grinder leaderboard: the public profiles with the highest
+// gradients, in order. Working one out reads every account's characters and
+// scores, so the list is built again every few hours (see gradientLeaderboard)
+// and a page view reads these few rows. Position 0 is a marker row that says
+// when the list was built and for which score colours, so an empty list is
+// not built again on every view.
+export const gradientLeaderboard = pgTable('gradient_leaderboard', {
+	/** 1 for the highest gradient; 0 for the marker row. */
+	position: integer('position').primaryKey(),
+	/** The account; checked again when the list is read, so a profile made private leaves at once. */
+	userId: text('user_id').notNull(),
+	/** The main character: its page key (lowercase) and Battle.net's spelling of its name. */
+	mainRegion: text('main_region').notNull(),
+	mainRealm: text('main_realm').notNull(),
+	mainKeyName: text('main_key_name').notNull(),
+	mainName: text('main_name').notNull(),
+	mainClass: text('main_class'),
+	/**
+	 * The characters with a score that the profile showed, highest first. Kept
+	 * by character, so one whose page is hidden later is left out when the
+	 * list is read.
+	 */
+	characters: jsonb('characters').$type<LeaderboardCharacter[]>().notNull(),
+	/** The gradient score as a share of the bar (0 to 1), with the colours of `colours`. */
+	gradient: real('gradient').notNull(),
+	/** When the list was built, and a key of the score colours it used: the same on every row. */
+	builtAt: timestamp('built_at', { mode: 'date' }).notNull(),
+	colours: text('colours').notNull()
+}).enableRLS();
 
 // =============================================================================
 // GUILDS
@@ -520,7 +596,7 @@ export const guilds = pgTable(
 		// Site search: `slug like 'pugs-an%'`.
 		slugPrefixIdx: index('idx_guilds_slug_prefix').on(table.slug.op('text_pattern_ops'))
 	})
-);
+).enableRLS();
 
 export const guildMembers = pgTable(
 	'guild_members',
@@ -542,7 +618,7 @@ export const guildMembers = pgTable(
 		}),
 		characterIdx: index('idx_guild_members_character').on(table.region, table.realm, table.name)
 	})
-);
+).enableRLS();
 
 // A Discord channel that gets a guild's weekly leaderboard after each reset.
 export const discordGuildPosts = pgTable(
@@ -563,7 +639,7 @@ export const discordGuildPosts = pgTable(
 		regionIdx: index('idx_discord_guild_posts_region').on(table.region, table.lastPostedWeek),
 		discordGuildIdx: index('idx_discord_guild_posts_discord_guild').on(table.discordGuildId)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // SAVED TEAMS
@@ -587,4 +663,4 @@ export const savedTeams = pgTable(
 	(table) => ({
 		userIdx: index('idx_saved_teams_user').on(table.userId)
 	})
-);
+).enableRLS();

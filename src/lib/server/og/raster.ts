@@ -6,6 +6,8 @@
  * - One byte per pixel. Each ink owns a ramp of palette entries from the
  *   background colour to the ink colour, so anti-aliasing is a table index
  *   and the PNG is written as a palette image without any conversion.
+ *   A swatch is a single entry: a flat colour for areas nothing is drawn on,
+ *   such as the steps of a gradient.
  * - Outlines are filled in one pass with a signed-area accumulation buffer
  *   (as in font-rs / stb_truetype): cost grows with the outline length and
  *   the glyph's bounding box, not with a supersampling factor.
@@ -13,9 +15,10 @@
 
 export type Rgb = [number, number, number];
 
-/** Anti-aliasing steps per ink. 5 inks × 50 levels + background fit in 256 entries. */
-const LEVELS = 50;
-const MAX_INKS = 5;
+/** Anti-aliasing steps per ink. 6 inks × 42 levels + background fit in 256 entries. */
+const LEVELS = 42;
+/** A byte per pixel: inks and swatches share this many palette entries. */
+const PALETTE_SIZE = 256;
 /** Curves are split until they are within this many pixels of the true outline. */
 const TOLERANCE = 0.1;
 
@@ -101,6 +104,7 @@ export class Canvas {
 	readonly palette: number[];
 	private readonly background: Rgb;
 	private readonly inks = new Map<string, number>();
+	private readonly swatches = new Map<string, number>();
 
 	constructor(width: number, height: number, background: Rgb) {
 		this.width = width;
@@ -115,8 +119,9 @@ export class Canvas {
 		const key = color.join(',');
 		const known = this.inks.get(key);
 		if (known !== undefined) return known;
-		if (this.inks.size >= MAX_INKS) throw new Error('Too many colours for one card');
-		const base = this.inks.size * LEVELS;
+		// The ramp takes the next LEVELS entries, after whatever is registered already.
+		const base = this.palette.length / 3 - 1;
+		if (base + LEVELS >= PALETTE_SIZE) throw new Error('Too many colours for one card');
 		for (let level = 1; level <= LEVELS; level++) {
 			const t = level / LEVELS;
 			for (let c = 0; c < 3; c++) {
@@ -125,6 +130,40 @@ export class Canvas {
 		}
 		this.inks.set(key, base);
 		return base;
+	}
+
+	/**
+	 * Register a flat colour and return its palette index. It takes one entry
+	 * where an ink takes a ramp, so a card can hold many; nothing anti-aliases
+	 * towards it, so it is for areas that are filled and not drawn on.
+	 */
+	swatch(color: Rgb): number {
+		const key = color.join(',');
+		const known = this.swatches.get(key);
+		if (known !== undefined) return known;
+		const index = this.palette.length / 3;
+		if (index >= PALETTE_SIZE) throw new Error('Too many colours for one card');
+		this.palette.push(color[0], color[1], color[2]);
+		this.swatches.set(key, index);
+		return index;
+	}
+
+	/**
+	 * Paint a band whose rows are all the same: `line` holds one palette index
+	 * per pixel (as swatch() returns them; 0 is the background) and is copied
+	 * to `rows` rows from (x, y). A gradient costs no more than a rectangle.
+	 */
+	fillRows(x: number, y: number, line: Uint8Array, rows: number): void {
+		const left = Math.round(x);
+		const from = Math.max(0, -left);
+		const to = Math.min(line.length, this.width - left);
+		if (to <= from) return;
+		const part = from === 0 && to === line.length ? line : line.subarray(from, to);
+		const y0 = Math.max(0, Math.round(y));
+		const y1 = Math.min(this.height, Math.round(y) + rows);
+		for (let py = y0; py < y1; py++) {
+			this.data.set(part, py * (this.width + 1) + 1 + left + from);
+		}
 	}
 
 	/** Solid rectangle on whole pixels (bars, rules). */

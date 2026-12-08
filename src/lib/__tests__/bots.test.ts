@@ -25,4 +25,13 @@ describe('isBotUserAgent', () => {
 			)
 		).toBe(false);
 	});
+
+	it('spots AI crawlers that do not call themselves bots', () => {
+		expect(
+			isBotUserAgent(
+				'meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)'
+			)
+		).toBe(true);
+		expect(isBotUserAgent('cohere-ai')).toBe(true);
+	});
 });

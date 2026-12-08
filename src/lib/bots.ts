@@ -4,7 +4,7 @@
  * a crawl doesn't spend the site's API budget.
  */
 const BOT_PATTERN =
-	/bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|embedly|whatsapp|curl|wget|python|httpclient/i;
+	/bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|externalagent|cohere-ai|embedly|whatsapp|curl|wget|python|httpclient/i;
 
 export function isBotUserAgent(userAgent: string | null | undefined): boolean {
 	return !userAgent || BOT_PATTERN.test(userAgent);

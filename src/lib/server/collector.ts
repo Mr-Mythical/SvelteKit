@@ -9,7 +9,8 @@ import {
 	pruneLeaderboardRuns,
 	saveCollectorState,
 	saveLeaderboardRuns,
-	setKnownScore
+	setKnownScore,
+	deferKnownScore
 } from '$lib/db/playerCollection';
 import type { ScoreSource } from './scoreSources';
 import {
@@ -26,6 +27,8 @@ export const RECRAWL_AFTER_MS = 12 * 60 * 60 * 1000;
 export const KEEP_RUNS_MS = 8 * 7 * 24 * 60 * 60 * 1000;
 /** Scores older than this are looked up again. */
 export const SCORE_STALE_MS = 3 * 24 * 60 * 60 * 1000;
+/** A character Battle.net did not answer for is asked again after this long. */
+export const SCORE_RETRY_MS = 60 * 60 * 1000;
 
 export interface CrawlProgress {
 	period: number;
@@ -102,6 +105,8 @@ export async function crawlLeaderboards(
 export interface ScoreProgress {
 	checked: number;
 	found: number;
+	failed: number;
+	status: 'drained' | 'pending' | 'stalled';
 	remaining: boolean;
 }
 
@@ -118,12 +123,20 @@ export async function refreshKnownScores(
 	let answered = 0;
 	for (const key of batch) {
 		const { result, attempts } = await source.lookup(key.region, key.realm, key.name);
-		// Only an answer (score, no rating, not found) counts; rate limits and outages leave the row due.
-		if (!result && !attempts.some((a) => a.status === 200 || a.status === 404)) continue;
+		// Only an answer (score, no rating, not found) counts. Rate limits and
+		// outages put the row back in the queue, an hour from now, behind the rest.
+		if (!result && !attempts.some((a) => a.status === 200 || a.status === 404)) {
+			await deferKnownScore(key, new Date(now.getTime() - SCORE_STALE_MS + SCORE_RETRY_MS));
+			continue;
+		}
 		answered += 1;
 		if (result) found += 1;
 		await setKnownScore(key, result?.score ?? null, now);
 	}
-	// Stop the scheduler's loop when nothing could be looked up this round.
-	return { checked: answered, found, remaining: answered > 0 && due.length > limit };
+	const failed = batch.length - answered;
+	const remaining = failed > 0 || due.length > batch.length;
+	// Never claim an unanswered score was processed. Stop this drain on a stalled
+	// batch, but leave the due rows eligible for the next scheduled run.
+	const status = !remaining ? 'drained' : answered > 0 ? 'pending' : 'stalled';
+	return { checked: answered, found, failed, status, remaining };
 }

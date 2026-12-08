@@ -1,19 +1,12 @@
 name: Scheduled jobs
 
-# Calls the site's background jobs every hour, so weekly gains have real
-# checks behind them: tracked guild members are looked up after every weekly
-# reset and at least every 4 hours, the player collection stays current, and
-# the weekly Discord messages go out once last week's numbers are closed.
-#
-# Needs the repository secret COLLECTOR_SECRET (the same value as on
-# Cloudflare), and DISCORD_CRON_SECRET for the Discord steps. A step whose
-# secret is missing is skipped. GitHub runs scheduled workflows from the
-# default branch only, and may start them late when it is busy.
-
+# Guild refresh and weekly Discord queues run hourly. Player collection gets
+# designated three-hour slots based on the triggering cron, not runner time.
+# All phases are serial and keep their own time budget.
 on:
   schedule:
-    # Off the top of the hour, when GitHub's queue is longest.
-    - cron: '23 * * * *'
+    - cron: '23 */3 * * *'
+    - cron: '23 1,2,4,5,7,8,10,11,13,14,16,17,19,20,22,23 * * *'
   workflow_dispatch:
 
 permissions:
@@ -28,58 +21,17 @@ jobs:
     if: github.repository == 'Mr-Mythical/SvelteKit'
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    env:
-      SITE: ${{ vars.SITE_URL || 'https://mrmythical.com' }}
-      COLLECTOR_SECRET: ${{ secrets.COLLECTOR_SECRET }}
-      DISCORD_CRON_SECRET: ${{ secrets.DISCORD_CRON_SECRET }}
-      REGIONS: us eu kr tw
     steps:
-      - name: Write the job runner
-        run: |
-          cat > "$RUNNER_TEMP/drain.sh" <<'EOF'
-          # drain <path> <secret>: POST until the job reports nothing remaining.
-          drain() {
-            local path="$1" secret="$2" calls=0 body
-            while [ "$calls" -lt 300 ]; do
-              calls=$((calls + 1))
-              if ! body=$(curl -fsS --max-time 60 -X POST -H "Authorization: Bearer $secret" "$SITE$path"); then
-                echo "::warning::$path failed on call $calls"
-                return 0
-              fi
-              if ! printf '%s' "$body" | grep -q '"remaining":true'; then
-                echo "$path: done after $calls calls ($body)"
-                return 0
-              fi
-              sleep 1
-            done
-            echo "::warning::$path still had work after $calls calls"
-          }
-          EOF
-
-      - name: Guild members
-        if: env.COLLECTOR_SECRET != ''
-        run: |
-          . "$RUNNER_TEMP/drain.sh"
-          for region in $REGIONS; do drain "/api/collect/guilds?region=$region" "$COLLECTOR_SECRET"; done
-
-      - name: Weekly Discord messages
-        if: env.DISCORD_CRON_SECRET != ''
-        run: |
-          . "$RUNNER_TEMP/drain.sh"
-          for region in $REGIONS; do
-            drain "/api/discord/guild-weekly?region=$region" "$DISCORD_CRON_SECRET"
-            drain "/api/discord/weekly?region=$region" "$DISCORD_CRON_SECRET"
-          done
-
-      - name: Player collection (every 3 hours)
-        if: env.COLLECTOR_SECRET != ''
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ $((10#$(date -u +%H) % 3)) -ne 0 ]; then
-            echo "Not this hour."
-            exit 0
-          fi
-          . "$RUNNER_TEMP/drain.sh"
-          for region in $REGIONS; do
-            drain "/api/collect/leaderboards?region=$region&realms=3" "$COLLECTOR_SECRET"
-            drain "/api/collect/scores?region=$region&limit=25" "$COLLECTOR_SECRET"
-          done
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+      - name: Run bounded collection phases
+        env:
+          SITE: ${{ vars.SITE_URL || 'https://mrmythical.com' }}
+          COLLECTOR_SECRET: ${{ secrets.COLLECTOR_SECRET }}
+          DISCORD_CRON_SECRET: ${{ secrets.DISCORD_CRON_SECRET }}
+          TRIGGERING_CRON: ${{ github.event.schedule }}
+        run: node scripts/run-scheduled-jobs.mjs

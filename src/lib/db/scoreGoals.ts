@@ -15,7 +15,6 @@ export interface ScoreGoal {
 	targetScore: number;
 	startScore: number;
 	currentScore: number;
-	scoreColor: string | null;
 	lastCheckedAt: string;
 	achievedAt: string | null;
 	createdAt: string;
@@ -74,7 +73,6 @@ function toGoal(row: GoalRow, week: WeekRow | undefined, weeks: WeekRow[]): Scor
 		targetScore: row.targetScore,
 		startScore: round1(row.startScore),
 		currentScore: round1(row.currentScore),
-		scoreColor: row.scoreColor,
 		lastCheckedAt: row.lastCheckedAt.toISOString(),
 		achievedAt: row.achievedAt?.toISOString() ?? null,
 		createdAt: row.createdAt.toISOString(),
@@ -163,7 +161,6 @@ export interface ScoreGoalInput {
 	className: string | null;
 	targetScore: number;
 	currentScore: number;
-	scoreColor: string | null;
 }
 
 export type SaveGoalResult = 'saved' | 'limit-reached';
@@ -204,7 +201,6 @@ export function saveScoreGoal(userId: string, input: ScoreGoalInput): Promise<Sa
 				targetScore: input.targetScore,
 				startScore: input.currentScore,
 				currentScore: input.currentScore,
-				scoreColor: input.scoreColor,
 				lastCheckedAt: now,
 				achievedAt
 			})
@@ -213,7 +209,6 @@ export function saveScoreGoal(userId: string, input: ScoreGoalInput): Promise<Sa
 				set: {
 					targetScore: input.targetScore,
 					currentScore: input.currentScore,
-					scoreColor: input.scoreColor,
 					className: sql`coalesce(excluded.class_name, ${scoreGoals.className})`,
 					lastCheckedAt: now,
 					achievedAt,
@@ -242,7 +237,6 @@ export function recordGoalScore(
 		achievedAt: Date | null;
 	},
 	score: number,
-	scoreColor: string | null,
 	now: Date = new Date()
 ): Promise<void> {
 	return dbOperation('recordGoalScore', async () => {
@@ -265,7 +259,6 @@ export function recordGoalScore(
 			.update(scoreGoals)
 			.set({
 				currentScore: score,
-				scoreColor,
 				lastCheckedAt: now,
 				achievedAt: score >= goal.targetScore ? (goal.achievedAt ?? now) : null,
 				updatedAt: now

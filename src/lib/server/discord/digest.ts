@@ -51,7 +51,7 @@ export async function buildGoalDigest(userId: string, options: DigestOptions): P
 
 			let gain: number | null = null;
 			try {
-				await recordGoalScore(row, character.score, character.color ?? row.scoreColor, now);
+				await recordGoalScore(row, character.score, now);
 				const thisWeek = weekStartFor(row.region, now);
 				const compareWeek =
 					options.compare === 'last-week' ? new Date(thisWeek.getTime() - WEEK_MS) : thisWeek;

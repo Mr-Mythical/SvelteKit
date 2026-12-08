@@ -22,8 +22,6 @@ export interface CharacterRuns {
 	name: string;
 	className: string | null;
 	score: number;
-	/** Battle.net's colour for the score, as #rrggbb. */
-	color: string | null;
 	runs: BestRun[];
 }
 
@@ -92,7 +90,7 @@ export async function lookupCharacterSummary(
 
 /** A character Battle.net has, with no Mythic+ runs this season: score 0. */
 export function emptyProfile(summary: CharacterSummary): SeasonProfile {
-	return { score: 0, runs: [], color: null, name: summary.name, className: summary.className };
+	return { score: 0, runs: [], name: summary.name, className: summary.className };
 }
 
 export function runsFromProfile(profile: SeasonProfile, fallbackName: string): CharacterRuns {
@@ -100,7 +98,6 @@ export function runsFromProfile(profile: SeasonProfile, fallbackName: string): C
 		name: profile.name ?? fallbackName,
 		className: profile.className,
 		score: profile.score,
-		color: profile.color,
 		runs: profile.runs
 	};
 }

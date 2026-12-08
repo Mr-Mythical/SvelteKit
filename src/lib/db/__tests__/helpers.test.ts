@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_STATEMENT_VALUES, statementChunks } from '../_helpers';
+import { MAX_STATEMENT_VALUES, rowsOf, statementChunks } from '../_helpers';
 
 describe('statementChunks', () => {
 	it('keeps each statement within the value limit, counting a row’s fields', () => {
@@ -26,5 +26,14 @@ describe('statementChunks', () => {
 			Array.from({ length: MAX_STATEMENT_VALUES + 5 }, (_, i) => [`c${i}`, i])
 		);
 		expect(statementChunks([wide, wide])).toEqual([[wide], [wide]]);
+	});
+});
+
+describe('rowsOf', () => {
+	it('reads the rows of a raw query from either shape a driver returns', () => {
+		const rows = [{ n: 1 }, { n: 2 }];
+		expect(rowsOf<{ n: number }>(rows)).toEqual(rows);
+		expect(rowsOf<{ n: number }>({ rows, rowCount: 2 })).toEqual(rows);
+		expect(rowsOf([])).toEqual([]);
 	});
 });

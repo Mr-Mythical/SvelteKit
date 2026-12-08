@@ -17,6 +17,7 @@
 	import { toast } from 'svelte-sonner';
 	import { myWowCharacters, type MyWowCharacter } from '$lib/data/myWowCharacters';
 	import { classColorVar } from '$lib/ui/classColors';
+	import ScoreColor from '../scoreColor.svelte';
 	import { track } from '$lib/analytics/client';
 
 	let characters: RecentCharacter[] = $state([]);
@@ -290,11 +291,8 @@
 										</span>
 									</div>
 									{#if typeof char.score === 'number'}
-										<span
-											class="shrink-0 text-sm font-semibold"
-											style={char.scoreColor ? `color: ${char.scoreColor};` : ''}
-										>
-											{char.score.toFixed(1)}
+										<span class="shrink-0 text-sm font-semibold">
+											<ScoreColor score={char.score}>{char.score.toFixed(1)}</ScoreColor>
 										</span>
 									{:else}
 										<span class="text-muted shrink-0 text-sm">-</span>

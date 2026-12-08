@@ -12,7 +12,7 @@ import { logServerError } from '$lib/server/logger';
 export const GET: RequestHandler = async () => {
 	let files = 0;
 	try {
-		const total = Math.min(sitemapCharacterLimit(), await countSitemapCharacters());
+		const total = await countSitemapCharacters(sitemapCharacterLimit());
 		files = Math.ceil(total / URLS_PER_FILE);
 	} catch (error) {
 		logServerError('sitemaps/characters', 'count failed', error);
