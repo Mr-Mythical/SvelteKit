@@ -53,6 +53,7 @@ Both accessors use the shared `createDrizzlePostgres` factory in `src/lib/db/con
 - **`src/lib/db/`** — schemas, connection factory, shared data access.
 - **`src/lib/data/`** — feature-scoped data access (e.g. `myWowRoster`).
 - **`src/lib/server/`** — server-only helpers (logger, API responses, WCL client, score sources).
+- **Cloudflare's cache** (`platform.caches.default`) — what it hands back has read-only headers, and `src/hooks.server.ts` sets the security headers on every response. A route that returns a kept response reads it with `keptResponse` from `$lib/server/edgeCache`, which hands out a copy that can still be changed; the hook also copies a response that refuses its headers.
 - **`src/lib/utils/clientLog.ts`** — client-side logging seam (`logClientError`, `notifyClientError`).
 
 ## Local dev
@@ -66,6 +67,13 @@ npm run build        # production build
 ```
 
 Set `DATABASE_USER_URL`, `AUTH_BATTLENET_ID`, `AUTH_BATTLENET_SECRET`, and `AUTH_SECRET` in `.env` for local dev. The `DISCORD_*` and `PATREON_*` variables are optional; without them the bot endpoints return 503 and Patreon connect is hidden.
+
+`npm run dev` runs without Cloudflare's runtime: `platform` is undefined there, so nothing is kept in Cloudflare's cache. To try what depends on it, such as the share images, run the production build in Cloudflare's local runtime, with the variables from `.env` passed as bindings:
+
+```bash
+npm run build
+npx wrangler pages dev build --binding DATABASE_USER_URL=<url> --binding AUTH_SECRET=<secret>
+```
 
 ## Discord bot
 

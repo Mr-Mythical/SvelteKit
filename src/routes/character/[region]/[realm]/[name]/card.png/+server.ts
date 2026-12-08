@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { characterKeyFrom, loadCharacterProfile } from '$lib/server/characterProfile';
 import { isCharacterHidden } from '$lib/db/characterSnapshots';
 import { getUserDb } from '$lib/db/userDb';
+import { keptResponse } from '$lib/server/edgeCache';
 import { canRenderName, cardFacts, renderCharacterCard } from '$lib/server/og/characterCard';
 import { getScoreTiersWithin } from '$lib/server/raiderioSeason';
 import { SITE_LOGO } from '$lib/seo';
@@ -35,7 +36,7 @@ export const GET: RequestHandler = async ({ params, request, platform }) => {
 	if (await isCharacterHidden(key, db)) error(404, 'Not Found');
 
 	const cache = platform?.caches?.default;
-	const cached = await cache?.match(request).catch(() => undefined);
+	const cached = await keptResponse(cache, request);
 	if (cached) return cached;
 	const [profile, scoreTiers] = await Promise.all([
 		loadCharacterProfile(key, { storedOnly: true, db }),

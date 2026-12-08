@@ -33,6 +33,26 @@ const CSP_HEADER = [
 	`form-action 'self' ${BATTLE_NET_FORM_ACTIONS}`
 ].join('; ');
 
+/** The headers every response leaves with. */
+function setSecurityHeaders(headers: Headers, path: string): void {
+	// Never send HSTS on localhost — browsers can pin https://localhost and break OAuth.
+	if (isProd) {
+		headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+	}
+	headers.set('X-Content-Type-Options', 'nosniff');
+	headers.set('X-Frame-Options', 'SAMEORIGIN');
+	headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	headers.set('Content-Security-Policy', CSP_HEADER);
+
+	// Gearing model + item DB: short CDN cache with must-revalidate; clients also bust via ?v=
+	if (path.startsWith('/gearing/') && path.endsWith('.json')) {
+		headers.set(
+			'Cache-Control',
+			'public, max-age=300, stale-while-revalidate=86400, must-revalidate'
+		);
+	}
+}
+
 const handleSecurity: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event, {
 		filterSerializedResponseHeaders(name) {
@@ -41,28 +61,17 @@ const handleSecurity: Handle = async ({ event, resolve }) => {
 		}
 	});
 
-	// Never send HSTS on localhost — browsers can pin https://localhost and break OAuth.
-	if (isProd) {
-		response.headers.set(
-			'Strict-Transport-Security',
-			'max-age=63072000; includeSubDomains; preload'
-		);
-	}
-	response.headers.set('X-Content-Type-Options', 'nosniff');
-	response.headers.set('X-Frame-Options', 'SAMEORIGIN');
-	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-	response.headers.set('Content-Security-Policy', CSP_HEADER);
-
-	// Gearing model + item DB: short CDN cache with must-revalidate; clients also bust via ?v=
 	const path = event.url.pathname;
-	if (path.startsWith('/gearing/') && path.endsWith('.json')) {
-		response.headers.set(
-			'Cache-Control',
-			'public, max-age=300, stale-while-revalidate=86400, must-revalidate'
-		);
+	try {
+		setSecurityHeaders(response.headers, path);
+		return response;
+	} catch {
+		// Read-only headers: a response out of Cloudflare's cache, or one a route
+		// passed on from fetch(). The headers go on a copy of it.
+		const copy = new Response(response.body, response);
+		setSecurityHeaders(copy.headers, path);
+		return copy;
 	}
-
-	return response;
 };
 
 /**

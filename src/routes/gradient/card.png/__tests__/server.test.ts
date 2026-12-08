@@ -4,6 +4,7 @@ const season = vi.hoisted(() => ({ getScoreTiersWithin: vi.fn() }));
 vi.mock('$lib/server/raiderioSeason', () => season);
 
 import { GET } from '../+server';
+import { readOnly } from '$lib/server/__tests__/readOnlyResponse';
 import { SITE_LOGO } from '$lib/seo';
 
 type Event = Parameters<typeof GET>[0];
@@ -21,7 +22,11 @@ function edgeCache() {
 	const kept = new Map<string, Response>();
 	return {
 		kept,
-		match: vi.fn(async (key: string) => kept.get(key)?.clone()),
+		match: vi.fn(async (key: string) => {
+			const hit = kept.get(key)?.clone();
+			// What the cache hands out has read-only headers.
+			return hit && readOnly(hit);
+		}),
 		put: vi.fn(async (key: string, response: Response) => void kept.set(key, response))
 	};
 }
@@ -49,6 +54,14 @@ describe('GET /gradient/card.png', () => {
 		expect(response.headers.get('cache-control')).toBe('public, max-age=86400');
 		const png = await bytes(response);
 		expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+	});
+
+	it('draws the same image whatever order the scores come in', async () => {
+		// Without a cache, so each of them is drawn.
+		const drawn = await bytes(await call('?scores=3250,2900,2100'));
+		for (const query of ['?scores=2100,2900,3250', '?scores=2900,3250,2100']) {
+			expect(await bytes(await call(query)), query).toEqual(drawn);
+		}
 	});
 
 	it('sends the site logo when the address has no score', async () => {
@@ -82,6 +95,18 @@ describe('GET /gradient/card.png', () => {
 			expect(await bytes(again), query).toEqual(await bytes(first.clone()));
 		}
 		expect(cache.put).toHaveBeenCalledTimes(1);
+	});
+
+	it('hands out a kept image that still takes the headers every response gets', async () => {
+		const cache = edgeCache();
+		await call('?scores=3250,2900', cache);
+		const again = await call('?scores=2900,3250', cache);
+		expect(cache.put).toHaveBeenCalledTimes(1);
+		expect(again.status).toBe(200);
+		expect(again.headers.get('content-type')).toBe('image/png');
+		// The security headers are set on it on its way out (hooks.server.ts).
+		again.headers.set('X-Content-Type-Options', 'nosniff');
+		expect(again.headers.get('X-Content-Type-Options')).toBe('nosniff');
 	});
 
 	it('draws a new image for other scores and for other colours', async () => {

@@ -7,6 +7,7 @@ import {
 	gradientCardKey,
 	renderGradientCard
 } from '$lib/server/og/gradientCard';
+import { keptResponse } from '$lib/server/edgeCache';
 import { getScoreTiersWithin } from '$lib/server/raiderioSeason';
 import { SITE_LOGO } from '$lib/seo';
 
@@ -42,7 +43,7 @@ export const GET: RequestHandler = async ({ url, platform }) => {
 
 	const cache = platform?.caches?.default;
 	const kept = `${url.origin}/gradient/card.png?k=${gradientCardKey(facts)}`;
-	const cached = await cache?.match(kept).catch(() => undefined);
+	const cached = await keptResponse(cache, kept);
 	if (cached) return cached;
 
 	const png = await renderGradientCard(facts);

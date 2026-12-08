@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { __securityHandlerForTests, __cspHeaderForTests } from '../hooks.server';
+import { readOnly } from '$lib/server/__tests__/readOnlyResponse';
 
 const baseEvent = () =>
 	({
@@ -56,6 +57,40 @@ describe('handleSecurity', () => {
 			}
 		});
 		expect(response.headers.get('Content-Security-Policy')).toBe(__cspHeaderForTests);
+	});
+
+	it('sets the headers on a copy of a response with read-only headers', async () => {
+		// As Cloudflare's cache hands a kept response out.
+		const kept = readOnly(
+			new Response('png bytes', {
+				headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }
+			})
+		);
+		const response = await __securityHandlerForTests({
+			event: baseEvent(),
+			resolve: async () => kept
+		});
+
+		expect(response.headers.get('Content-Security-Policy')).toBe(__cspHeaderForTests);
+		expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+		expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+		expect(response.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
+		// What the response came with stays.
+		expect(response.status).toBe(200);
+		expect(response.headers.get('Content-Type')).toBe('image/png');
+		expect(response.headers.get('Cache-Control')).toBe('public, max-age=86400');
+		expect(await response.text()).toBe('png bytes');
+	});
+
+	it('keeps a redirect with read-only headers a redirect', async () => {
+		// Response.redirect() makes read-only headers in every runtime.
+		const response = await __securityHandlerForTests({
+			event: baseEvent(),
+			resolve: async () => Response.redirect('https://mrmythical.com/gradient', 302)
+		});
+		expect(response.status).toBe(302);
+		expect(response.headers.get('Location')).toBe('https://mrmythical.com/gradient');
+		expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
 	});
 
 	it('sets short cache headers on gearing JSON artifacts', async () => {
