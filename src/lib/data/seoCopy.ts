@@ -24,7 +24,7 @@ export const PAGE_SEO = {
 	gradient: {
 		title: 'Gradient Grinder: Mythic+ Alt Challenge | Mr. Mythical',
 		description:
-			"Build a gradient from your characters' Mythic+ scores: every alt lights a stretch of Raider.IO's score colours. See your score and what to push next."
+			"Build a gradient from your characters' Mythic+ scores: every alt lights a stretch of Raider.IO's score colours. See what to push next and the top 100 gradients."
 	},
 	character: {
 		title: 'WoW Character Lookup: Mythic+ and Gear | Mr. Mythical',
