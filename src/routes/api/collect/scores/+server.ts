@@ -15,7 +15,7 @@ const MAX_LIMIT = 40;
  * Authorization: Bearer <COLLECTOR_SECRET>
  *
  * Looks up the Blizzard Mythic+ score of collected characters that have none
- * or one older than three days. Keep calling while `remaining` is true.
+ * or one older than three days. Continue only while `status` is pending; a stalled batch remains due.
  */
 export const POST: RequestHandler = async ({ request, url }) => {
 	const secret = env.COLLECTOR_SECRET;

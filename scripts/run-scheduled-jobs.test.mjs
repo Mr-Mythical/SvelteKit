@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { runScheduledJobs } from './run-scheduled-jobs.mjs';
+
+const exec = promisify(execFile);
+const cli = fileURLToPath(new URL('./run-scheduled-jobs.mjs', import.meta.url));
+const playerCron = '23 */3 * * *';
+const guildCron = '23 1,2,4,5,7,8,10,11,13,14,16,17,19,20,22,23 * * *';
+const options = { log() {}, budgets: { guilds: 5000, discord: 5000, players: 5000 }, pauseMs: 0 };
+
+async function fixture(t, respond) {
+	const seen = [];
+	let inFlight = 0;
+	let maxInFlight = 0;
+	const server = createServer((req, res) => {
+		const url = new URL(req.url, 'http://localhost');
+		const hit = {
+			path: url.pathname,
+			region: url.searchParams.get('region'),
+			method: req.method,
+			auth: req.headers.authorization,
+			limit: url.searchParams.get('limit')
+		};
+		const count =
+			seen.filter((previous) => previous.path === hit.path && previous.region === hit.region)
+				.length + 1;
+		seen.push(hit);
+		inFlight += 1;
+		maxInFlight = Math.max(maxInFlight, inFlight);
+		res.once('close', () => {
+			inFlight -= 1;
+		});
+		respond(res, hit, count);
+	});
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	t.after(
+		() =>
+			new Promise((resolve) => {
+				server.close(resolve);
+				server.closeAllConnections();
+			})
+	);
+	return {
+		seen,
+		maxInFlight: () => maxInFlight,
+		env: {
+			SITE: `http://127.0.0.1:${server.address().port}`,
+			COLLECTOR_SECRET: 'mock-collector',
+			DISCORD_CRON_SECRET: 'mock-discord',
+			GITHUB_EVENT_NAME: 'schedule',
+			TRIGGERING_CRON: playerCron
+		}
+	};
+}
+
+function json(res, body) {
+	res.setHeader('content-type', 'application/json');
+	res.end(JSON.stringify(body));
+}
+
+test('round-robin makes all regions progress and uses the cron that triggered the run', async (t) => {
+	const f = await fixture(t, (res, { path, region }) => {
+		if (path.endsWith('/scores')) {
+			return json(res, { status: 'drained', remaining: false, checked: 1, found: 1, failed: 0 });
+		}
+		json(res, { remaining: path.endsWith('/guilds') && region === 'us' });
+	});
+	const results = await runScheduledJobs(f.env, { ...options, callCap: 2 });
+	const guilds = f.seen.filter((x) => x.path.endsWith('/guilds'));
+	assert.deepEqual(
+		guilds.map((x) => x.region),
+		['us', 'eu', 'kr', 'tw', 'us']
+	);
+	assert.equal(
+		results.find((x) => x.path?.endsWith('/guilds?region=us')).status,
+		'deferred (call cap)'
+	);
+	assert.equal(f.seen.filter((x) => x.path.endsWith('/scores')).length, 4);
+	assert.ok(f.seen.filter((x) => x.path.endsWith('/scores')).every((x) => x.limit === '5'));
+	assert.ok(f.seen.every((x) => x.method === 'POST'));
+	assert.ok(
+		f.seen.every(
+			(x) =>
+				x.auth === (x.path.includes('/discord/') ? 'Bearer mock-discord' : 'Bearer mock-collector')
+		)
+	);
+	assert.equal(f.maxInFlight(), 1);
+	f.seen.length = 0;
+	await runScheduledJobs({ ...f.env, TRIGGERING_CRON: guildCron }, { ...options, callCap: 1 });
+	assert.equal(
+		f.seen.some((x) => x.path.endsWith('/scores')),
+		false
+	);
+	f.seen.length = 0;
+	await runScheduledJobs(
+		{ ...f.env, GITHUB_EVENT_NAME: 'workflow_dispatch', TRIGGERING_CRON: '' },
+		{ ...options, callCap: 1 }
+	);
+	assert.equal(f.seen.filter((x) => x.path.endsWith('/scores')).length, 4);
+});
+
+test('a stalled, invalid, timed-out, legacy, or failed queue is never reported as drained', async (t) => {
+	const f = await fixture(t, (res, { path, region }) => {
+		if (path.endsWith('/guilds') && region === 'us') return; // Force this request to time out.
+		if (path.endsWith('/guilds') && region === 'eu') return res.end('not json');
+		if (path.endsWith('/guilds') && region === 'kr') {
+			res.statusCode = 503;
+			return res.end('private body should not be logged');
+		}
+		if (path.endsWith('/scores') && region === 'us')
+			return json(res, { remaining: true, status: 'stalled', checked: 0, failed: 5 });
+		if (path.endsWith('/scores') && region === 'eu')
+			return json(res, { remaining: false, checked: 0 });
+		if (path.endsWith('/scores')) return json(res, { remaining: false, status: 'drained' });
+		if (path.endsWith('/leaderboards') && region === 'kr')
+			return json(res, { remaining: false, failedRealms: [42] });
+		json(res, { remaining: false });
+	});
+	const logs = [];
+	const results = await runScheduledJobs(f.env, {
+		...options,
+		log: (line) => logs.push(line),
+		requestTimeoutMs: 300
+	});
+	const status = (path) => results.find((x) => x.path?.endsWith(path))?.status;
+	assert.equal(status('/guilds?region=us'), 'timed out');
+	assert.equal(status('/guilds?region=eu'), 'invalid JSON');
+	assert.equal(status('/guilds?region=kr'), 'HTTP 503');
+	assert.equal(status('/guilds?region=tw'), 'drained');
+	assert.equal(status('/scores?region=us&limit=5'), 'stalled');
+	assert.equal(status('/scores?region=eu&limit=5'), 'unverified score response');
+	assert.equal(status('/leaderboards?region=kr&realms=1'), 'partial');
+	assert.equal(status('/scores?region=tw&limit=5'), 'drained');
+	assert.equal(f.seen.filter((x) => x.path.endsWith('/scores') && x.region === 'us').length, 1);
+	assert.ok(
+		!logs.some((x) => x.includes('mock-') || x.includes('private body') || x.includes('42'))
+	);
+});
+
+test('an exhausted guild budget leaves time for players', async (t) => {
+	const f = await fixture(t, (res, { path }) => {
+		if (path.endsWith('/guilds')) return;
+		if (path.endsWith('/scores')) return json(res, { remaining: false, status: 'drained' });
+		json(res, { remaining: false });
+	});
+	const results = await runScheduledJobs(f.env, {
+		...options,
+		budgets: { ...options.budgets, guilds: 75 },
+		requestTimeoutMs: 1000
+	});
+	assert.ok(
+		results.some(
+			(x) => x.path?.endsWith('/guilds?region=tw') && x.status === 'deferred (phase budget)'
+		)
+	);
+	assert.equal(f.seen.filter((x) => x.path.endsWith('/scores')).length, 4);
+});
+
+test('CLI reports errors via exit code and its summary without logging response bodies', async (t) => {
+	const f = await fixture(t, (res, { region }) => {
+		if (region === 'us') {
+			res.statusCode = 503;
+			return res.end('private server detail');
+		}
+		json(res, { remaining: false });
+	});
+	const dir = await mkdtemp(join(tmpdir(), 'scheduled-jobs-test-'));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const summary = join(dir, 'summary');
+	const env = {
+		...process.env,
+		...f.env,
+		DISCORD_CRON_SECRET: '',
+		TRIGGERING_CRON: guildCron,
+		GITHUB_STEP_SUMMARY: summary
+	};
+	await assert.rejects(exec(process.execPath, [cli], { env, timeout: 15_000 }), (err) => {
+		assert.equal(err.code, 1);
+		assert.match(err.stdout, /Drained: 3; deferred: 0; failed or unverified: 1/);
+		assert.doesNotMatch(err.stdout, /private server detail|mock-collector/);
+		return true;
+	});
+	assert.match(await readFile(summary, 'utf8'), /HTTP 503/);
+	assert.equal(f.seen.length, 4);
+});

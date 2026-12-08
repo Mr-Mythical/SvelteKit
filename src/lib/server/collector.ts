@@ -102,6 +102,8 @@ export async function crawlLeaderboards(
 export interface ScoreProgress {
 	checked: number;
 	found: number;
+	failed: number;
+	status: 'drained' | 'pending' | 'stalled';
 	remaining: boolean;
 }
 
@@ -124,6 +126,10 @@ export async function refreshKnownScores(
 		if (result) found += 1;
 		await setKnownScore(key, result?.score ?? null, now);
 	}
-	// Stop the scheduler's loop when nothing could be looked up this round.
-	return { checked: answered, found, remaining: answered > 0 && due.length > limit };
+	const failed = batch.length - answered;
+	const remaining = failed > 0 || due.length > batch.length;
+	// Never claim an unanswered score was processed. Stop this drain on a stalled
+	// batch, but leave the due rows eligible for the next scheduled run.
+	const status = !remaining ? 'drained' : answered > 0 ? 'pending' : 'stalled';
+	return { checked: answered, found, failed, status, remaining };
 }

@@ -129,13 +129,54 @@ describe('refreshKnownScores', () => {
 		expect(db.setKnownScore).toHaveBeenCalledWith(keys[0], 2900, now);
 		expect(db.setKnownScore).toHaveBeenCalledWith(keys[1], null, now);
 		expect(db.setKnownScore).toHaveBeenCalledTimes(2);
-		expect(progress).toEqual({ checked: 2, found: 1, remaining: true });
+		expect(progress).toEqual({
+			checked: 2,
+			found: 1,
+			failed: 0,
+			status: 'pending',
+			remaining: true
+		});
 	});
 
-	it('stops the loop when nothing could be looked up', async () => {
+	it('reports a stalled batch rather than falsely draining it', async () => {
 		db.charactersDueScore.mockResolvedValue(keys);
 		const progress = await refreshKnownScores('eu', source({}, {}), 2, now);
 		expect(db.setKnownScore).not.toHaveBeenCalled();
-		expect(progress.remaining).toBe(false);
+		expect(progress).toEqual({
+			checked: 0,
+			found: 0,
+			failed: 2,
+			status: 'stalled',
+			remaining: true
+		});
+	});
+	it('does not lose an unanswered entry in an otherwise final batch', async () => {
+		db.charactersDueScore.mockResolvedValue(keys.slice(0, 2));
+		const progress = await refreshKnownScores(
+			'eu',
+			source({ a: 200, b: 429 }, { a: 2900 }),
+			2,
+			now
+		);
+		expect(db.setKnownScore).toHaveBeenCalledTimes(1);
+		expect(progress).toEqual({
+			checked: 1,
+			found: 1,
+			failed: 1,
+			status: 'pending',
+			remaining: true
+		});
+	});
+
+	it('reports drained only when every due entry in the final batch is answered', async () => {
+		db.charactersDueScore.mockResolvedValue(keys.slice(0, 1));
+		const progress = await refreshKnownScores('eu', source({ a: 404 }, {}), 2, now);
+		expect(progress).toEqual({
+			checked: 1,
+			found: 0,
+			failed: 0,
+			status: 'drained',
+			remaining: false
+		});
 	});
 });

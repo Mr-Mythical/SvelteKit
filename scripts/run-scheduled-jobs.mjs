@@ -1,0 +1,202 @@
+import { appendFileSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const REGIONS = ['us', 'eu', 'kr', 'tw'];
+const MINUTE = 60_000;
+// Keep a three-minute margin below the workflow's 50-minute job limit.
+const PHASE_BUDGETS = { guilds: 14 * MINUTE, discord: 4 * MINUTE, players: 29 * MINUTE };
+const PLAYER_SCHEDULE = '23 */3 * * *';
+const COUNTERS = [
+	'guilds',
+	'rosters',
+	'updated',
+	'failed',
+	'posted',
+	'sent',
+	'processed',
+	'realmsDone',
+	'realmsTotal',
+	'runs',
+	'characters',
+	'checked',
+	'found'
+];
+
+function buildPhases(env) {
+	const plans = [
+		{
+			name: 'guilds',
+			secret: env.COLLECTOR_SECRET,
+			paths: REGIONS.map((region) => `/api/collect/guilds?region=${region}`)
+		},
+		{
+			name: 'discord',
+			secret: env.DISCORD_CRON_SECRET,
+			paths: REGIONS.flatMap((region) => [
+				`/api/discord/guild-weekly?region=${region}`,
+				`/api/discord/weekly?region=${region}`
+			])
+		}
+	];
+	if (env.GITHUB_EVENT_NAME !== 'schedule' || env.TRIGGERING_CRON === PLAYER_SCHEDULE) {
+		plans.push({
+			name: 'players',
+			secret: env.COLLECTOR_SECRET,
+			paths: REGIONS.flatMap((region) => [
+				`/api/collect/leaderboards?region=${region}&realms=1`,
+				`/api/collect/scores?region=${region}&limit=5`
+			])
+		});
+	}
+	return plans;
+}
+
+function classify(path, body) {
+	if (typeof body?.remaining !== 'boolean') return 'invalid response';
+	if (path.startsWith('/api/collect/scores?')) {
+		if (body.status === 'stalled' && body.remaining) return 'stalled';
+		if (body.status === 'pending' && body.remaining) return 'pending';
+		if (body.status === 'drained' && !body.remaining) return 'drained';
+		// During rollout an older Pages deployment may still use the ambiguous contract.
+		if (body.status === undefined) return body.remaining ? 'pending' : 'unverified score response';
+		return 'invalid score response';
+	}
+	return body.remaining ? 'pending' : 'drained';
+}
+
+function totals(body) {
+	const fields = COUNTERS.filter((key) => Number.isSafeInteger(body?.[key]) && body[key] >= 0).map(
+		(key) => `${key}=${body[key]}`
+	);
+	if (Array.isArray(body?.failedRealms)) fields.push(`failedRealms=${body.failedRealms.length}`);
+	return fields.length ? ` (${fields.join(', ')})` : '';
+}
+
+async function requestBatch(origin, path, secret, timeoutMs) {
+	const signal = AbortSignal.timeout(timeoutMs);
+	try {
+		const response = await fetch(new URL(path, origin), {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${secret}` },
+			redirect: 'error',
+			signal
+		});
+		if (!response.ok) {
+			await response.body?.cancel();
+			return { outcome: `HTTP ${response.status}` };
+		}
+		let body;
+		try {
+			body = await response.json();
+		} catch {
+			return { outcome: signal.aborted ? 'timed out' : 'invalid JSON' };
+		}
+		return { outcome: classify(path, body), body };
+	} catch {
+		return { outcome: signal.aborted ? 'timed out' : 'request failed' };
+	}
+}
+
+export async function runScheduledJobs(env, options = {}) {
+	const {
+		log = console.log,
+		budgets = PHASE_BUDGETS,
+		requestTimeoutMs = 45_000,
+		pauseMs = 1000,
+		callCap = 300
+	} = options;
+	const origin = new URL(env.SITE ?? 'https://mrmythical.com');
+	const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+	if (
+		(origin.protocol !== 'https:' && !(origin.protocol === 'http:' && loopback)) ||
+		origin.username ||
+		origin.password
+	)
+		throw new Error('Invalid scheduled-jobs SITE');
+
+	const final = [];
+	const phases = buildPhases(env);
+	for (const { name, paths, secret } of phases) {
+		if (!secret) {
+			final.push({ name, status: 'skipped (secret missing)' });
+			log(`${name}: skipped (secret missing)`);
+			continue;
+		}
+		const deadline = performance.now() + budgets[name];
+		const queues = paths.map((path) => ({ path, calls: 0, status: 'pending', failures: 0 }));
+		log(`${name}: started with ${queues.length} queues`);
+		// One request at a time; each active queue gets a turn before any gets a second turn.
+		while (queues.some((queue) => queue.status === 'pending') && performance.now() < deadline) {
+			for (const queue of queues) {
+				if (queue.status !== 'pending') continue;
+				const availableMs = Math.floor(deadline - performance.now());
+				if (availableMs <= 0) break;
+				queue.calls += 1;
+				const { outcome, body } = await requestBatch(
+					origin,
+					queue.path,
+					secret,
+					Math.min(requestTimeoutMs, availableMs)
+				);
+				queue.failures +=
+					(Number.isSafeInteger(body?.failed) ? body.failed : 0) +
+					(Array.isArray(body?.failedRealms) ? body.failedRealms.length : 0);
+				log(`${queue.path}: batch ${queue.calls}: ${outcome}${totals(body)}`);
+				queue.status = outcome;
+				if (outcome === 'pending' && queue.calls >= callCap) queue.status = 'deferred (call cap)';
+				if (queues.some((entry) => entry.status === 'pending') && performance.now() < deadline) {
+					await sleep(Math.min(pauseMs, Math.max(0, deadline - performance.now())));
+				}
+			}
+		}
+
+		for (const queue of queues) {
+			if (queue.status === 'pending') queue.status = 'deferred (phase budget)';
+			// A drained cursor can still have skipped realms or API-reported failures.
+			if (
+				queue.status === 'drained' &&
+				queue.failures > 0 &&
+				!queue.path.startsWith('/api/collect/scores?')
+			)
+				queue.status = 'partial';
+			final.push({ name, ...queue });
+			log(
+				`${queue.path}: ${queue.status} after ${queue.calls} calls (${queue.failures} reported failures)`
+			);
+		}
+	}
+	if (!phases.some((phase) => phase.name === 'players')) {
+		final.push({ name: 'players', status: 'skipped (not a player slot)' });
+	}
+	return final;
+}
+
+async function main() {
+	const results = await runScheduledJobs(process.env);
+	const deferred = results.filter((x) => x.status.startsWith('deferred'));
+	const failures = results.filter((x) => !/^(?:drained$|deferred|skipped)/.test(x.status));
+	for (const { name, path, status, calls } of [...deferred, ...failures]) {
+		console.log(`::warning::${name}: ${path ?? ''} ${status} after ${calls ?? 0} calls`);
+	}
+	const summary = [
+		'## Scheduled jobs',
+		'',
+		`Drained: ${results.filter((x) => x.status === 'drained').length}; deferred: ${deferred.length}; failed or unverified: ${failures.length}.`,
+		'',
+		...results.map((x) => `- ${x.path ?? x.name}: ${x.status}`)
+	].join('\n');
+	if (process.env.GITHUB_STEP_SUMMARY)
+		appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
+	console.log(summary);
+	// A bounded deferral is expected when there is backlog. Fail actual errors or stalls.
+	if (failures.length) process.exitCode = 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	main().catch(() => {
+		console.error('Scheduled jobs runner failed; check the SITE configuration and runner.');
+		process.exitCode = 1;
+	});
+}

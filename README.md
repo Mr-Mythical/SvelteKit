@@ -110,7 +110,7 @@ Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with th
 2. Set `COLLECTOR_SECRET` (any long random string). `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET` must already be set.
 3. Optional: `CHARACTER_SITEMAP_MAX` (default 5000, `0` turns the character sitemap off). Each first crawl of a character page makes several Battle.net calls, so raise it slowly.
 
-Schedule two jobs per region, each repeated while the response has `"remaining": true` (the [scheduled jobs](#scheduled-jobs) workflow runs both every 3 hours):
+Schedule two jobs per region (the [scheduled jobs](#scheduled-jobs) workflow runs both every 3 hours). Repeat leaderboard batches while `remaining` is true. For scores, repeat only while `status` is `pending`. A `stalled` batch still has due scores, but should wait for a later run instead of immediately retrying.
 
 ```bash
 # Leaderboards: a few connected realms per call. A finished crawl restarts after
@@ -120,7 +120,7 @@ while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
 
 # Scores: Blizzard Mythic+ score for collected characters with none or one older than 3 days.
 while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
-	"https://mrmythical.com/api/collect/scores?region=eu&limit=25" | grep -q '"remaining":true'; do sleep 2; done
+	"https://mrmythical.com/api/collect/scores?region=eu&limit=5" | grep -q '"status":"pending"'; do sleep 2; done
 ```
 
 Each realm costs about 9 Blizzard requests. Keep `realms` at 3–5 on the Workers free plan (50 subrequests per call); the paid plan allows up to 10. Blizzard allows 36,000 requests an hour per client. Runs older than 8 weeks are pruned when a crawl starts. Hidden characters are left out of "Played with" and the sitemap.
@@ -160,9 +160,9 @@ A user counts as a supporter while Patreon reports `active_patron` on that campa
 
 ## Scheduled jobs
 
-`.github/workflows/scheduled-jobs.yml` calls the site's jobs every hour from GitHub Actions: the guild refresh for every region, then the weekly Discord messages, and every 3 hours the player collection. Each call is repeated while the response has `"remaining": true`.
+`.github/workflows/scheduled-jobs.yml` calls the site's jobs every hour from GitHub Actions: the guild refresh for every region, then the weekly Discord messages, and every 3 hours the player collection. The runner gives each phase its own wall-clock budget: 14 minutes for guilds, 4 for Discord, and 29 for players. It rotates through the regional queues with one request at a time. The Actions summary distinguishes drained queues, budget or call-cap deferrals, and errors or stalls. Deferrals are logged without failing the run; HTTP errors, timeouts, partial results and stalled or unverified score responses fail the run after the other queues get their turn.
 
-1. Add the repository secrets `COLLECTOR_SECRET` and `DISCORD_CRON_SECRET` (Settings → Secrets and variables → Actions) with the same values as in Cloudflare. A step whose secret is missing is skipped.
+1. Add the repository secrets `COLLECTOR_SECRET` and `DISCORD_CRON_SECRET` (Settings → Secrets and variables → Actions) with the same values as in Cloudflare. A phase whose secret is missing is skipped.
 2. Optional: the repository variable `SITE_URL` (default `https://mrmythical.com`).
 
 GitHub runs scheduled workflows from the default branch only and may start them some minutes late. In a public repository it turns them off after 60 days without activity; turn the workflow back on in the Actions tab, where it can also be run by hand (Run workflow). Any other scheduler can call the same endpoints with the commands in the sections above.
