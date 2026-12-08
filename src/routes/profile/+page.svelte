@@ -193,13 +193,15 @@
 							anywhere.
 						{:else if own.public}
 							Your main character is your public profile. The page of each of your max-level
-							characters shows the gradient of your whole account and names your main, and guild
-							pages list you under it. Your BattleTag is not shown anywhere. Characters whose page
-							you hid stay out of it.
+							characters shows the gradient of your whole account and names your main, guild pages
+							list you under it, and a high enough gradient puts you on the Gradient Grinder
+							leaderboard under it. Your BattleTag is not shown anywhere. Characters whose page you
+							hid stay out of it.
 						{:else}
 							Your profile is private. Your characters' pages show no gradient and don't name your
-							main, and guild pages don't list you. Make it public to show the gradient of your
-							account on your characters' pages. Your BattleTag is not shown either way.
+							main, and guild pages and the Gradient Grinder leaderboard don't list you. Make it
+							public to show the gradient of your account on your characters' pages. Your BattleTag
+							is not shown either way.
 						{/if}
 					</p>
 					{#if characterKeys.length > 0}

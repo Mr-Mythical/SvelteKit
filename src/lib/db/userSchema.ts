@@ -532,6 +532,32 @@ export const sitemapList = pgTable(
 	})
 ).enableRLS();
 
+// The Gradient Grinder leaderboard: the public profiles with the highest
+// gradients, in order. Working one out reads every account's characters and
+// scores, so the list is built again every few hours (see gradientLeaderboard)
+// and a page view reads these few rows. Position 0 is a marker row that says
+// when the list was built and for which score colours, so an empty list is
+// not built again on every view.
+export const gradientLeaderboard = pgTable('gradient_leaderboard', {
+	/** 1 for the highest gradient; 0 for the marker row. */
+	position: integer('position').primaryKey(),
+	/** The account; checked again when the list is read, so a profile made private leaves at once. */
+	userId: text('user_id').notNull(),
+	/** The main character: its page key (lowercase) and Battle.net's spelling of its name. */
+	mainRegion: text('main_region').notNull(),
+	mainRealm: text('main_realm').notNull(),
+	mainKeyName: text('main_key_name').notNull(),
+	mainName: text('main_name').notNull(),
+	mainClass: text('main_class'),
+	/** Whole Mythic+ scores of the characters the profile shows, highest first. */
+	scores: jsonb('scores').$type<number[]>().notNull(),
+	/** The gradient score as a share of the bar (0 to 1), with the colours of `colours`. */
+	gradient: real('gradient').notNull(),
+	/** When the list was built, and a key of the score colours it used: the same on every row. */
+	builtAt: timestamp('built_at', { mode: 'date' }).notNull(),
+	colours: text('colours').notNull()
+}).enableRLS();
+
 // =============================================================================
 // GUILDS
 // =============================================================================

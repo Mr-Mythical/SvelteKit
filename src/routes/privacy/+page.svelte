@@ -100,12 +100,14 @@
 			you make the profile private on your profile page, the page of each of your max-level
 			characters shows the gradient your characters make together, how many characters that is and
 			the name of your main with a link to its page, and guild pages list you under your main with
-			your gradient and your characters in that guild. Anyone who opens the page of one of your
-			characters can therefore see that it is on the same account as your main. The same holds for a
-			link you share with <code>?gradient</code>: its preview shows your gradient under that
-			character's name. Characters whose page you hid are left out of all of it. While one of these
-			pages is open, we look up your characters' scores the way a guild page does. Making the
-			profile private removes all of this at once, for everyone but you.
+			your gradient and your characters in that guild. If your gradient is among the 100 highest,
+			the Gradient Grinder leaderboard lists it under your main, with how many characters make it.
+			Anyone who opens the page of one of your characters can therefore see that it is on the same
+			account as your main. The same holds for a link you share with <code>?gradient</code>: its
+			preview shows your gradient under that character's name. Characters whose page you hid are
+			left out of all of it. While one of these pages is open, we look up your characters' scores
+			the way a guild page does. Making the profile private removes all of this at once, for
+			everyone but you.
 		</p>
 
 		<p class="mt-4">

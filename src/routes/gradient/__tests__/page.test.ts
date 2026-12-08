@@ -53,12 +53,36 @@ function account(characters: ScoredCharacter[], due = 0): Account {
 	};
 }
 
+type Leader = {
+	rank: number;
+	name: string;
+	className: string | null;
+	href: string;
+	scores: number[];
+	you: boolean;
+};
+type Leaderboard = { entries: Leader[]; builtAt: Date };
+
+function leader(rank: number, you = false): Leader {
+	return {
+		rank,
+		name: `Leader${rank}`,
+		className: 'Priest',
+		href: `/character/eu/draenor/leader${rank}`,
+		scores: [3600 - rank * 5, 2900 - rank * 5],
+		you
+	};
+}
+
+const board = (entries: Leader[]): Leaderboard => ({ entries, builtAt: new Date() });
+
 function pageData(
 	overrides: {
 		account?: Account | null;
 		linked?: string | null;
 		loadFailed?: boolean;
 		share?: { name: string; href: string } | null;
+		leaderboard?: Leaderboard | null;
 	} = {}
 ) {
 	const signedIn = overrides.account !== undefined && overrides.account !== null;
@@ -70,6 +94,7 @@ function pageData(
 		loadFailed: false,
 		linked: null,
 		share: null,
+		leaderboard: null,
 		...overrides
 	};
 }
@@ -415,5 +440,86 @@ describe('Gradient Grinder, signed in', () => {
 		expect(screen.getByRole('alert')).toHaveTextContent(
 			"Your characters didn't load. Reload the page to try again."
 		);
+	});
+});
+
+describe('Gradient Grinder, the leaderboard', () => {
+	const section = () => screen.getByRole('heading', { name: 'Leaderboard' }).closest('section')!;
+
+	it('lists players under their main, with their gradient and number of characters', () => {
+		show(pageData({ leaderboard: board([leader(1), leader(2)]) }));
+
+		const rows = within(within(section()).getByRole('table')).getAllByRole('row').slice(1);
+		expect(rows).toHaveLength(2);
+		const first = rows[0];
+		expect(within(first).getByRole('link', { name: 'Leader1' })).toHaveAttribute(
+			'href',
+			'/character/eu/draenor/leader1'
+		);
+		const score = scoreOf([3595, 2895]);
+		expect(
+			within(first)
+				.getAllByRole('cell')
+				.map((cell) => cell.textContent?.trim())
+		).toEqual(['1', 'Leader1', score, '2']);
+		expect(within(first).getByLabelText(`Gradient score ${score} of 100`)).toBeInTheDocument();
+	});
+
+	it('shows the top 25 until asked for all', async () => {
+		const entries = Array.from({ length: 40 }, (_, i) => leader(i + 1));
+		show(pageData({ leaderboard: board(entries) }));
+
+		const rows = () => within(within(section()).getByRole('table')).getAllByRole('row').slice(1);
+		expect(rows()).toHaveLength(25);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show all 40' }));
+		expect(rows()).toHaveLength(40);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show the top 25' }));
+		expect(rows()).toHaveLength(25);
+	});
+
+	it('marks the viewer’s own place', () => {
+		show(
+			pageData({
+				account: account([character('Thrall', 3250)]),
+				share: { name: 'Thrall', href: '/character/eu/draenor/thrall' },
+				leaderboard: board([leader(1), leader(2, true)])
+			})
+		);
+		expect(within(section()).getByText(/^You are/)).toHaveTextContent(
+			`You are #2 with ${scoreOf([3590, 2890])}.`
+		);
+		expect(within(section()).getByText('You')).toBeInTheDocument();
+	});
+
+	it('says why a signed-in player is not on it', () => {
+		const entries = Array.from({ length: 100 }, (_, i) => leader(i + 1));
+		const own = account([character('Thrall', 2000)]);
+		const { unmount } = show(
+			pageData({
+				account: own,
+				share: { name: 'Thrall', href: '/character/eu/draenor/thrall' },
+				leaderboard: board(entries)
+			})
+		);
+		expect(within(section()).getByText(/^Your gradient of/)).toHaveTextContent(
+			`Your gradient of ${scoreOf([2000])} is not on the list yet; the lowest on it has ${scoreOf([3100, 2400])}.`
+		);
+		unmount();
+
+		show(pageData({ account: own, share: null, leaderboard: board(entries) }));
+		expect(within(section()).getByText(/^You are not on the list/)).toHaveTextContent(
+			'You are not on the list: your profile is private.'
+		);
+	});
+
+	it('says nothing about a place to a visitor, and has a word for an empty list', () => {
+		show(pageData({ leaderboard: board([]) }));
+		expect(within(section()).queryByText(/^You/)).toBeNull();
+		expect(within(section()).getByText('No gradients on the list yet.')).toBeInTheDocument();
+	});
+
+	it('has no section when there is no list to show', () => {
+		show(pageData({ leaderboard: null }));
+		expect(screen.queryByRole('heading', { name: 'Leaderboard' })).toBeNull();
 	});
 });

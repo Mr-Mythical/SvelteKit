@@ -13,6 +13,8 @@
 	import ScoreColor from '../../components/scoreColor.svelte';
 	import GradientFigure from '../../components/gradient/gradientFigure.svelte';
 	import GradientLights from '../../components/gradient/gradientLights.svelte';
+	import GradientMini from '../../components/gradient/gradientMini.svelte';
+	import { classColorVar } from '$lib/ui/classColors';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import {
 		FULL_BAR_CHARACTERS,
@@ -23,6 +25,7 @@
 	} from '$lib/calculations/gradient';
 	import {
 		gainPoints,
+		gradientShape,
 		gradientView,
 		parseScores,
 		points,
@@ -172,6 +175,23 @@
 	}
 
 	const steps = $derived(bar ? ladder(bar) : []);
+
+	// --- The leaderboard of public profiles.
+	/** Rows shown before "Show all". */
+	const LEADERBOARD_SHOWN = 25;
+	let showAllLeaders = $state(false);
+	const leaders = $derived(
+		bar && data.leaderboard
+			? data.leaderboard.entries.map((entry) => {
+					const shape = gradientShape(bar, entry.scores);
+					return { ...entry, score: shape.score, parts: shape.parts };
+				})
+			: []
+	);
+	const shownLeaders = $derived(showAllLeaders ? leaders : leaders.slice(0, LEADERBOARD_SHOWN));
+	const yourPlace = $derived(leaders.find((entry) => entry.you) ?? null);
+	/** The lowest gradient on a full list: what it takes to get on. */
+	const lastPlace = $derived(leaders.length >= 100 ? leaders[leaders.length - 1] : null);
 </script>
 
 <SEO title={PAGE_SEO.gradient.title} description={PAGE_SEO.gradient.description} />
@@ -413,6 +433,83 @@
 	</section>
 {/snippet}
 
+{#snippet leaderboardSection()}
+	<section
+		class="section"
+		aria-labelledby="leaders-heading"
+		style:--gradient-scale={bar ? barGradient(bar) : undefined}
+	>
+		<h2 class="section-title" id="leaders-heading">Leaderboard</h2>
+		<p class="fine-print">
+			The highest gradients among players who signed in here, each under their main character.
+			Private profiles and hidden characters are left out. The list is worked out again every few
+			hours.
+		</p>
+		{#if signedIn}
+			<p class="you-line">
+				{#if yourPlace}
+					You are <strong>#{yourPlace.rank}</strong> with {points(yourPlace.score)}.
+				{:else if account && !data.share}
+					You are not on the list: your profile is private.
+					<a class="plain-link" href="/profile#public-profile">Profile settings</a>
+				{:else if ownView}
+					Your gradient of {points(ownView.score)} is not on the list yet{#if lastPlace}; the lowest
+						on it has {points(lastPlace.score)}{/if}.
+				{/if}
+			</p>
+		{/if}
+		{#if leaders.length === 0}
+			<p class="notice">No gradients on the list yet.</p>
+		{:else}
+			<div class="table-wrap">
+				<table class="leaders">
+					<thead>
+						<tr>
+							<th class="num" scope="col">#</th>
+							<th scope="col">Player</th>
+							<th scope="col">Gradient</th>
+							<th class="num" scope="col">Characters</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each shownLeaders as entry (entry.href)}
+							<tr class:you={entry.you}>
+								<td class="num rank">{entry.rank}</td>
+								<td>
+									<a
+										class="leader"
+										href={entry.href}
+										style={`--class-color: ${classColorVar(entry.className, 'currentColor')};`}
+										>{entry.name}</a
+									>{#if entry.you}<span class="you-tag">You</span>{/if}
+								</td>
+								<td>
+									<span
+										class="grad-cell"
+										title={`Gradient score ${points(entry.score)} of 100`}
+										aria-label={`Gradient score ${points(entry.score)} of 100`}
+									>
+										<GradientMini parts={entry.parts} />
+										<strong class="tabular">{points(entry.score)}</strong>
+									</span>
+								</td>
+								<td class="num">{entry.scores.length}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			{#if leaders.length > LEADERBOARD_SHOWN}
+				<p class="actions">
+					<button type="button" class="text-btn" onclick={() => (showAllLeaders = !showAllLeaders)}>
+						{showAllLeaders ? `Show the top ${LEADERBOARD_SHOWN}` : `Show all ${leaders.length}`}
+					</button>
+				</p>
+			{/if}
+		{/if}
+	</section>
+{/snippet}
+
 <main class="container mx-auto max-w-5xl px-4 py-8">
 	<header class="page-header">
 		<p class="page-eyebrow">Gradient Grinder</p>
@@ -445,6 +542,8 @@
 		{@render trySection()}
 		{#if signedIn}{@render ownSection()}{/if}
 	{/if}
+
+	{#if data.leaderboard}{@render leaderboardSection()}{/if}
 
 	<section class="section" aria-labelledby="rules-heading">
 		<h2 class="section-title" id="rules-heading">How a gradient is scored</h2>
@@ -855,6 +954,50 @@
 	}
 
 	.inline-link,
+	.you-line {
+		margin: 8px 0 0;
+		font-size: 0.9375rem;
+	}
+
+	.leaders .rank {
+		width: 3ch;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.leaders tr.you td {
+		background: hsl(var(--muted) / 0.5);
+	}
+
+	.leader {
+		font-weight: 600;
+		color: var(--class-color);
+		text-decoration: none;
+	}
+
+	.leader:hover,
+	.leader:focus-visible {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.you-tag {
+		margin-left: 8px;
+		padding: 1px 6px;
+		border-radius: 4px;
+		font-size: 0.6875rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		background: hsl(var(--secondary));
+	}
+
+	.grad-cell {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		--gradient-mini-width: 160px;
+	}
+
 	.plain-link {
 		color: hsl(var(--link));
 		text-decoration: underline;

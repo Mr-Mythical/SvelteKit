@@ -134,6 +134,13 @@
 			"when": 1796750698756,
 			"tag": "0018_sitemap_list_character_index",
 			"breakpoints": true
+		},
+		{
+			"idx": 19,
+			"version": "7",
+			"when": 1796751833627,
+			"tag": "0019_gradient_leaderboard",
+			"breakpoints": true
 		}
 	]
 }

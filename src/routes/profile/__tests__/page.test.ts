@@ -91,7 +91,7 @@ describe('the account page, public profile', () => {
 		show(pageData(own()));
 		expect(
 			within(section()).getByText(
-				/Your main character is your public profile\. The page of each of your max-level characters shows the gradient of your whole account and names your main, and guild pages list you under it\./
+				/Your main character is your public profile\. The page of each of your max-level characters shows the gradient of your whole account and names your main, guild pages list you under it, and a high enough gradient puts you on the Gradient Grinder leaderboard under it\./
 			)
 		).toBeInTheDocument();
 		expect(within(section()).getByRole('link', { name: "Open Thrall's page" })).toHaveAttribute(
@@ -122,7 +122,7 @@ describe('the account page, public profile', () => {
 		show(pageData(own({ public: false })));
 		expect(
 			within(section()).getByText(
-				/Your profile is private\. Your characters' pages show no gradient and don't name your main, and guild pages don't list you\./
+				/Your profile is private\. Your characters' pages show no gradient and don't name your main, and guild pages and the Gradient Grinder leaderboard don't list you\./
 			)
 		).toBeInTheDocument();
 		expect(
