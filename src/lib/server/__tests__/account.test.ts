@@ -7,11 +7,13 @@ const charactersDb = vi.hoisted(() => ({ getStoredCharacters: vi.fn() }));
 const scoresDb = vi.hoisted(() => ({ knownScores: vi.fn() }));
 const teamsDb = vi.hoisted(() => ({ listSavedTeams: vi.fn(), getSavedTeam: vi.fn() }));
 const discordDb = vi.hoisted(() => ({ getLinkByUser: vi.fn() }));
+const profilesDb = vi.hoisted(() => ({ getProfileOwner: vi.fn() }));
 
 vi.mock('$lib/data/myWow/userCharacters', () => charactersDb);
 vi.mock('$lib/db/playerCollection', () => scoresDb);
 vi.mock('$lib/db/savedTeams', () => teamsDb);
 vi.mock('$lib/db/discordLinks', () => discordDb);
+vi.mock('$lib/db/publicProfiles', () => profilesDb);
 vi.mock('$lib/db/siteSearch', () => ({ searchCharacters: vi.fn(), searchGuilds: vi.fn() }));
 vi.mock('$lib/db/guilds', () => ({ getGuild: vi.fn() }));
 vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));
@@ -130,6 +132,11 @@ describe('loadAccountSummary', () => {
 		charactersDb.getStoredCharacters.mockResolvedValue([thrall, jaina]);
 		teamsDb.listSavedTeams.mockResolvedValue([team]);
 		discordDb.getLinkByUser.mockResolvedValue({ discordUserId: 'd1' });
+		profilesDb.getProfileOwner.mockResolvedValue({
+			userId: 'u1',
+			battletag: 'Thrall#1234',
+			preferences: {}
+		});
 		scoresDb.knownScores.mockResolvedValue(scores);
 	});
 
@@ -153,12 +160,41 @@ describe('loadAccountSummary', () => {
 		]);
 	});
 
-	it('still loads when scores and the Discord link fail', async () => {
+	it('gives the address of the profile and whether it is public', async () => {
+		expect((await loadAccountSummary('u1')).profile).toEqual({
+			path: '/profile/Thrall-1234',
+			public: false
+		});
+		profilesDb.getProfileOwner.mockResolvedValue({
+			userId: 'u1',
+			battletag: 'Thrall#1234',
+			preferences: { publicProfile: true }
+		});
+		expect((await loadAccountSummary('u1')).profile).toEqual({
+			path: '/profile/Thrall-1234',
+			public: true
+		});
+	});
+
+	it('has no profile address for an account without a BattleTag', async () => {
+		profilesDb.getProfileOwner.mockResolvedValue(null);
+		expect((await loadAccountSummary('u1')).profile).toBeNull();
+		profilesDb.getProfileOwner.mockResolvedValue({
+			userId: 'u1',
+			battletag: 'Unknown',
+			preferences: { publicProfile: true }
+		});
+		expect((await loadAccountSummary('u1')).profile).toBeNull();
+	});
+
+	it('still loads when scores, the Discord link and the profile fail', async () => {
 		scoresDb.knownScores.mockRejectedValue(new Error('db down'));
 		discordDb.getLinkByUser.mockRejectedValue(new Error('db down'));
+		profilesDb.getProfileOwner.mockRejectedValue(new Error('db down'));
 		const summary = await loadAccountSummary('u1');
 		expect(summary.characters.every((c) => c.score === null)).toBe(true);
 		expect(summary.discordLinked).toBe(false);
+		expect(summary.profile).toBeNull();
 	});
 
 	it('fails when the characters cannot load', async () => {

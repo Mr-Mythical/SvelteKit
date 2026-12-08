@@ -1,6 +1,7 @@
 /** What the profile menu, the profile page and the home page show of a signed-in account. */
 import type { SavedTeamSummary } from '$lib/calculations/savedTeam';
 import type { MainSummary } from '$lib/calculations/dashboard';
+import type { OwnProfile } from '$lib/calculations/publicProfile';
 
 export interface AccountCharacter {
 	name: string;
@@ -32,6 +33,8 @@ export interface AccountSummary {
 	/** Most of the account's characters first. */
 	guilds: AccountGuild[];
 	discordLinked: boolean;
+	/** The account's profile page. Null while the site has no BattleTag for it. */
+	profile: OwnProfile | null;
 }
 
 export interface DashboardCharacter extends AccountCharacter {

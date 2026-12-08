@@ -2,12 +2,19 @@
 	import { untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { Toaster, toast } from 'svelte-sonner';
+	import { signIn } from '@auth/sveltekit/client';
 	import LinkIcon from '@lucide/svelte/icons/link';
+	import LogIn from '@lucide/svelte/icons/log-in';
 	import SEO from '../../../../../components/seo.svelte';
 	import Footer from '../../../../../components/layout/footer.svelte';
 	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
 	import ScoreColor from '../../../../../components/scoreColor.svelte';
+	import GradientMini from '../../../../../components/gradient/gradientMini.svelte';
+	import { barGradient, gradientBar } from '$lib/calculations/gradient';
+	import { gradientShape, points } from '$lib/calculations/gradientView';
+	import type { GuildPlayer } from '$lib/calculations/guildPlayers';
 	import { classColorVar } from '$lib/ui/classColors';
+	import { currentScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { track } from '$lib/analytics/client';
 	import { logClientError } from '$lib/clientLog';
 	import { isBotUserAgent } from '$lib/bots';
@@ -24,15 +31,68 @@
 	);
 
 	const BOARD_TOP = 25;
+	const PLAYERS_TOP = 25;
+	/** Characters named under a player; the profile lists the rest. */
+	const HERE_SHOWN = 6;
 	/** Refresh calls per visit: 20 members each, enough for a very large guild. */
 	const MAX_ROUNDS = 60;
 
 	let showAll = $state(false);
+	let showAllPlayers = $state(false);
 	const board = $derived(showAll ? view.leaderboard : view.leaderboard.slice(0, BOARD_TOP));
 	const weekTotal = $derived(
 		Math.round(view.leaderboard.reduce((sum, e) => sum + (e.weekGain ?? 0), 0))
 	);
 	const waiting = $derived(view.maxLevelCount - view.leaderboard.length - view.unscored.length);
+
+	// The players behind the members: accounts with a public profile.
+	interface PlayerRow extends GuildPlayer {
+		/** The gradient score as a share, or null while the colours are missing. */
+		gradient: number | null;
+		/** Lit parts of the player's bar. */
+		parts: [number, number][];
+		/** Score their characters in this guild gained this week. */
+		weekGain: number;
+	}
+
+	const signedIn = $derived(Boolean(data.session?.user));
+	const bar = $derived(gradientBar(currentScoreTiers()));
+	/** Every small bar draws on this one scale, set once on the page. */
+	const scale = $derived(bar ? barGradient(bar) : null);
+	const players = $derived.by(() => {
+		const gains = new Map(view.leaderboard.map((entry) => [entry.key, entry.weekGain ?? 0]));
+		const rows: PlayerRow[] = data.players.map((player) => {
+			const shape = bar ? gradientShape(bar, player.scores) : null;
+			return {
+				...player,
+				gradient: shape?.score ?? null,
+				parts: shape?.parts ?? [],
+				weekGain: player.here.reduce((sum, c) => sum + (gains.get(c.key) ?? 0), 0)
+			};
+		});
+		// Best gradient first. Without the colours, the order they came in stays.
+		return bar ? rows.sort((a, b) => (b.gradient ?? 0) - (a.gradient ?? 0)) : rows;
+	});
+	const shownPlayers = $derived(showAllPlayers ? players : players.slice(0, PLAYERS_TOP));
+	/** The player of each member that has one, by the member's key. */
+	const playerOf = $derived.by(() => {
+		const byMember = new Map<string, PlayerRow>();
+		if (!bar) return byMember;
+		for (const player of players) {
+			for (const character of player.here) byMember.set(character.key, player);
+		}
+		return byMember;
+	});
+	const listed = $derived(players.some((player) => player.you));
+
+	function gradientLabel(player: PlayerRow): string {
+		return `${player.battletag}: gradient score ${points(player.gradient ?? 0)} of 100`;
+	}
+
+	function startSignIn() {
+		track('sign_in_click', 'guild_players');
+		void signIn('battlenet');
+	}
 
 	/** Gains count from the reset, or from when the guild was first opened here. */
 	const gainsSince = $derived.by(() => {
@@ -115,6 +175,7 @@
 		void guildId;
 		untrack(() => {
 			showAll = false;
+			showAllPlayers = false;
 			if (data.view.pendingCount > 0 && !isBotUserAgent(navigator.userAgent)) {
 				void fill(data.key);
 			}
@@ -133,7 +194,19 @@
 
 <SEO title={seoTitle} description={seoDescription} />
 
-<main class="container mx-auto px-4 py-8">
+{#snippet gradientLink(player: PlayerRow)}
+	<a
+		class="grad-link"
+		href={player.href}
+		title={gradientLabel(player)}
+		aria-label={gradientLabel(player)}
+	>
+		<GradientMini parts={player.parts} />
+		<span class="grad-score tabular">{points(player.gradient ?? 0)}</span>
+	</a>
+{/snippet}
+
+<main class="container mx-auto px-4 py-8" style:--gradient-scale={scale}>
 	<header class="guild-header">
 		<div class="identity">
 			<p class="eyebrow">
@@ -260,6 +333,11 @@
 						<tr>
 							<th scope="col" class="rank-col">#</th>
 							<th scope="col">Member</th>
+							{#if playerOf.size > 0}
+								<th scope="col" class="grad-col" title="The gradient of the member's player"
+									>Gradient</th
+								>
+							{/if}
 							<th scope="col" class="num">Score</th>
 							<th scope="col" class="num">This week</th>
 							<th scope="col" class="num">Best timed</th>
@@ -267,6 +345,7 @@
 					</thead>
 					<tbody>
 						{#each board as entry, i (entry.key)}
+							{@const player = playerOf.get(entry.key)}
 							<tr>
 								<td class="rank tabular">{i + 1}</td>
 								<th scope="row">
@@ -284,7 +363,16 @@
 											>{[entry.specName, entry.className].filter(Boolean).join(' ')}</span
 										>
 									{/if}
+									{#if player}
+										<!-- On a phone the table has no room for another column. -->
+										<span class="grad-inline">{@render gradientLink(player)}</span>
+									{/if}
 								</th>
+								{#if playerOf.size > 0}
+									<td class="grad-col">
+										{#if player}{@render gradientLink(player)}{/if}
+									</td>
+								{/if}
 								<td class="num tabular"
 									><ScoreColor score={entry.score}>{fmt(entry.score)}</ScoreColor></td
 								>
@@ -340,7 +428,158 @@
 			page is open, it looks up every member not checked since the weekly reset or in the last 6
 			hours. Gains count from the reset, using the time Battle.net records for each key; a gain
 			marked "since" a day counts from then, because the member was first checked after they had
-			played. Characters whose owners hid their page are left out.
+			played. Characters whose owners hid their page are left out.{#if playerOf.size > 0}
+				{' '}A gradient bar marks a member whose player has a public profile here: it shows the
+				score colours all of that player's characters light, and opens the profile.{/if}
+		</p>
+	</section>
+
+	<!-- Players -->
+	<section class="section" aria-labelledby="players-heading">
+		<div class="section-head">
+			<h2 id="players-heading" class="section-title">Players</h2>
+			{#if players.length > 0}
+				<p class="section-note tabular">
+					{fmt(players.length)}
+					{players.length === 1 ? 'player' : 'players'} with a public profile
+				</p>
+			{/if}
+		</div>
+		{#if players.length > 0}
+			<div class="table-wrap">
+				<table class="data-table players">
+					<thead>
+						<tr>
+							<th scope="col" class="rank-col">#</th>
+							<th scope="col">Player</th>
+							<th scope="col">Gradient</th>
+							<th scope="col" class="num" title="Max-level characters on the account">Characters</th
+							>
+							<th scope="col" class="num">Highest score</th>
+							<th
+								scope="col"
+								class="num"
+								title="Score their characters in this guild gained this week">This week</th
+							>
+						</tr>
+					</thead>
+					<tbody>
+						{#each shownPlayers as player, i (player.href)}
+							{@const [tagName, tagNumber] = player.battletag.split('#')}
+							{@const mainHere = player.here.some((c) => c.key === player.main?.key)}
+							<tr>
+								<td class="rank tabular">{i + 1}</td>
+								<th scope="row" class="player">
+									<a class="tag" href={player.href}
+										>{tagName}<span class="tag-number">#{tagNumber}</span></a
+									>
+									{#if player.you}<span class="you">you</span>{/if}
+									{#if player.supporter}<span class="badge-slot"
+											><SupporterBadge size="small" iconOnNarrow /></span
+										>{/if}
+									<span class="here">
+										{#each player.here.slice(0, HERE_SHOWN) as character, n (character.key)}
+											{#if n > 0}<span class="sep" aria-hidden="true">·</span>{/if}
+											<span class="here-item"
+												><a
+													class="member"
+													href={character.href}
+													style={`--class-color: ${classColorVar(character.className, 'currentColor')};`}
+													>{character.name}</a
+												>{#if character.key === player.main?.key}<span class="main-tag">main</span
+													>{/if}</span
+											>
+										{/each}
+										{#if player.here.length > HERE_SHOWN}
+											<span class="sep" aria-hidden="true">·</span>
+											<a class="more" href={player.href}>{player.here.length - HERE_SHOWN} more</a>
+										{/if}
+										{#if player.main && !mainHere}
+											<span class="sep" aria-hidden="true">·</span>
+											<span class="here-item"
+												>main <a
+													class="member"
+													href={player.main.href}
+													style={`--class-color: ${classColorVar(player.main.className, 'currentColor')};`}
+													>{player.main.name}</a
+												></span
+											>
+										{/if}
+									</span>
+								</th>
+								<td class="grad">
+									{#if player.gradient !== null}
+										<span class="grad-cell" title={gradientLabel(player)}>
+											<GradientMini parts={player.parts} />
+											<span class="grad-score tabular">{points(player.gradient)}</span>
+										</span>
+									{:else}
+										<span class="muted">—</span>
+									{/if}
+								</td>
+								<td
+									class="num tabular count"
+									data-unit={player.characters === 1 ? 'character' : 'characters'}
+									>{fmt(player.characters)}</td
+								>
+								<td class="num tabular high" class:none={player.scores.length === 0}>
+									{#if player.scores.length > 0}
+										<ScoreColor score={player.scores[0]}>{fmt(player.scores[0])}</ScoreColor>
+									{:else}
+										<span class="muted">—</span>
+									{/if}
+								</td>
+								<td class="num tabular week" class:none={player.weekGain <= 0}>
+									{#if player.weekGain > 0}
+										<span class="gain">+{fmt(player.weekGain)}</span>
+									{:else}
+										<span class="muted">—</span>
+									{/if}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			{#if players.length > PLAYERS_TOP}
+				<button
+					type="button"
+					class="btn show-all"
+					onclick={() => (showAllPlayers = !showAllPlayers)}
+				>
+					{showAllPlayers ? `Show the top ${PLAYERS_TOP}` : `Show all ${fmt(players.length)}`}
+				</button>
+			{/if}
+		{:else}
+			<p class="empty">No player in this guild has made their profile public yet.</p>
+		{/if}
+
+		{#if !listed}
+			<div class="join">
+				{#if signedIn}
+					<p class="join-text">
+						In this guild? Make your profile public and you are listed here with your gradient.
+					</p>
+					<a class="btn" href="/profile#public-profile">Profile settings</a>
+				{:else}
+					<p class="join-text">
+						In this guild? Sign in with Battle.net and make your profile public, and you are listed
+						here with your gradient.
+					</p>
+					<button type="button" class="btn" onclick={startSignIn}>
+						<LogIn class="h-4 w-4" />
+						Sign in with Battle.net
+					</button>
+				{/if}
+			</div>
+		{/if}
+		<p class="footnote">
+			Only players who signed in here and made their profile public are listed, by their BattleTag.
+			A gradient is what all of a player's max-level characters light on Raider.IO's score colours,
+			in this guild or not; characters whose page they hid are left out. <a
+				class="inline-link"
+				href="/gradient">How a gradient is scored</a
+			>.
 		</p>
 	</section>
 
@@ -503,6 +742,10 @@
 	.btn:focus-visible,
 	.chip:focus-visible,
 	.member:focus-visible,
+	.grad-link:focus-visible,
+	.tag:focus-visible,
+	.more:focus-visible,
+	.inline-link:focus-visible,
 	.unscored summary:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 2px;
@@ -727,8 +970,116 @@
 
 	.footnote {
 		margin: 14px 0 0;
+		max-width: 96ch;
 		font-size: 0.8125rem;
 		color: hsl(var(--muted-foreground));
+	}
+
+	.inline-link,
+	.more {
+		color: hsl(var(--link));
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	/* A player's gradient: a small bar with its score. */
+	.grad-link,
+	.grad-cell {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.grad-link {
+		--gradient-mini-width: 80px;
+	}
+
+	.grad-cell {
+		--gradient-mini-width: 168px;
+		--gradient-mini-height: 12px;
+	}
+
+	.grad-score {
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+
+	.grad-link:hover .grad-score {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.grad-inline {
+		display: none;
+	}
+
+	.grad-col {
+		padding-left: 8px;
+	}
+
+	.tag {
+		font-family: var(--font-heading);
+		font-size: 1rem;
+		font-weight: 700;
+		color: hsl(var(--foreground));
+		text-decoration: none;
+	}
+
+	.tag:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.tag-number {
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.you,
+	.main-tag {
+		margin-left: 6px;
+		padding: 1px 6px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 999px;
+		font-family: var(--font-body);
+		font-size: 0.6875rem;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+	}
+
+	/* Their characters in this guild, under the BattleTag. */
+	.here {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px 6px;
+		max-width: 52ch;
+		margin-top: 2px;
+		font-size: 0.8125rem;
+		font-weight: 400;
+		color: hsl(var(--muted-foreground));
+		white-space: normal;
+	}
+
+	.here-item {
+		white-space: nowrap;
+	}
+
+	.join {
+		display: flex;
+		align-items: center;
+		gap: 12px 16px;
+		flex-wrap: wrap;
+		margin-top: 16px;
+	}
+
+	.join-text {
+		margin: 0;
+		max-width: 60ch;
+		font-size: 0.9375rem;
+		line-height: 1.5;
 	}
 
 	@media (max-width: 640px) {
@@ -738,6 +1089,126 @@
 
 		.spec {
 			display: none;
+		}
+
+		/* "since Mon" goes under the gain and the columns stand closer, so the table fits a phone. */
+		.data-table .since {
+			display: block;
+			margin-left: 0;
+		}
+
+		.data-table .num {
+			padding-left: 10px;
+		}
+
+		/* The member's gradient moves under the name. */
+		.grad-col {
+			display: none;
+		}
+
+		/* As wide as the names make the column, so the table gets no wider; the score is under Players. */
+		.grad-inline {
+			display: block;
+			max-width: 96px;
+			margin-top: 4px;
+		}
+
+		.grad-inline .grad-link {
+			display: block;
+			--gradient-mini-width: 100%;
+		}
+
+		.grad-inline .grad-score {
+			display: none;
+		}
+
+		/* Each player becomes a block: BattleTag and characters, the bar, then the figures as a line. */
+		.players thead {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+
+		.players tr {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 6px 10px;
+			padding: 12px 0;
+			border-top: 1px solid hsl(var(--border));
+		}
+
+		.players th,
+		.players td,
+		.players .num {
+			padding: 0;
+			border: 0;
+			text-align: left;
+			white-space: normal;
+		}
+
+		.players .rank {
+			flex: 0 0 22px;
+		}
+
+		.players .player {
+			flex: 1 1 0;
+			min-width: 0;
+		}
+
+		.players .grad {
+			flex: 0 0 100%;
+			padding-left: 32px;
+		}
+
+		.players .grad-cell {
+			display: flex;
+			--gradient-mini-width: 100%;
+		}
+
+		.players .grad-cell :global(.mini) {
+			flex: 1 1 auto;
+			width: auto;
+		}
+
+		.players .count {
+			padding-left: 32px;
+		}
+
+		.players .count,
+		.players .high,
+		.players .week {
+			font-size: 0.875rem;
+		}
+
+		.players .none {
+			display: none;
+		}
+
+		.players .count::after,
+		.players .high::before,
+		.players .week::after {
+			font-weight: 400;
+			color: hsl(var(--muted-foreground));
+		}
+
+		.players .count::after {
+			content: ' ' attr(data-unit);
+		}
+
+		.players .high::before {
+			content: '· highest ';
+		}
+
+		.players .week::before {
+			content: '· ';
+			color: hsl(var(--muted-foreground));
+		}
+
+		.players .week::after {
+			content: ' this week';
 		}
 	}
 </style>

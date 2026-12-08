@@ -12,7 +12,8 @@ import {
 	placeOf,
 	scoreAtPlace,
 	stretches,
-	type GradientBar
+	type GradientBar,
+	type Stretch
 } from './gradient';
 
 /** Scores read from a text field or a link, at most. */
@@ -73,19 +74,23 @@ export interface NewCharacter {
 	gain: number;
 }
 
-export interface GradientView {
+/** The picture of a gradient: what is lit and what that is worth. */
+export interface GradientShape {
 	/** The gradient score as a share: 0 with nothing lit, 1 for the whole bar. */
 	score: number;
-	/** One entry per score given, in that order; null where there is no score. */
-	characters: (CharacterLight | null)[];
-	/** How many characters light something. */
-	lighting: number;
 	/** Lit parts of the bar, lowest first. */
 	parts: [from: number, to: number][];
 	/** Places inside a lit part where one character's stretch ends and the next begins. */
 	seams: number[];
 	/** Where each character with a score stands, with its position in the list. */
 	marks: { index: number; place: number }[];
+}
+
+export interface GradientView extends GradientShape {
+	/** One entry per score given, in that order; null where there is no score. */
+	characters: (CharacterLight | null)[];
+	/** How many characters light something. */
+	lighting: number;
 	/** The push that pays best per point of score, if any adds something. */
 	push: { index: number; from: number; to: number; gain: number } | null;
 	/** What another character at each of these scores would add. */
@@ -102,19 +107,49 @@ export const NEW_CHARACTER_SCORES: readonly Omit<NewCharacter, 'gain'>[] = [
 const STEP = 100;
 const TOUCH = 1e-9;
 
+function shapeOf(lit: readonly Stretch[]): GradientShape {
+	const parts = litParts(lit);
+	const seams: number[] = [];
+	let score = 0;
+	for (const stretch of lit) {
+		score += stretch.worth;
+		// The bottom of a stretch is a seam when the lit part goes on under it.
+		if (
+			stretch.to > stretch.from &&
+			parts.some(([from, to]) => stretch.from > from + TOUCH && stretch.from < to)
+		) {
+			seams.push(stretch.from);
+		}
+	}
+	return {
+		score,
+		parts,
+		seams,
+		marks: lit.map((stretch) => ({ index: stretch.index, place: stretch.own }))
+	};
+}
+
+/**
+ * The picture alone, without what each character lights and the advice: for
+ * the places that only draw a gradient, such as a share image or a list of
+ * players.
+ */
+export function gradientShape(
+	bar: GradientBar,
+	scores: readonly (number | null | undefined)[]
+): GradientShape {
+	return shapeOf(stretches(bar, scores));
+}
+
 export function gradientView(
 	bar: GradientBar,
 	scores: readonly (number | null | undefined)[]
 ): GradientView {
 	const lit = stretches(bar, scores);
-	const parts = litParts(lit);
 	const characters: (CharacterLight | null)[] = scores.map(() => null);
-	const seams: number[] = [];
-	let score = 0;
 	let lighting = 0;
 	for (const stretch of lit) {
 		const lights = stretch.to > stretch.from;
-		score += stretch.worth;
 		if (lights) lighting += 1;
 		characters[stretch.index] = {
 			index: stretch.index,
@@ -130,18 +165,11 @@ export function gradientView(
 			below: stretch.to < stretch.own - TOUCH,
 			next: gainAt(bar, scores, stretch.index, stretch.score + STEP)
 		};
-		// The bottom of a stretch is a seam when the lit part goes on under it.
-		if (lights && parts.some(([from, to]) => stretch.from > from + TOUCH && stretch.from < to)) {
-			seams.push(stretch.from);
-		}
 	}
 	return {
-		score,
+		...shapeOf(lit),
 		characters,
 		lighting,
-		parts,
-		seams,
-		marks: lit.map((stretch) => ({ index: stretch.index, place: stretch.own })),
 		push: bestPush(bar, scores),
 		added: NEW_CHARACTER_SCORES.map((target) => ({
 			...target,

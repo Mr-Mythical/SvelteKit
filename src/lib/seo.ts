@@ -1,5 +1,6 @@
 import { ADDONS } from '$lib/data/addons';
 import { bosses } from '$lib/types/bossData';
+import { battletagFromParam } from '$lib/calculations/publicProfile';
 
 export const SITE_ORIGIN = 'https://mrmythical.com';
 export const SITE_NAME = 'Mr. Mythical';
@@ -48,6 +49,14 @@ function labelForSegment(segment: string): string {
 	return segment.replace(/[-_]/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+function profileTag(segment: string): string | null {
+	try {
+		return battletagFromParam(decodeURIComponent(segment));
+	} catch {
+		return null;
+	}
+}
+
 /** Empty on `/` so the homepage does not emit a BreadcrumbList. */
 export function breadcrumbItems(pathname: string): BreadcrumbItem[] {
 	const segments = pathname.split('/').filter(Boolean);
@@ -56,7 +65,9 @@ export function breadcrumbItems(pathname: string): BreadcrumbItem[] {
 	const items: BreadcrumbItem[] = [{ name: 'Home', url: `${SITE_ORIGIN}/` }];
 	segments.forEach((segment, index) => {
 		const path = `/${segments.slice(0, index + 1).join('/')}`;
-		items.push({ name: labelForSegment(segment), url: `${SITE_ORIGIN}${path}` });
+		// A player's profile is named by its BattleTag: /profile/Thrall-1234 is "Thrall#1234".
+		const battletag = index === 1 && segments[0] === 'profile' ? profileTag(segment) : null;
+		items.push({ name: battletag ?? labelForSegment(segment), url: `${SITE_ORIGIN}${path}` });
 	});
 	return items;
 }

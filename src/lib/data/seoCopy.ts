@@ -124,6 +124,29 @@ export function gradientLinkSeo(
 	};
 }
 
+/**
+ * A player's profile (/profile/<BattleTag>), for the tab and for previews of
+ * its link. `gradient` is the gradient score, like "41.3"; null without one.
+ */
+export function profileSeo(profile: {
+	battletag: string;
+	characters: number;
+	highest: number | null;
+	gradient: string | null;
+}): { title: string; description: string } {
+	const facts = [
+		`${profile.characters} max-level ${profile.characters === 1 ? 'character' : 'characters'}`
+	];
+	if (profile.highest) {
+		facts.push(`highest score ${Math.round(profile.highest).toLocaleString('en-US')}`);
+	}
+	if (profile.gradient) facts.push(`gradient ${profile.gradient} of 100`);
+	return {
+		title: `${profile.battletag} Mythic+ profile | Mr. Mythical`,
+		description: `Mythic+ profile of ${profile.battletag}: ${facts.join(', ')}.`
+	};
+}
+
 export type BossSeoDifficulty = 'heroic' | 'mythic';
 
 export function bossSeoTitle(name: string, difficulty: BossSeoDifficulty = 'mythic'): string {

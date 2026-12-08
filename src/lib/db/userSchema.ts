@@ -194,6 +194,13 @@ export const userCharacters = pgTable(
 			table.region,
 			table.realmSlug,
 			table.characterName
+		),
+		// From a character to its account: a guild page looks up the players of its members.
+		// Migration: drizzle/user/0014.
+		characterIdx: index('idx_user_characters_character').on(
+			table.region,
+			table.realmSlug,
+			table.characterName
 		)
 	})
 );

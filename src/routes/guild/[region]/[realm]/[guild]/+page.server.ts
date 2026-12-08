@@ -2,8 +2,12 @@ import { error, redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import type { PageServerLoad } from './$types';
 import { buildGuildView, guildKeyFrom, guildPath } from '$lib/calculations/guildView';
+import type { GuildPlayer } from '$lib/calculations/guildPlayers';
 import { weekStartFor } from '$lib/calculations/goalPlan';
+import { memberKey } from '$lib/calculations/teamPlan';
+import type { UserDb } from '$lib/db/characterSnapshots';
 import { GUILD_MIN_LEVEL, getGuildMemberRows, touchGuild } from '$lib/db/guilds';
+import { getUserDb } from '$lib/db/userDb';
 import {
 	errorCode,
 	GuildLoadError,
@@ -13,6 +17,7 @@ import {
 	type LoadedGuild
 } from '$lib/server/guildService';
 import { discordInstallUrl } from '$lib/server/discord/api';
+import { loadGuildPlayers } from '$lib/server/guildPlayers';
 import { logServerError } from '$lib/server/logger';
 import { supporterBadges } from '$lib/server/supporterBadges';
 
@@ -28,7 +33,7 @@ const failed = (code: string) =>
 /** Views keep a guild in the scheduled refresh; record one at most this often. */
 const TOUCH_EVERY_MS = 60 * 60 * 1000;
 
-export const load: PageServerLoad = async ({ params, url, depends, platform }) => {
+export const load: PageServerLoad = async ({ params, url, depends, platform, parent }) => {
 	depends('app:guild');
 	const key = guildKeyFrom(params.region, params.realm, params.guild);
 	if (!key) error(404, NOT_FOUND);
@@ -39,9 +44,12 @@ export const load: PageServerLoad = async ({ params, url, depends, platform }) =
 		redirect(301, canonical);
 	}
 
+	// One connection for every query of this request: connecting costs more CPU than the queries.
+	let db: UserDb;
 	let loaded: LoadedGuild;
 	try {
-		loaded = await loadGuild(key);
+		db = getUserDb();
+		loaded = await loadGuild(key, { db });
 	} catch (err) {
 		logServerError('guild', 'load failed', err);
 		const code = errorCode(err);
@@ -54,11 +62,11 @@ export const load: PageServerLoad = async ({ params, url, depends, platform }) =
 	const now = new Date();
 	const { guild } = loaded;
 	if (now.getTime() - guild.lastViewedAt.getTime() > TOUCH_EVERY_MS) {
-		await touchGuild(key, now);
+		await touchGuild(key, now, db);
 	}
 
 	const weekStart = weekStartFor(key.region, now);
-	const members = await getGuildMemberRows(key, weekStart);
+	const members = await getGuildMemberRows(key, weekStart, db);
 	const view = buildGuildView(key.region, members, {
 		now,
 		minLevel: GUILD_MIN_LEVEL,
@@ -66,10 +74,28 @@ export const load: PageServerLoad = async ({ params, url, depends, platform }) =
 		freshMs: MEMBER_FRESH_MS,
 		retryMs: RETRY_AFTER_MS
 	});
+	const waitUntil = (promise: Promise<unknown>) => platform?.context?.waitUntil(promise);
 	const supporters = await supporterBadges(
 		view.leaderboard.map((entry) => entry.key),
-		(promise) => platform?.context?.waitUntil(promise)
+		waitUntil
 	);
+
+	// The players behind the members: an extra the page does without when it fails.
+	const roster = new Set(
+		members.map((m) => memberKey({ region: key.region, realm: m.realm, name: m.name }))
+	);
+	let players: GuildPlayer[] = [];
+	try {
+		// The layout has looked up the session already.
+		const { session } = await parent();
+		players = await loadGuildPlayers(key, roster, {
+			db,
+			waitUntil,
+			viewerId: session?.user?.id ?? null
+		});
+	} catch (err) {
+		logServerError('guild', 'players lookup failed', err);
+	}
 
 	return {
 		key,
@@ -83,6 +109,8 @@ export const load: PageServerLoad = async ({ params, url, depends, platform }) =
 		view,
 		/** Leaderboard members whose player supports the site. */
 		supporters,
+		/** Players with a public profile and a character in the guild, most characters here first. */
+		players,
 		weekStart,
 		discordInstallUrl: discordInstallUrl(env.DISCORD_APPLICATION_ID)
 	};

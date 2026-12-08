@@ -1,0 +1,1 @@
+CREATE INDEX "idx_user_characters_character" ON "user_characters" USING btree ("region","realm_slug","character_name");

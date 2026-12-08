@@ -112,6 +112,25 @@ export function colorAtPlace(bar: GradientBar, place: number): string {
 }
 
 /**
+ * The colour at a place on the bar as red, green and blue, blended between
+ * the tiers around it the way the CSS gradient blends them.
+ */
+export function rgbAtPlace(bar: GradientBar, place: number): [number, number, number] {
+	const { places, colors } = bar;
+	const at = Math.min(1, Math.max(0, place));
+	const i = Math.min(lastNotAbove(places, at), places.length - 2);
+	const room = places[i + 1] - places[i];
+	const part = room > 0 ? Math.min(1, (at - places[i]) / room) : 0;
+	const low = parseInt(colors[i], 16);
+	const high = parseInt(colors[i + 1], 16);
+	const blend = (shift: number) => {
+		const from = (low >> shift) & 255;
+		return Math.round(from + (((high >> shift) & 255) - from) * part);
+	};
+	return [blend(16), blend(8), blend(0)];
+}
+
+/**
  * The bar, or the part of it between two places, as a CSS gradient that
  * fills an element from left to right.
  */

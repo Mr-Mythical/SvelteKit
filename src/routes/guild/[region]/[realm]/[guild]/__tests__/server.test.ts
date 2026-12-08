@@ -1,0 +1,133 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const DB = { connection: 'one' };
+const guildsDb = vi.hoisted(() => ({
+	GUILD_MIN_LEVEL: 90,
+	getGuildMemberRows: vi.fn(),
+	touchGuild: vi.fn()
+}));
+const service = vi.hoisted(() => {
+	class GuildLoadError extends Error {
+		constructor(
+			public step: string,
+			public code: string
+		) {
+			super(step);
+		}
+	}
+	return {
+		loadGuild: vi.fn(),
+		errorCode: () => 'E1',
+		GuildLoadError,
+		MEMBER_FRESH_MS: 6 * 60 * 60 * 1000,
+		RETRY_AFTER_MS: 60 * 60 * 1000
+	};
+});
+const players = vi.hoisted(() => ({ loadGuildPlayers: vi.fn() }));
+const badges = vi.hoisted(() => ({ supporterBadges: vi.fn() }));
+const logger = vi.hoisted(() => ({ logServerError: vi.fn() }));
+
+vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('$lib/db/guilds', () => guildsDb);
+vi.mock('$lib/db/userDb', () => ({ getUserDb: () => DB }));
+vi.mock('$lib/server/guildService', () => service);
+vi.mock('$lib/server/guildPlayers', () => players);
+vi.mock('$lib/server/supporterBadges', () => badges);
+vi.mock('$lib/server/discord/api', () => ({ discordInstallUrl: () => null }));
+vi.mock('$lib/server/logger', () => logger);
+
+import { load } from '../+page.server';
+
+type Event = Parameters<typeof load>[0];
+
+const key = { region: 'eu', realm: 'tarren-mill', slug: 'pugs-anonymous' };
+const now = new Date();
+
+function member(name: string, displayName: string, level = 90) {
+	return {
+		realm: 'tarren-mill',
+		name,
+		displayName,
+		className: 'Mage',
+		specName: 'Fire',
+		level,
+		rank: 3,
+		score: 3000,
+		runs: [],
+		lookedUpAt: now,
+		attemptedAt: now,
+		week: null
+	};
+}
+
+function call(session: unknown = null) {
+	const url = new URL('https://mrmythical.com/guild/eu/tarren-mill/pugs-anonymous');
+	return load({
+		params: { region: 'eu', realm: 'tarren-mill', guild: 'pugs-anonymous' },
+		url,
+		depends: vi.fn(),
+		platform: undefined,
+		parent: async () => ({ session })
+	} as unknown as Event) as Promise<Record<string, unknown>>;
+}
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	service.loadGuild.mockResolvedValue({
+		kind: 'ok',
+		stale: false,
+		guild: {
+			name: 'Pugs Anonymous',
+			realmName: 'Tarren Mill',
+			faction: 'HORDE',
+			firstSeenAt: now,
+			lastViewedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000)
+		}
+	});
+	guildsDb.getGuildMemberRows.mockResolvedValue([
+		member('thrall', 'Thrall'),
+		member('ünï', 'Ünï'),
+		member('lowbie', 'Lowbie', 40)
+	]);
+	badges.supporterBadges.mockResolvedValue([]);
+	players.loadGuildPlayers.mockResolvedValue([{ battletag: 'Thrall#1234' }]);
+});
+
+describe('the guild page, loading its players', () => {
+	it('asks for the players of the members it lists, on the page’s one connection', async () => {
+		const data = await call();
+		expect(data.players).toEqual([{ battletag: 'Thrall#1234' }]);
+
+		const [guild, roster, opts] = players.loadGuildPlayers.mock.calls[0];
+		expect(guild).toEqual(key);
+		expect([...roster].sort()).toEqual([
+			'eu:tarren-mill:lowbie',
+			'eu:tarren-mill:thrall',
+			'eu:tarren-mill:ünï'
+		]);
+		expect(opts.db).toBe(DB);
+		expect(opts.viewerId).toBeNull();
+
+		// The guild, its members and the view mark all go over that connection too.
+		expect(service.loadGuild).toHaveBeenCalledWith(key, { db: DB });
+		expect(guildsDb.getGuildMemberRows.mock.calls[0][2]).toBe(DB);
+		expect(guildsDb.touchGuild.mock.calls[0][2]).toBe(DB);
+	});
+
+	it('says who is looking, so their own row can be marked', async () => {
+		await call({ user: { id: 'u1' } });
+		expect(players.loadGuildPlayers.mock.calls[0][2].viewerId).toBe('u1');
+	});
+
+	it('shows the guild without players when they cannot be read', async () => {
+		players.loadGuildPlayers.mockRejectedValue(new Error('database down'));
+		const data = await call();
+		expect(data.players).toEqual([]);
+		expect((data.view as { leaderboard: unknown[] }).leaderboard).toHaveLength(2);
+		expect(logger.logServerError).toHaveBeenCalledWith(
+			'guild',
+			'players lookup failed',
+			expect.any(Error)
+		);
+	});
+});

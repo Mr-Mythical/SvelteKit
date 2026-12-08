@@ -15,15 +15,16 @@
 		<p>
 			At Mr. Mythical, we respect your privacy and are committed to protecting it. This Privacy
 			Policy explains what data we (and the third-party tools we use) collect, how it’s used, and
-			how you can control it. We do not collect personal data directly from users, but we use Google
-			AdSense for advertising which may use cookies.
+			how you can control it. Unless you sign in, we do not collect personal data from you; we use
+			Google AdSense for advertising, which may use cookies.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">What Data Is Collected</h2>
 		<p>
-			Mr. Mythical does not collect any personal information such as names, email addresses, or
-			account details. However, we use Google AdSense for advertising, which may use cookies to
-			serve relevant ads and measure ad performance.
+			If you do not sign in, Mr. Mythical does not collect personal information such as names, email
+			addresses, or account details; what we store when you sign in is listed below. We use Google
+			AdSense for advertising, which may use cookies to serve relevant ads and measure ad
+			performance.
 		</p>
 
 		<p class="mt-4">
@@ -75,16 +76,33 @@
 			public Mythic+ score and runs. When a guild page is opened, we keep that roster (character
 			names, realms, classes, levels and guild ranks) and the members' scores and weekly score
 			changes. They are refreshed while the page is open, and every few hours for guilds viewed in
-			the last two weeks or posted to Discord. Hidden characters are left out.
+			the last two weeks or posted to Discord. Hidden characters are left out. Members whose player
+			has made their profile public (see below) are also shown with that player's BattleTag and
+			gradient.
 		</p>
 
 		<p class="mt-4">
 			If you open Gradient Grinder (<code>/gradient</code>) while signed in with Battle.net, we look
 			up the public Mythic+ score of each max-level character on your account and keep it the way a
-			character page does, along with the character's name, realm and class. These copies are not
-			linked to your account, and the characters can then be found through the site's search like
-			any other character. Hidden characters stay hidden. A link you copy from the page carries the
-			scores only, never character names.
+			character page does, along with the character's name, realm and class. On their own these
+			copies are not linked to your account, and the characters can then be found through the site's
+			search like any other character. Hidden characters stay hidden. A link you copy from the page
+			carries the scores only, never character names.
+		</p>
+
+		<p class="mt-4">
+			When you sign in with Battle.net, we store your BattleTag, your Battle.net account ID, the
+			access tokens Battle.net issues, and the list of your max-level characters (name, realm,
+			level, class, race, faction and guild), so the site can show you your own characters. Your
+			profile (<code>/profile/…</code>) is private until you make it public on your profile page. A
+			public profile can be opened by anyone and shows your BattleTag, those characters with their
+			public Mythic+ scores, the guilds they are in, the main character you picked, the gradient
+			they make and, if you support the site, the supporter badge. Its link shows a preview image
+			with your BattleTag and gradient, and guild pages list you under Players next to your
+			characters in that guild. Characters whose page you hid are left out of all of it. While a
+			public profile is open, we look up its characters' scores the way a guild page does. Making
+			the profile private again removes it from these pages at once; a preview image that another
+			site or app has already saved can stay there for some time.
 		</p>
 
 		<p class="mt-4">

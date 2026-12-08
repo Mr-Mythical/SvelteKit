@@ -8,6 +8,8 @@
 	import Shield from '@lucide/svelte/icons/shield';
 	import Users from '@lucide/svelte/icons/users';
 	import Plus from '@lucide/svelte/icons/plus';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import Check from '@lucide/svelte/icons/check';
 	import { Button } from '$lib/components/ui/button';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
@@ -58,6 +60,46 @@
 		} catch (error) {
 			logClientError('profile', 'sign out failed', error);
 			signingOut = false;
+		}
+	}
+
+	// The public profile: private until the player turns it on.
+	let savingVisibility = $state(false);
+	let visibilityFailed = $state(false);
+	let linkCopied = $state(false);
+	let linkCopiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	async function setPublic(makePublic: boolean) {
+		if (savingVisibility) return;
+		savingVisibility = true;
+		visibilityFailed = false;
+		try {
+			const response = await fetch('/api/account/profile', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ public: makePublic })
+			});
+			if (!response.ok) throw new Error(`profile visibility ${response.status}`);
+			track('profile_visibility', makePublic ? 'public' : 'private');
+			accountChanged();
+			await invalidate('app:account');
+		} catch (error) {
+			visibilityFailed = true;
+			logClientError('profile', 'visibility change failed', error);
+		} finally {
+			savingVisibility = false;
+		}
+	}
+
+	async function copyProfileLink(path: string) {
+		try {
+			await navigator.clipboard.writeText(window.location.origin + path);
+			linkCopied = true;
+			clearTimeout(linkCopiedTimer);
+			linkCopiedTimer = setTimeout(() => (linkCopied = false), 2000);
+			track('share_link', 'profile');
+		} catch (error) {
+			logClientError('profile', 'copy link failed', error);
 		}
 	}
 
@@ -112,6 +154,54 @@
 		{/if}
 
 		{#if account}
+			{#if account.profile}
+				{@const own = account.profile}
+				<section class="section" id="public-profile" aria-labelledby="public-profile-heading">
+					<div class="section-head">
+						<h2 class="section-title" id="public-profile-heading">Public profile</h2>
+						<a class="text-btn" href={own.path}>{own.public ? 'Open it' : 'Preview it'}</a>
+					</div>
+					<p class="body">
+						{#if own.public}
+							Your profile is public. Anyone with the link sees your BattleTag, your max-level
+							characters with their scores and your gradient, and your gradient shows next to your
+							characters on their guild pages.
+						{:else}
+							Your profile is private: only you can open it. Make it public to share your characters
+							and your gradient under your BattleTag, and to show your gradient next to your
+							characters on their guild pages. Characters whose page you hid stay out of it.
+						{/if}
+					</p>
+					{#if visibilityFailed}
+						<p class="notice notice--below" role="alert">
+							That didn't save. Try again in a moment.
+						</p>
+					{/if}
+					<div class="profile-actions">
+						{#if own.public}
+							<Button onclick={() => copyProfileLink(own.path)}>
+								{#if linkCopied}
+									<Check class="mr-2 h-4 w-4" /> Link copied
+								{:else}
+									<LinkIcon class="mr-2 h-4 w-4" /> Copy link
+								{/if}
+							</Button>
+							<Button
+								variant="outline"
+								onclick={() => setPublic(false)}
+								disabled={savingVisibility}
+							>
+								{savingVisibility ? 'Saving…' : 'Make it private'}
+							</Button>
+						{:else}
+							<Button onclick={() => setPublic(true)} disabled={savingVisibility}>
+								{savingVisibility ? 'Saving…' : 'Make my profile public'}
+							</Button>
+						{/if}
+					</div>
+				</section>
+			{/if}
+
 			<section class="section" id="characters" aria-labelledby="characters-heading">
 				<div class="section-head">
 					<h2 class="section-title" id="characters-heading">Characters</h2>
@@ -447,6 +537,17 @@
 		color: hsl(var(--muted-foreground));
 		margin: 0;
 		max-width: 72ch;
+	}
+
+	.profile-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 12px;
+	}
+
+	.notice--below {
+		margin: 12px 0 0;
 	}
 
 	.links {

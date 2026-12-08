@@ -12,6 +12,7 @@
 	import Footer from '../../components/layout/footer.svelte';
 	import ScoreColor from '../../components/scoreColor.svelte';
 	import GradientFigure from '../../components/gradient/gradientFigure.svelte';
+	import GradientLights from '../../components/gradient/gradientLights.svelte';
 	import { PAGE_SEO, gradientLinkSeo } from '$lib/data/seoCopy';
 	import {
 		FULL_BAR_CHARACTERS,
@@ -30,7 +31,6 @@
 		type GradientView
 	} from '$lib/calculations/gradientView';
 	import { currentScoreTiers } from '$lib/ui/scoreTiers.svelte';
-	import { classColorVar } from '$lib/ui/classColors';
 	import { accountChanged } from '$lib/account/accountStore.svelte';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
@@ -293,57 +293,7 @@
 			</p>
 
 			{#if ownView}
-				<div class="table-wrap">
-					<table class="lights">
-						<thead>
-							<tr>
-								<th scope="col">Character</th>
-								<th scope="col" class="num">Score</th>
-								<th scope="col">Lights</th>
-								<th scope="col" class="num">Worth</th>
-								<th
-									scope="col"
-									class="num extra"
-									title="What 100 more score on this character would add">+100 score</th
-								>
-							</tr>
-						</thead>
-						<tbody>
-							{#each scored.slice(0, lighting) as character, i (character.href)}
-								{@const light = ownView.characters[i]}
-								<tr>
-									<th scope="row" class="who">
-										<a href={character.href} style:color={classColorVar(character.className)}
-											>{character.name}</a
-										>
-										<span class="realm"
-											>{character.realmName} · {character.region.toUpperCase()}</span
-										>
-									</th>
-									<td class="num score-cell">
-										<ScoreColor score={character.score}>{whole(character.score ?? 0)}</ScoreColor>
-									</td>
-									<td class="lit">
-										{#if light?.lights}
-											<span class="chip"
-												><span class="swatch" style:background-image={light.lights.css}
-												></span></span
-											>
-											<span class="range"
-												>{whole(light.lights.from)} to {whole(light.lights.to)}</span
-											>
-											{#if light.below && i > 0}
-												<span class="below">under {scored[i - 1].name}</span>
-											{/if}
-										{/if}
-									</td>
-									<td class="num worth">{points(light?.worth ?? 0)}</td>
-									<td class="num extra">{gainPoints(light?.next ?? 0)}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+				<GradientLights characters={scored} view={ownView} advice />
 				{#if scored.length > lighting}
 					<p class="fine-print">
 						No colour is left for {count(scored.length - lighting, 'character', 'characters')}: the
@@ -381,6 +331,10 @@
 						{/if}
 					</button>
 					<span class="fine-print inline">The link carries the scores only, no names.</span>
+				</p>
+				<p class="fine-print">
+					To show it under your BattleTag, with your characters,
+					<a class="plain-link" href="/profile#public-profile">make your profile public</a>.
 				</p>
 			{/if}
 		{:else if account}
@@ -525,7 +479,7 @@
 								<td>
 									<span class="chip"
 										><span
-											class="swatch wide"
+											class="swatch"
 											style:background-image={barGradient(bar, step.from, step.to)}
 										></span></span
 									>
@@ -778,34 +732,8 @@
 		white-space: nowrap;
 	}
 
-	.who {
-		font-weight: 400;
-	}
-
-	.who a {
-		font-family: var(--font-heading);
-		font-size: 1rem;
-		font-weight: 700;
-		text-decoration: none;
-	}
-
-	.who a:hover {
-		text-decoration: underline;
-	}
-
-	.realm {
-		display: block;
-		font-size: 0.75rem;
-		color: hsl(var(--muted-foreground));
-	}
-
-	.score-cell,
 	.worth {
 		font-weight: 700;
-	}
-
-	.lit {
-		white-space: nowrap;
 	}
 
 	/* The colours are made for a dark background: each swatch brings its own. */
@@ -819,33 +747,15 @@
 
 	.swatch {
 		display: block;
-		width: 72px;
+		width: 120px;
 		height: 12px;
 		border-radius: 3px;
 		background-repeat: no-repeat;
 	}
 
-	.swatch.wide {
-		width: 120px;
-	}
-
 	.range {
-		margin-left: 8px;
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
-	}
-
-	td.range {
-		margin: 0;
-	}
-
-	.below {
-		color: hsl(var(--muted-foreground));
-	}
-
-	.below::before {
-		content: '·';
-		margin: 0 6px 0 2px;
 	}
 
 	.steps {
@@ -960,49 +870,6 @@
 	@keyframes spin {
 		to {
 			transform: rotate(360deg);
-		}
-	}
-
-	@media (max-width: 640px) {
-		/* Each character becomes two lines: name and score, then what it lights and its worth. */
-		.lights thead {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-		}
-
-		.lights tr {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-			gap: 4px 12px;
-			padding: 10px 0;
-			border-bottom: 1px solid hsl(var(--border));
-		}
-
-		.lights th,
-		.lights td {
-			padding: 0;
-			border: 0;
-		}
-
-		.lights .extra {
-			display: none;
-		}
-
-		.lights .lit {
-			white-space: normal;
-		}
-
-		.lights .worth::after {
-			content: ' points';
-			font-weight: 400;
-			color: hsl(var(--muted-foreground));
-		}
-
-		.swatch {
-			width: 56px;
 		}
 	}
 

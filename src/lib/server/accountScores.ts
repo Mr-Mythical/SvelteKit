@@ -35,15 +35,25 @@ export const ACCOUNT_FRESH_MS = 60 * 60 * 1000;
 /** When the player asks for it, a character is looked up again after this long. */
 export const ASKED_FRESH_MS = 5 * 60 * 1000;
 
-const keyOf = (c: StoredCharacter): CharacterKey => ({
+/** The lowercase key a stored character goes by in known_characters. */
+export const characterKeyOf = (c: StoredCharacter): CharacterKey => ({
 	region: c.region,
 	realm: c.realmSlug,
 	name: c.characterName.toLowerCase()
 });
+const keyOf = characterKeyOf;
 
-/** When a lookup of a character in this region is due. */
-export function accountLookupDue(region: string, now: Date, asked: boolean): LookupDue {
-	if (!asked) return lookupDue(region, now, ACCOUNT_FRESH_MS);
+/**
+ * When a lookup of a character in this region is due. Unasked, a character
+ * is looked up again after `freshMs` and after each weekly reset.
+ */
+export function accountLookupDue(
+	region: string,
+	now: Date,
+	asked: boolean,
+	freshMs: number = ACCOUNT_FRESH_MS
+): LookupDue {
+	if (!asked) return lookupDue(region, now, freshMs);
 	// Asked for: a failed lookup waits no longer than an answered one.
 	const recent = now.getTime() - ASKED_FRESH_MS;
 	return {
@@ -75,21 +85,23 @@ export interface AccountScores {
 	checkedAt: Date | null;
 }
 
-/** The account's characters with the scores the site has, and how fresh they are. */
-export async function loadAccountScores(
-	userId: string,
-	opts: { now?: Date; db?: UserDb } = {}
-): Promise<AccountScores> {
-	const now = opts.now ?? new Date();
-	const stored = await getStoredCharacters(userId);
-	const states = await lookupStates(stored.map(keyOf), opts.db ?? getUserDb());
+/**
+ * These characters with the scores the site has for them, and how fresh the
+ * scores are. `freshMs` is how old a score may get before a lookup is due.
+ */
+export function scoredCharacters(
+	stored: StoredCharacter[],
+	states: Map<string, LookupState>,
+	now: Date,
+	freshMs: number = ACCOUNT_FRESH_MS
+): AccountScores {
 	let due = 0;
 	let oldest: Date | null = null;
 	const checked = new Set<string>();
 	for (const character of stored) {
 		const key = lookupKey(keyOf(character));
 		const state = states.get(key);
-		if (isLookupDue(state, accountLookupDue(character.region, now, false))) due += 1;
+		if (isLookupDue(state, accountLookupDue(character.region, now, false, freshMs))) due += 1;
 		if (!state?.checkedAt) continue;
 		checked.add(key);
 		if (!oldest || state.checkedAt < oldest) oldest = state.checkedAt;
@@ -107,6 +119,16 @@ export async function loadAccountScores(
 	return { characters, due, unchecked: stored.length - checked.size, checkedAt: oldest };
 }
 
+/** The account's characters with the scores the site has, and how fresh they are. */
+export async function loadAccountScores(
+	userId: string,
+	opts: { now?: Date; db?: UserDb } = {}
+): Promise<AccountScores> {
+	const stored = await getStoredCharacters(userId);
+	const states = await lookupStates(stored.map(keyOf), opts.db ?? getUserDb());
+	return scoredCharacters(stored, states, opts.now ?? new Date());
+}
+
 /**
  * Look up the next batch of the account's characters that are due: never
  * checked first, then the longest unchecked. A failed lookup stays marked as
@@ -118,6 +140,10 @@ export async function refreshAccountScores(
 	opts: {
 		/** The player asked for a refresh: look up again sooner. */
 		asked?: boolean;
+		/** Unasked: how old a score may get before it is looked up again. */
+		freshMs?: number;
+		/** Characters to leave alone, as `region:realm:name`. */
+		skip?: ReadonlySet<string>;
 		limit?: number;
 		now?: Date;
 		db?: UserDb;
@@ -134,8 +160,9 @@ export async function refreshAccountScores(
 	const waiting: (LookupCandidate & { checked: number })[] = [];
 	for (const character of stored) {
 		const key = keyOf(character);
+		if (opts.skip?.has(lookupKey(key))) continue;
 		const state = states.get(lookupKey(key));
-		const due = accountLookupDue(character.region, now, opts.asked ?? false);
+		const due = accountLookupDue(character.region, now, opts.asked ?? false, opts.freshMs);
 		if (!isLookupDue(state, due)) continue;
 		waiting.push({
 			...key,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inflateSync } from 'node:zlib';
+import { decodePng as decode } from './decodePng';
 import { canRenderName, cardFacts, renderCharacterCard } from '../og/characterCard';
 import { scoreFormula } from '$lib/calculations/keystoneCalculations';
 import type { CharacterProfile } from '../characterProfile';
@@ -73,25 +73,6 @@ describe('cardFacts', () => {
 });
 
 describe('renderCharacterCard', () => {
-	/** Decode the palette PNG into its palette and one palette index per pixel. */
-	function decode(png: Uint8Array) {
-		const view = new DataView(png.buffer, png.byteOffset);
-		const chunks = new Map<string, Uint8Array>();
-		for (let offset = 8; offset < png.length; ) {
-			const length = view.getUint32(offset);
-			const type = String.fromCharCode(...png.subarray(offset + 4, offset + 8));
-			chunks.set(type, png.subarray(offset + 8, offset + 8 + length));
-			offset += 12 + length;
-		}
-		return {
-			width: view.getUint32(16),
-			height: view.getUint32(20),
-			colourType: png[25],
-			palette: chunks.get('PLTE')!,
-			rows: inflateSync(chunks.get('IDAT')!)
-		};
-	}
-
 	it('draws a valid 1200×630 palette PNG', async () => {
 		const png = await renderCharacterCard(cardFacts(profile()));
 		expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -102,15 +83,11 @@ describe('renderCharacterCard', () => {
 		expect(image.rows.length).toBe((1200 + 1) * 630);
 
 		// The name is drawn in the class colour, on the dark background.
-		const colourAt = (x: number, y: number) => {
-			const index = image.rows[y * 1201 + 1 + x];
-			return [...image.palette.subarray(index * 3, index * 3 + 3)];
-		};
-		expect(colourAt(1100, 300)).toEqual([0x11, 0x0a, 0x0b]);
+		expect(image.colourAt(1100, 300)).toEqual([0x11, 0x0a, 0x0b]);
 		let classPixels = 0;
 		for (let y = 150; y < 230; y++) {
 			for (let x = 72; x < 400; x++) {
-				const [r, g, b] = colourAt(x, y);
+				const [r, g, b] = image.colourAt(x, y);
 				if (r === 0x3f && g === 0xc7 && b === 0xeb) classPixels++;
 			}
 		}

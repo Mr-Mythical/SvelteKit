@@ -3,9 +3,10 @@
  * on Discord, X and others expect): name, score, weekly gain, rank and the
  * next key to run.
  */
-import { Canvas, hexToRgb, type Rgb } from './raster';
+import { Canvas, hexToRgb } from './raster';
 import { encodePng } from './png';
 import { fitText, fontStacks, layoutText, truncateText } from './text';
+import { ACCENT, BG, CARD_HEIGHT, CARD_WIDTH, FG, MUTED, PAD, RULE, canRenderName } from './theme';
 import { nextMilestone } from '$lib/calculations/characterProfile';
 import { planKeysForGoal } from '$lib/calculations/goalPlan';
 import { getClassColor } from '$lib/ui/classColors';
@@ -13,8 +14,7 @@ import { rankLine } from '$lib/calculations/characterRanks';
 import { scoreColor, type ScoreTiers } from '$lib/calculations/scoreColor';
 import type { CharacterProfile } from '../characterProfile';
 
-export const CARD_WIDTH = 1200;
-export const CARD_HEIGHT = 630;
+export { CARD_HEIGHT, CARD_WIDTH, canRenderName };
 
 export interface CardFacts {
 	name: string;
@@ -75,20 +75,7 @@ export function cardFacts(profile: CharacterProfile, scoreTiers?: ScoreTiers | n
 	};
 }
 
-// Site palette, dark theme.
-const BG: Rgb = hexToRgb('#110a0b');
-const FG: Rgb = hexToRgb('#fffaf5');
-const MUTED: Rgb = hexToRgb('#c2a3a3');
-const ACCENT: Rgb = hexToRgb('#ed5e7b');
-const RULE: Rgb = hexToRgb('#3b2326');
-
-const PAD = 72;
 const RIGHT_COL = 740;
-
-/** True when every character of the name has a glyph in the bundled fonts. */
-export function canRenderName(name: string): boolean {
-	return layoutText(name, fontStacks().display, 32).complete;
-}
 
 export async function renderCharacterCard(facts: CardFacts): Promise<Uint8Array> {
 	const { display, bold, regular } = fontStacks();

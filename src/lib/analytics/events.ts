@@ -34,7 +34,9 @@ export const USAGE_EVENTS = [
 	/** A team was saved under a short link; label is `new` or `copy`. */
 	'team_saved',
 	/** A site search result was opened; label is `<type>:<where>`, e.g. `character:header`. */
-	'site_search'
+	'site_search',
+	/** A player made their profile public or private; label is `public` or `private`. */
+	'profile_visibility'
 ] as const;
 
 export type UsageEventName = (typeof USAGE_EVENTS)[number];
@@ -52,8 +54,9 @@ const EVENT_SET: ReadonlySet<string> = new Set(USAGE_EVENTS);
 
 /**
  * Reduce a pathname to a stable, low-cardinality key: no query string, and
- * report codes, characters, guilds and saved teams collapsed so they don't
- * each get their own row.
+ * report codes, characters, guilds, saved teams and player profiles collapsed
+ * so they don't each get their own row. A profile's path holds a BattleTag,
+ * which must not end up in the counters.
  */
 export function normalizePath(raw: string): string {
 	let path = raw.split(/[?#]/)[0] || '/';
@@ -62,6 +65,7 @@ export function normalizePath(raw: string): string {
 	// One row per kind of page, not per character, guild or saved team.
 	path = path.replace(/^\/(character|guild)\/[^/]+\/[^/]+\/[^/]+(\/.*)?$/, '/$1/page');
 	path = path.replace(/^\/t\/[^/]+$/, '/t/team');
+	path = path.replace(/^\/profile\/.+$/, '/profile/page');
 	if (path.length > 1) path = path.replace(/\/+$/, '');
 	return path.slice(0, MAX_PATH_LEN) || '/';
 }

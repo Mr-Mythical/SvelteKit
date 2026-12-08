@@ -9,6 +9,8 @@ import { getStoredCharacters, type StoredCharacter } from '$lib/data/myWow/userC
 import { knownScores, type KnownScore } from '$lib/db/playerCollection';
 import { listSavedTeams } from '$lib/db/savedTeams';
 import { getLinkByUser } from '$lib/db/discordLinks';
+import { getProfileOwner } from '$lib/db/publicProfiles';
+import { ownProfileOf } from '$lib/calculations/publicProfile';
 import { teamSummary } from '$lib/calculations/savedTeam';
 import { characterPath } from '$lib/calculations/characterProfile';
 import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
@@ -72,15 +74,19 @@ export function guildsOf(characters: StoredCharacter[]): AccountGuild[] {
 }
 
 /**
- * Everything the profile menu shows. Characters and teams must load; scores
- * and the Discord link are extras and fall back to none.
+ * Everything the profile menu shows. Characters and teams must load; scores,
+ * the Discord link and the profile address are extras and fall back to none.
  */
 export async function loadAccountSummary(userId: string): Promise<AccountSummary> {
-	const [stored, teams, discord] = await Promise.all([
+	const [stored, teams, discord, owner] = await Promise.all([
 		getStoredCharacters(userId),
 		listSavedTeams(userId),
 		getLinkByUser(userId).catch((error) => {
 			logServerError('account', 'discord link lookup failed', error);
+			return null;
+		}),
+		getProfileOwner(userId).catch((error) => {
+			logServerError('account', 'profile lookup failed', error);
 			return null;
 		})
 	]);
@@ -98,6 +104,7 @@ export async function loadAccountSummary(userId: string): Promise<AccountSummary
 		characters: accountCharacters(stored, scores),
 		teams: teams.map(teamSummary),
 		guilds: guildsOf(stored),
-		discordLinked: discord !== null
+		discordLinked: discord !== null,
+		profile: ownProfileOf(owner)
 	};
 }
