@@ -31,7 +31,7 @@ import {
 export const encounters = pgTable('encounters', {
 	encounterId: integer('encounter_id').primaryKey(),
 	encounterName: text('encounter_name').notNull()
-});
+}).enableRLS();
 
 // =============================================================================
 // HEALER_COMPOSITIONS TABLE
@@ -60,7 +60,7 @@ export const healerCompositions = pgTable(
 		),
 		encounterIdx: index('idx_healer_comp_encounter').on(table.encounterId)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // DEATH_HOTSPOTS TABLE
@@ -86,7 +86,7 @@ export const deathHotspots = pgTable(
 			table.timeSeconds
 		)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // DEATH_RATE TABLE
@@ -106,7 +106,7 @@ export const deathRate = pgTable(
 	(table) => ({
 		encounterIdx: index('idx_death_rate_encounter').on(table.encounterId)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // DAMAGE_AVERAGES TABLE
@@ -134,7 +134,7 @@ export const damageAverages = pgTable(
 			table.timeSeconds
 		)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // SPEC_PERFORMANCE TABLE
@@ -178,7 +178,7 @@ export const specPerformance = pgTable(
 		encounterIdx: index('idx_spec_performance_encounter').on(table.encounterId),
 		specIdx: index('idx_spec_performance_spec').on(table.specIcon)
 	})
-);
+).enableRLS();
 
 // =============================================================================
 // SPEC_STATISTICS TABLE
@@ -229,4 +229,4 @@ export const specStatistics = pgTable(
 			table.specIcon
 		)
 	})
-);
+).enableRLS();

@@ -65,10 +65,12 @@ beforeEach(() => {
 });
 
 describe('fetchCharacterRuns', () => {
-	it('reads the season score, colour and best runs', async () => {
+	it('reads the season score and best runs', async () => {
 		blizzard.answers.set(SEASON_PATH, seasonProfile);
 		const runs = await fetchCharacterRuns('eu', 'Tarren Mill', 'Thrall');
-		expect(runs).toMatchObject({ name: 'Thrall', score: 320.4, color: '#ff8000' });
+		expect(runs).toMatchObject({ name: 'Thrall', score: 320.4 });
+		// Battle.net's own colour for the score is not passed on.
+		expect(runs).not.toHaveProperty('color');
 		expect(runs?.runs).toHaveLength(1);
 		expect(blizzard.asked).not.toContain(SUMMARY_PATH);
 	});
@@ -79,7 +81,6 @@ describe('fetchCharacterRuns', () => {
 			name: 'Thrall',
 			className: 'Shaman',
 			score: 0,
-			color: null,
 			runs: []
 		});
 	});
@@ -108,7 +109,7 @@ describe('checkCharacter', () => {
 		const result = await checkCharacter(key, { now });
 		expect(result).toEqual({
 			status: 'ok',
-			profile: { score: 0, runs: [], color: null, name: 'Thrall', className: 'Shaman' }
+			profile: { score: 0, runs: [], name: 'Thrall', className: 'Shaman' }
 		});
 		expect(lookups.saveCharacterLookups).toHaveBeenCalledWith(
 			[expect.objectContaining({ displayName: 'Thrall', className: 'Shaman', profile: null })],

@@ -13,6 +13,7 @@
 	import Users from '@lucide/svelte/icons/users';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import { classColorVar } from '$lib/ui/classColors';
+	import ScoreColor from '../scoreColor.svelte';
 	import { regionForTimeZone, type SearchResponse } from '$lib/calculations/siteSearch';
 	import { track } from '$lib/analytics/client';
 
@@ -284,7 +285,11 @@
 								<span class="option-detail">{detail(result)}</span>
 							</span>
 							{#if result.score}
-								<span class="option-score">{Math.round(result.score).toLocaleString('en-US')}</span>
+								<span class="option-score"
+									><ScoreColor score={result.score}
+										>{Math.round(result.score).toLocaleString('en-US')}</ScoreColor
+									></span
+								>
 							{:else if result.lookup}
 								<span class="option-tag">Look up</span>
 							{/if}

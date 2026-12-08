@@ -11,8 +11,9 @@ import { setUserPreference } from '$lib/db/users';
 /**
  * POST /api/account/main  { "character": "eu:tarren-mill:thrall" }
  *
- * Picks the character the home page shows. It must be one of the account's
- * own characters; `null` goes back to the highest score.
+ * Picks the account's main: the character the home page shows, and the one
+ * that stands for the account on its public profile. It must be one of the
+ * account's own characters; `null` goes back to the highest score.
  */
 export const POST: RequestHandler = async ({ locals, request }) => {
 	const auth = await requireSession(locals);

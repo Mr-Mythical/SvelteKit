@@ -35,6 +35,8 @@ function keyMatches(key: CharacterKey) {
 
 /** A database handle to share between calls, so they use one connection. */
 export type UserDb = ReturnType<typeof getUserDb>;
+/** The same, or the handle of a transaction running on it. */
+export type UserDbOrTx = UserDb | Parameters<Parameters<UserDb['transaction']>[0]>[0];
 
 export function getCharacterSnapshot<T>(
 	key: CharacterKey,

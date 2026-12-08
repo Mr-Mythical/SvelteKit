@@ -10,6 +10,7 @@ import {
 	getGuild,
 	guildsDue,
 	saveGuildRoster,
+	type ClaimedMember,
 	type GuildRow,
 	type LookupDue
 } from '$lib/db/guilds';
@@ -194,26 +195,17 @@ export interface RefreshProgress {
 }
 
 /**
- * Look up the next batch of members due for a lookup (see lookupDue). A
- * failed lookup leaves the member's last try at now, so a page that keeps
- * refreshing until nothing remains does not retry it in a loop.
+ * Ask Battle.net for the season profile of claimed characters of one region
+ * and store the answers. A failed lookup is counted and stays marked as
+ * tried; without a current season it throws.
  */
-export async function refreshGuildMembers(
-	key: GuildKey,
-	limit: number = REFRESH_BATCH,
-	opts: { now?: Date; db?: UserDb; readers?: Readers; freshMs?: number } = {}
-): Promise<RefreshProgress> {
-	const now = opts.now ?? new Date();
-	const db = opts.db ?? getUserDb();
-	const readers = opts.readers ?? blizzardReaders(key.region);
-	const due = lookupDue(key.region, now, opts.freshMs ?? MEMBER_FRESH_MS);
-
-	const claimed = await claimStaleMembers(key, due, limit, now, db);
-	if (claimed.length === 0) {
-		return { updated: 0, failed: 0, remaining: await countStaleMembers(key, due, db) };
-	}
-
-	const season = await currentSeason(key.region, readers.gameData, now.getTime());
+export async function lookUpClaimed(
+	region: string,
+	claimed: ClaimedMember[],
+	opts: { now: Date; db: UserDb; readers: Readers }
+): Promise<{ updated: number; failed: number }> {
+	const { now, db, readers } = opts;
+	const season = await currentSeason(region, readers.gameData, now.getTime());
 	if (!season) throw new Error('No current Mythic+ season');
 
 	const results = await inPool(claimed, CONCURRENCY, async (member) => ({
@@ -236,12 +228,30 @@ export async function refreshGuildMembers(
 		});
 	}
 	await saveCharacterLookups(lookups, now, { seasonStart: season.startsAt, db });
+	return { updated: lookups.length, failed };
+}
 
-	return {
-		updated: lookups.length,
-		failed,
-		remaining: await countStaleMembers(key, due, db)
-	};
+/**
+ * Look up the next batch of members due for a lookup (see lookupDue). A
+ * failed lookup leaves the member's last try at now, so a page that keeps
+ * refreshing until nothing remains does not retry it in a loop.
+ */
+export async function refreshGuildMembers(
+	key: GuildKey,
+	limit: number = REFRESH_BATCH,
+	opts: { now?: Date; db?: UserDb; readers?: Readers; freshMs?: number } = {}
+): Promise<RefreshProgress> {
+	const now = opts.now ?? new Date();
+	const db = opts.db ?? getUserDb();
+	const readers = opts.readers ?? blizzardReaders(key.region);
+	const due = lookupDue(key.region, now, opts.freshMs ?? MEMBER_FRESH_MS);
+
+	const claimed = await claimStaleMembers(key, due, limit, now, db);
+	if (claimed.length === 0) {
+		return { updated: 0, failed: 0, remaining: await countStaleMembers(key, due, db) };
+	}
+	const looked = await lookUpClaimed(key.region, claimed, { now, db, readers });
+	return { ...looked, remaining: await countStaleMembers(key, due, db) };
 }
 
 /**

@@ -6,6 +6,8 @@ vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));
 
 import {
 	getRegionTitle,
+	getScoreTiers,
+	getScoreTiersWithin,
 	getSeasonCutoffs,
 	getWeekAffixes,
 	resetRaiderioSeasonCache,
@@ -66,7 +68,9 @@ beforeEach(() => {
 	vi.setSystemTime(NOW);
 	http.fetchWithRateLimit.mockReset();
 	resetRaiderioSeasonCache();
-	for (const key of ['rio:cutoffs:eu', 'rio:cutoffs:us', 'rio:season']) memoryCacheDelete(key);
+	for (const key of ['rio:cutoffs:eu', 'rio:cutoffs:us', 'rio:season', 'rio:score-tiers']) {
+		memoryCacheDelete(key);
+	}
 });
 
 afterEach(() => {
@@ -139,5 +143,107 @@ describe('getRegionTitle', () => {
 	it('is null without cutoffs', async () => {
 		route({ 'static-data': () => respond(staticJson) });
 		expect(await getRegionTitle('us', new Date(NOW))).toBeNull();
+	});
+});
+
+describe('getScoreTiers', () => {
+	const tiersJson = [
+		{ score: 3000, rgbHex: '#256ede' },
+		{ score: 200, rgbHex: '#ffffff' }
+	];
+
+	/** Cloudflare's per-data-centre cache and waitUntil, as a worker sees them. */
+	function cloudflare() {
+		const entries = new Map<string, { body: string; cacheControl: string | null }>();
+		const background: Promise<unknown>[] = [];
+		const platform = {
+			caches: {
+				default: {
+					match: vi.fn(async (key: string) => {
+						const entry = entries.get(key);
+						return entry ? new Response(entry.body) : undefined;
+					}),
+					put: vi.fn(async (key: string, response: Response) => {
+						entries.set(key, {
+							body: await response.text(),
+							cacheControl: response.headers.get('cache-control')
+						});
+					})
+				}
+			},
+			context: { waitUntil: (promise: Promise<unknown>) => void background.push(promise) }
+		} as unknown as App.Platform;
+		return { platform, entries, background };
+	}
+
+	/** A worker that has just started: nothing in memory. */
+	function newWorker() {
+		resetRaiderioSeasonCache();
+		memoryCacheDelete('rio:score-tiers');
+	}
+
+	it('asks Raider.IO for the season once and keeps the copy', async () => {
+		route({ '/score-tiers': () => respond(tiersJson) });
+		const tiers = await getScoreTiers();
+		expect(tiers).toEqual([
+			[3000, '256ede'],
+			[200, 'ffffff']
+		]);
+		await getScoreTiers();
+		expect(fetchedUrls()).toEqual([
+			'https://raider.io/api/v1/mythic-plus/score-tiers?season=season-mn-2'
+		]);
+	});
+
+	it('shares one copy between the workers of a data centre', async () => {
+		route({ '/score-tiers': () => respond(tiersJson) });
+		const { platform, entries, background } = cloudflare();
+		const first = await getScoreTiers(platform);
+		await Promise.all(background);
+		expect([...entries.values()][0].cacheControl).toBe('public, max-age=21600');
+
+		newWorker();
+		expect(await getScoreTiers(platform)).toEqual(first);
+		expect(http.fetchWithRateLimit).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks Raider.IO when the shared copy is missing, unreadable or fails', async () => {
+		route({ '/score-tiers': () => respond(tiersJson) });
+		const { platform, entries } = cloudflare();
+		entries.set('https://mrmythical.com/__cache/score-tiers/v1/season-mn-2', {
+			body: '{"not":"tiers"}',
+			cacheControl: null
+		});
+		expect(await getScoreTiers(platform)).toHaveLength(2);
+
+		newWorker();
+		vi.mocked(platform.caches.default.match).mockRejectedValue(new Error('no cache here'));
+		expect(await getScoreTiers(platform)).toHaveLength(2);
+		expect(http.fetchWithRateLimit).toHaveBeenCalledTimes(2);
+	});
+
+	it('is null when Raider.IO fails and there is no earlier copy', async () => {
+		route({ '/score-tiers': () => respond({ error: 'down' }, 500) });
+		expect(await getScoreTiers()).toBeNull();
+	});
+
+	it('gives a page no colours after the wait, and the next page the finished load', async () => {
+		let answer: (response: Response) => void = () => {};
+		http.fetchWithRateLimit.mockReturnValue(
+			new Promise<Response>((resolve) => {
+				answer = resolve;
+			})
+		);
+		const { platform, background } = cloudflare();
+		const page = getScoreTiersWithin(700, platform);
+		await vi.advanceTimersByTimeAsync(700);
+		expect(await page).toBeNull();
+		// The load was handed to the worker to finish after the response.
+		expect(background).toHaveLength(1);
+
+		answer(new Response(JSON.stringify(tiersJson)));
+		await Promise.all(background);
+		expect(await getScoreTiersWithin(700, platform)).toHaveLength(2);
+		expect(http.fetchWithRateLimit).toHaveBeenCalledTimes(1);
 	});
 });

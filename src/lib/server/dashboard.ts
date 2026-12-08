@@ -5,6 +5,7 @@
  * highest score on the account.
  */
 import type { Dashboard, DashboardCharacter } from '$lib/account/types';
+import { MAIN_PREFERENCE, mainAmong, preferredMain } from '$lib/account/preferences';
 import { summarizeMain } from '$lib/calculations/dashboard';
 import { memberKey, parseMemberKey } from '$lib/calculations/teamPlan';
 import { isTitleRegion, type TitleRegion } from '$lib/calculations/titleCutoff';
@@ -20,16 +21,9 @@ import { realmSlug } from './characterRuns';
 import { getRegionTitle } from './raiderioSeason';
 import { logServerError } from './logger';
 
-/** Key in user_profiles.preferences: the main character's `region:realm:name`. */
-export const MAIN_PREFERENCE = 'mainCharacter';
+export { MAIN_PREFERENCE, preferredMain };
 /** Characters offered in the main switcher. */
 export const SWITCHER_LIMIT = 12;
-
-function preferredMain(preferences: unknown): string | null {
-	if (!preferences || typeof preferences !== 'object') return null;
-	const value = (preferences as Record<string, unknown>)[MAIN_PREFERENCE];
-	return typeof value === 'string' ? value : null;
-}
 
 /**
  * The region an account plays in: its main character's, else the region most
@@ -86,12 +80,8 @@ export async function loadDashboard(userId: string, now: Date = new Date()): Pro
 		...c,
 		key: memberKey({ region: c.region, realm: c.realm, name: c.name })
 	}));
-	const chosen = preferredMain(profile?.preferences);
-	const main =
-		characters.find((c) => c.key === chosen) ??
-		characters.find((c) => c.score !== null) ??
-		characters[0] ??
-		null;
+	// The same rule the public profile follows, here with hidden characters too.
+	const main = mainAmong(characters, preferredMain(profile?.preferences));
 
 	const latestWithMain = main ? teams.find((t) => t.members.includes(main.key)) : undefined;
 	const team = latestWithMain ?? teams[0];

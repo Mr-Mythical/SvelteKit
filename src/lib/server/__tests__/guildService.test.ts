@@ -209,7 +209,7 @@ describe('refreshGuildMembers', () => {
 				key: { region: 'eu', realm: 'tarren-mill', name: 'thrall' },
 				displayName: 'thrall',
 				previous: { runs: [], checkedAt },
-				profile: { score: 2500, runs: [], color: null, name: null, className: null }
+				profile: { score: 2500, runs: [], name: null, className: null }
 			},
 			{
 				key: { region: 'eu', realm: 'tarren-mill', name: 'jaina' },

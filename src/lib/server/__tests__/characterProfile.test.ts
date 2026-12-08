@@ -28,7 +28,7 @@ vi.mock('../characterRuns', async (original) => ({
 }));
 vi.mock('../raiderioCharacter', () => ({ fetchRaiderIoExtras: apis.fetchRaiderIoExtras }));
 
-import { characterKeyFrom, loadCharacterProfile } from '../characterProfile';
+import { characterKeyFrom, CRAWLER_FRESH_FOR_MS, loadCharacterProfile } from '../characterProfile';
 
 const key = { region: 'eu', realm: 'tarren-mill', name: 'thrall' };
 const now = new Date('2026-12-07T12:00:00Z');
@@ -47,7 +47,7 @@ const seasonProfile = (score: number) => ({
 	season,
 	result: {
 		status: 'ok',
-		profile: { score, runs: [fireRun], color: '#ff8000', name: 'Thrall', className: 'Mage' }
+		profile: { score, runs: [fireRun], name: 'Thrall', className: 'Mage' }
 	}
 });
 const minutesAgo = (m: number) => new Date(now.getTime() - m * 60000);
@@ -173,6 +173,28 @@ describe('loadCharacterProfile', () => {
 		apis.fetchRaiderIoExtras.mockResolvedValue(null);
 		const profile = await loadCharacterProfile(key, { now });
 		expect(profile?.data).toMatchObject({ score: 2600, ranks, weekRuns: [] });
+	});
+
+	it('serves an older stored copy when the caller allows one, as for a crawler', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(45));
+		const profile = await loadCharacterProfile(key, { now, freshForMs: CRAWLER_FRESH_FOR_MS });
+		expect(apis.fetchArmoryProfile).not.toHaveBeenCalled();
+		expect(db.saveCharacterSnapshot).not.toHaveBeenCalled();
+		expect(profile?.data.score).toBe(2500);
+
+		// Past that age it is fetched again, and a character never stored is fetched at once.
+		db.getCharacterSnapshot.mockResolvedValue(stored(24 * 60));
+		await loadCharacterProfile(key, { now, freshForMs: CRAWLER_FRESH_FOR_MS });
+		expect(apis.fetchArmoryProfile).toHaveBeenCalledTimes(1);
+		db.getCharacterSnapshot.mockResolvedValue(null);
+		await loadCharacterProfile(key, { now, freshForMs: CRAWLER_FRESH_FOR_MS });
+		expect(apis.fetchArmoryProfile).toHaveBeenCalledTimes(2);
+	});
+
+	it('still lets the refresh button fetch a copy a crawler would be served', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(10));
+		await loadCharacterProfile(key, { now, refresh: true, freshForMs: CRAWLER_FRESH_FOR_MS });
+		expect(apis.fetchArmoryProfile).toHaveBeenCalledTimes(1);
 	});
 
 	it('only lets the refresh button fetch after five minutes', async () => {

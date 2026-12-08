@@ -17,7 +17,7 @@ export const GET: RequestHandler = async ({ params }) => {
 	if (!/^[1-9]\d*$/.test(params.page) || offset >= limit) error(404, 'Not Found');
 
 	try {
-		const rows = await sitemapCharacters(offset, Math.min(URLS_PER_FILE, limit - offset));
+		const rows = await sitemapCharacters(offset, Math.min(URLS_PER_FILE, limit - offset), limit);
 		if (rows.length === 0) error(404, 'Not Found');
 		return new Response(characterUrlsetXml(rows), { headers: XML_HEADERS });
 	} catch (err) {

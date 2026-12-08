@@ -14,6 +14,7 @@
 	import { logClientError } from '$lib/clientLog';
 	import type { Dashboard } from '$lib/account/types';
 	import TeamBestKey from './teamBestKey.svelte';
+	import ScoreColor from '../scoreColor.svelte';
 
 	let { dashboard }: { dashboard: Dashboard } = $props();
 
@@ -142,7 +143,9 @@
 			<div class="tiles">
 				<div class="tile">
 					<h3 class="tile-label">Mythic+ score</h3>
-					<p class="tile-value">{one(summary.score)}</p>
+					<p class="tile-value">
+						<ScoreColor score={summary.score}>{one(summary.score)}</ScoreColor>
+					</p>
 					<p class="tile-note">
 						{summary.weekGain !== null
 							? `${signed(summary.weekGain)} this week`
@@ -180,9 +183,8 @@
 					<h3 class="tile-label">
 						Next keys
 						<span class="tile-aside">
-							{summary.target.goal
-								? `toward your goal of ${whole(summary.target.score)}`
-								: `toward ${summary.target.label}, ${whole(summary.target.score)}`}
+							{summary.target.goal ? 'toward your goal of' : `toward ${summary.target.label},`}
+							<ScoreColor score={summary.target.score}>{whole(summary.target.score)}</ScoreColor>
 						</span>
 					</h3>
 					{#if !summary.hasMythicPlus}
@@ -209,9 +211,11 @@
 					{#if summary.goal}
 						<div class="goal">
 							<span class="goal-text">
-								{summary.goal.achieved
-									? `Goal ${whole(summary.goal.target)} reached`
-									: `Goal ${whole(summary.goal.target)}: ${Math.round(summary.goal.progress * 100)}% of the way`}
+								Goal
+								<ScoreColor score={summary.goal.target}>{whole(summary.goal.target)}</ScoreColor
+								>{summary.goal.achieved
+									? ' reached'
+									: `: ${Math.round(summary.goal.progress * 100)}% of the way`}
 							</span>
 							<span class="bar" aria-hidden="true">
 								<span style={`width: ${Math.round(summary.goal.progress * 100)}%`}></span>
@@ -226,17 +230,23 @@
 						{#if summary.title.inRange}
 							<p class="tile-value">In range</p>
 							<p class="tile-note">
-								Above the cutoff of {one(summary.title.cutoff)}. Stay there until the season ends.
+								Above the cutoff of
+								<ScoreColor score={summary.title.cutoff}>{one(summary.title.cutoff)}</ScoreColor>.
+								Stay there until the season ends.
 							</p>
 						{:else}
 							<p class="tile-value">
 								{whole(summary.title.gap)} <span class="tile-unit">to go</span>
 							</p>
 							<p class="tile-note">
-								Cutoff {one(summary.title.cutoff)}{summary.title.projectedGap !== null &&
-								summary.title.projected !== null
-									? `, about ${whole(summary.title.projected)} by ${shortDate(summary.title.projectedAt)}`
-									: ''}
+								Cutoff
+								<ScoreColor score={summary.title.cutoff}>{one(summary.title.cutoff)}</ScoreColor
+								>{#if summary.title.projectedGap !== null && summary.title.projected !== null},
+									about
+									<ScoreColor score={summary.title.projected}
+										>{whole(summary.title.projected)}</ScoreColor
+									>
+									by {shortDate(summary.title.projectedAt)}{/if}
 							</p>
 						{/if}
 					{:else}

@@ -1,18 +1,16 @@
 /**
- * Mythic+ score lookups (Battle.net's Mythic+ profile: score and its colour)
- * and the fetch helpers shared by the Battle.net and Raider.IO clients.
+ * Mythic+ score lookups (Battle.net's Mythic+ profile) and the fetch helpers
+ * shared by the Battle.net and Raider.IO clients.
  *
  * Each source owns its request shaping (headers, timeout) and reports
  * per-attempt debug info; `resolveScore` walks a list of them.
  */
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
-import { ratingColorHex } from './seasonProfile';
 
 export type ScoreSourceName = 'blizzard';
 
 export interface ScoreResult {
 	score: number | null;
-	color: string | null;
 	source: ScoreSourceName | null;
 }
 
@@ -98,10 +96,7 @@ export async function fetchWithRateLimit(
 }
 
 type BlizzardMythicKeystoneProfile = {
-	current_mythic_rating?: {
-		rating?: number;
-		color?: { r: number; g: number; b: number; a: number };
-	};
+	current_mythic_rating?: { rating?: number };
 };
 
 function roundTenths(rating: number): number {
@@ -132,11 +127,7 @@ export const blizzardScoreSource: ScoreSource = {
 			const rating = data?.current_mythic_rating?.rating;
 			if (typeof rating !== 'number') return { result: null, attempts };
 			return {
-				result: {
-					score: roundTenths(rating),
-					color: ratingColorHex(data.current_mythic_rating?.color),
-					source: 'blizzard'
-				},
+				result: { score: roundTenths(rating), source: 'blizzard' },
 				attempts
 			};
 		} catch {
@@ -170,7 +161,7 @@ export async function resolveScore(
 	}
 
 	return {
-		result: { score: null, color: null, source: null },
+		result: { score: null, source: null },
 		attemptsBySource
 	};
 }

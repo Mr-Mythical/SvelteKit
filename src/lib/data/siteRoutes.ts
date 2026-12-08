@@ -101,6 +101,14 @@ export const SITE_ROUTES: SiteRoute[] = [
 		inFeed: true
 	},
 	{
+		path: '/gradient',
+		lastmod: '2026-12-08',
+		changefreq: 'weekly',
+		priority: 0.8,
+		...PAGE_SEO.gradient,
+		inFeed: true
+	},
+	{
 		path: '/character',
 		lastmod: '2026-12-07',
 		changefreq: 'weekly',

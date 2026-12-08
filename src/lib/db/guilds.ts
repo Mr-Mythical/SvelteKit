@@ -15,11 +15,12 @@ import {
 	knownCharacters
 } from './userSchema';
 import { dbOperation, statementChunks } from './_helpers';
-import { hiddenFilter } from './playerCollection';
+import { hiddenFilter, saveSeenCharacters, type SeenCharacter } from './playerCollection';
 import type { CharacterKey, UserDb } from './characterSnapshots';
 import type { BestRun } from '$lib/calculations/goalPlan';
 import type { FetchedGuild, GuildKey } from '$lib/server/guildRoster';
 import type { GuildMemberData } from '$lib/calculations/guildView';
+import { rosterChanges, type RosterEntry } from '$lib/calculations/rosterChanges';
 
 /** Max level this expansion: only these members are ranked and looked up. */
 export const GUILD_MIN_LEVEL = 90;
@@ -54,8 +55,11 @@ export function getGuild(key: GuildKey, db: UserDb = getUserDb()): Promise<Guild
 }
 
 /**
- * Store a freshly fetched guild: its summary, the whole roster (replacing the
- * old one), and max-level members as known characters.
+ * Store a freshly fetched guild: its summary, what changed on its roster
+ * (members who joined or left, and those whose name, class, level or rank is
+ * different), and max-level members as known characters. A member stored as
+ * fetched is not written again: most of a roster is the same every day, and
+ * replacing all of it on each fetch was the largest write on the database.
  */
 export function saveGuildRoster(
 	key: GuildKey,
@@ -64,10 +68,14 @@ export function saveGuildRoster(
 	db: UserDb = getUserDb()
 ): Promise<void> {
 	return dbOperation('saveGuildRoster', async () => {
-		const unique = new Map(
-			fetched.members.map((m) => [`${m.realmSlug}/${m.name.toLowerCase()}`, m] as const)
-		);
-		const members = [...unique.values()];
+		const roster: RosterEntry[] = fetched.members.map((m) => ({
+			realm: m.realmSlug,
+			name: m.name.toLowerCase(),
+			displayName: m.name,
+			className: m.className,
+			level: m.level,
+			rank: m.rank
+		}));
 
 		await db.transaction(async (tx) => {
 			const info = {
@@ -81,47 +89,76 @@ export function saveGuildRoster(
 				.values({ ...key, ...info, firstSeenAt: now, lastViewedAt: now })
 				.onConflictDoUpdate({ target: [guilds.region, guilds.realm, guilds.slug], set: info });
 
-			await tx.delete(guildMembers).where(memberOf(key));
-			const rows = members.map((m) => ({
+			const stored = await tx
+				.select({
+					realm: guildMembers.realm,
+					name: guildMembers.name,
+					displayName: guildMembers.displayName,
+					className: guildMembers.className,
+					level: guildMembers.level,
+					rank: guildMembers.rank
+				})
+				.from(guildMembers)
+				.where(memberOf(key));
+			const { changed, left } = rosterChanges(stored, roster);
+
+			for (const chunk of statementChunks(left)) {
+				await tx
+					.delete(guildMembers)
+					.where(
+						and(
+							memberOf(key),
+							or(
+								...chunk.map((m) =>
+									and(eq(guildMembers.realm, m.realm), eq(guildMembers.name, m.name))
+								)
+							)
+						)
+					);
+			}
+			const rows = changed.map((m) => ({
 				region: key.region,
 				guildRealm: key.realm,
 				guildSlug: key.slug,
-				realm: m.realmSlug,
-				name: m.name.toLowerCase(),
-				displayName: m.name,
-				className: m.className,
-				level: m.level,
-				rank: m.rank
+				...m
 			}));
 			for (const chunk of statementChunks(rows)) {
-				await tx.insert(guildMembers).values(chunk);
-			}
-
-			const known = members
-				.filter((m) => m.level >= GUILD_MIN_LEVEL)
-				.map((m) => ({
-					region: key.region,
-					realm: m.realmSlug,
-					name: m.name.toLowerCase(),
-					displayName: m.name,
-					className: m.className,
-					level: m.level,
-					lastSeenAt: now
-				}));
-			for (const chunk of statementChunks(known)) {
 				await tx
-					.insert(knownCharacters)
+					.insert(guildMembers)
 					.values(chunk)
 					.onConflictDoUpdate({
-						target: [knownCharacters.region, knownCharacters.realm, knownCharacters.name],
+						target: [
+							guildMembers.region,
+							guildMembers.guildRealm,
+							guildMembers.guildSlug,
+							guildMembers.realm,
+							guildMembers.name
+						],
 						set: {
 							displayName: sql`excluded.display_name`,
-							className: sql`coalesce(excluded.class_name, ${knownCharacters.className})`,
+							className: sql`excluded.class_name`,
 							level: sql`excluded.level`,
-							lastSeenAt: sql`excluded.last_seen_at`
+							rank: sql`excluded.rank`
 						}
 					});
 			}
+
+			// Each member once: the one listed last, as in the roster stored above.
+			const maxLevel = new Map<string, SeenCharacter>();
+			for (const m of roster) {
+				if (m.level < GUILD_MIN_LEVEL) maxLevel.delete(`${m.realm}/${m.name}`);
+				else {
+					maxLevel.set(`${m.realm}/${m.name}`, {
+						realm: m.realm,
+						name: m.name,
+						displayName: m.displayName,
+						className: m.className,
+						specName: null,
+						level: m.level
+					});
+				}
+			}
+			await saveSeenCharacters(key.region, [...maxLevel.values()], now, tx);
 		});
 	});
 }
@@ -151,7 +188,10 @@ function staleOrUnchecked(column: AnyPgColumn, before: Date) {
 	return or(isNull(column), lt(column, before));
 }
 
-function lookupIsDue(kc: { runsAt: AnyPgColumn; runsCheckedAt: AnyPgColumn }, due: LookupDue) {
+export function lookupIsDue(
+	kc: { runsAt: AnyPgColumn; runsCheckedAt: AnyPgColumn },
+	due: LookupDue
+) {
 	return and(
 		staleOrUnchecked(kc.runsAt, due.staleBefore),
 		staleOrUnchecked(kc.runsCheckedAt, due.retryBefore)
@@ -249,14 +289,21 @@ export function countStaleMembers(
 /** A member with known score, runs and the score row of the requested week. */
 export type GuildMemberRow = GuildMemberData;
 
-/** Every visible member with known score, runs and the score row for `weekStart`. */
+/**
+ * Every visible member. Max-level members come with their known score, runs
+ * and the score row for `weekStart`; members below max level are never ranked
+ * or looked up, so they are read from the roster alone (spec, score, runs and
+ * week are null). More than half of a typical roster is below max level, and
+ * looking each of them up in three more tables was most of this read.
+ */
 export function getGuildMemberRows(
 	key: GuildKey,
 	weekStart: Date,
 	db: UserDb = getUserDb()
 ): Promise<GuildMemberRow[]> {
 	return dbOperation('getGuildMemberRows', async () => {
-		const rows = await db
+		const visible = hiddenFilter(guildMembers.region, guildMembers.realm, guildMembers.name);
+		const ranked = await db
 			.select({
 				realm: guildMembers.realm,
 				name: guildMembers.name,
@@ -291,10 +338,20 @@ export function getGuildMemberRows(
 					eq(characterScoreWeeks.weekStart, weekStart)
 				)
 			)
-			.where(
-				and(memberOf(key), hiddenFilter(guildMembers.region, guildMembers.realm, guildMembers.name))
-			);
-		return rows.map((r) => ({
+			.where(and(memberOf(key), gte(guildMembers.level, GUILD_MIN_LEVEL), visible));
+		const others = await db
+			.select({
+				realm: guildMembers.realm,
+				name: guildMembers.name,
+				displayName: guildMembers.displayName,
+				className: guildMembers.className,
+				level: guildMembers.level,
+				rank: guildMembers.rank
+			})
+			.from(guildMembers)
+			.where(and(memberOf(key), lt(guildMembers.level, GUILD_MIN_LEVEL), visible));
+
+		const rows: GuildMemberRow[] = ranked.map((r) => ({
 			realm: r.realm,
 			name: r.name,
 			displayName: r.displayName,
@@ -311,6 +368,18 @@ export function getGuildMemberRows(
 					? { baselineScore: r.baselineScore, baselineAt: r.baselineAt, endScore: r.endScore }
 					: null
 		}));
+		for (const member of others) {
+			rows.push({
+				...member,
+				specName: null,
+				score: null,
+				runs: null,
+				lookedUpAt: null,
+				attemptedAt: null,
+				week: null
+			});
+		}
+		return rows;
 	});
 }
 

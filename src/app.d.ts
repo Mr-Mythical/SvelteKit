@@ -1,6 +1,7 @@
 // See https://kit.svelte.dev/docs/types#app
 // for information about these interfaces
 import type { Session } from '@auth/core/types';
+import type { ScoreTiers } from '$lib/calculations/scoreColor';
 
 declare global {
 	namespace App {
@@ -12,6 +13,8 @@ declare global {
 		}
 		interface PageData {
 			session?: Session;
+			/** Raider.IO's score colours, from the root layout. Null when they could not be loaded in time. */
+			scoreTiers?: ScoreTiers | null;
 		}
 		// interface PageState {}
 		interface Platform {

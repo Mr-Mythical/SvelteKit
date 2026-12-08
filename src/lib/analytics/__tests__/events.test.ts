@@ -19,6 +19,15 @@ describe('normalizePath', () => {
 		expect(normalizePath('/character')).toBe('/character');
 		expect(normalizePath('/guild')).toBe('/guild');
 	});
+
+	it('never keeps the BattleTag of a player profile', () => {
+		expect(normalizePath('/profile/Thrall-1234')).toBe('/profile/page');
+		expect(normalizePath('/profile/Thrall-1234/')).toBe('/profile/page');
+		expect(normalizePath('/profile/%C3%9Cn%C3%AFcode-21234/card.png?v=3')).toBe('/profile/page');
+		// The account hub has no BattleTag in its address.
+		expect(normalizePath('/profile')).toBe('/profile');
+		expect(normalizePath('/profile/')).toBe('/profile');
+	});
 });
 
 describe('normalizeLabel', () => {

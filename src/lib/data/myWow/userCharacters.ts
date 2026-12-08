@@ -18,9 +18,12 @@ export interface StoredCharacter {
 	fetchedAt: Date;
 }
 
-export function getStoredCharacters(userId: string): Promise<StoredCharacter[]> {
+/** Pass `db` to read on a connection the request already has open. */
+export function getStoredCharacters(
+	userId: string,
+	db: ReturnType<typeof getUserDb> = getUserDb()
+): Promise<StoredCharacter[]> {
 	return dbOperation('getStoredCharacters', async () => {
-		const db = getUserDb();
 		const rows = await db.select().from(userCharacters).where(eq(userCharacters.userId, userId));
 
 		return rows.map((row) => ({

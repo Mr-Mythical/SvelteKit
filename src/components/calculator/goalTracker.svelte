@@ -14,6 +14,7 @@
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
 	import { DISCORD_URL } from '$lib/data/addons';
+	import ScoreColor from '../scoreColor.svelte';
 
 	interface Props {
 		/** Stored goals from the server load; scores are refreshed after mount. */
@@ -280,10 +281,15 @@
 								</span>
 							</div>
 							<div class="goal-score tabular">
-								<span class="goal-current">{goal.currentScore.toFixed(0)}</span>
+								<span class="goal-current"
+									><ScoreColor score={goal.currentScore}>{goal.currentScore.toFixed(0)}</ScoreColor
+									></span
+								>
 								<span class="goal-arrow" aria-hidden="true">→</span>
 								<span class="sr-only">of target</span>
-								<span class="goal-target">{goal.targetScore}</span>
+								<span class="goal-target"
+									><ScoreColor score={goal.targetScore}>{goal.targetScore}</ScoreColor></span
+								>
 							</div>
 							<button
 								type="button"
@@ -338,7 +344,14 @@
 										{#each goal.history as week (week.weekStart)}
 											<tr>
 												<td>{shortDate(week.weekStart)}</td>
-												<td>{week.startScore.toFixed(0)} → {week.endScore.toFixed(0)}</td>
+												<td
+													><ScoreColor score={week.startScore}
+														>{week.startScore.toFixed(0)}</ScoreColor
+													>
+													→
+													<ScoreColor score={week.endScore}>{week.endScore.toFixed(0)}</ScoreColor
+													></td
+												>
 												<td class:up={week.gain > 0}>
 													{week.gain > 0 ? `+${week.gain.toFixed(0)}` : '0'}
 												</td>

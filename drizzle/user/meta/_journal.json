@@ -99,6 +99,34 @@
 			"when": 1796631308298,
 			"tag": "0013_add_search_indexes",
 			"breakpoints": true
+		},
+		{
+			"idx": 14,
+			"version": "7",
+			"when": 1796703762214,
+			"tag": "0014_add_character_account_index",
+			"breakpoints": true
+		},
+		{
+			"idx": 15,
+			"version": "7",
+			"when": 1796737536637,
+			"tag": "0015_drop_unneeded_indexes",
+			"breakpoints": true
+		},
+		{
+			"idx": 16,
+			"version": "7",
+			"when": 1796737537435,
+			"tag": "0016_enable_row_level_security",
+			"breakpoints": true
+		},
+		{
+			"idx": 17,
+			"version": "7",
+			"when": 1796738429092,
+			"tag": "0017_sitemap_list",
+			"breakpoints": true
 		}
 	]
 }

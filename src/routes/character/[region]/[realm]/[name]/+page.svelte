@@ -28,7 +28,9 @@
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { SITE_ORIGIN } from '$lib/seo';
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
+	import AccountGradient from '../../../../../components/character/accountGradient.svelte';
 	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
+	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 	import { rankLine } from '$lib/calculations/characterRanks';
 
@@ -275,7 +277,10 @@
 		</div>
 		<div class="score-block">
 			<p class="score-label">Mythic+ score</p>
-			<p class="score tabular">{profile.data.hasMythicPlus ? score.toFixed(0) : '—'}</p>
+			<p class="score tabular">
+				{#if profile.data.hasMythicPlus}<ScoreColor {score}>{score.toFixed(0)}</ScoreColor
+					>{:else}—{/if}
+			</p>
 			{#if profile.week}
 				<p class="week tabular" class:week--down={profile.week.gain < 0}>
 					{profile.week.gain > 0 ? '+' : ''}{profile.week.gain.toFixed(0)}
@@ -348,6 +353,13 @@
 		</p>
 	{/if}
 
+	{#if data.account}
+		<AccountGradient
+			account={data.account}
+			character={{ region: key.region, realm: key.realm, name: armory.name }}
+		/>
+	{/if}
+
 	{#if viewer.signedIn}
 		<section class="owner" aria-label="Your tracking">
 			<form
@@ -360,7 +372,10 @@
 				<div class="owner-body">
 					{#if viewer.goal}
 						<span class="tabular">
-							<strong>{viewer.goal.targetScore}</strong>
+							<strong
+								><ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor
+								></strong
+							>
 							{#if score < viewer.goal.targetScore}
 								· {Math.ceil(viewer.goal.targetScore - score)} to go
 							{:else}
@@ -476,7 +491,7 @@
 						{#if plan.reachable}
 							{plan.steps.length}
 							{plan.steps.length === 1 ? 'key reaches' : 'keys reach'}
-							<span class="tabular">{milestone}</span>.
+							<span class="tabular"><ScoreColor score={milestone}>{milestone}</ScoreColor></span>.
 						{/if}
 					{:else}
 						Every dungeon is at the highest level the planner covers.
@@ -506,12 +521,17 @@
 					<p class="next-text">
 						{#if data.title.inRange}
 							Above the season title cutoff of
-							<span class="tabular">{titleScore(data.title.cutoff)}</span>, the top 0.1% in
+							<span class="tabular"
+								><ScoreColor score={data.title.cutoff}>{titleScore(data.title.cutoff)}</ScoreColor
+								></span
+							>, the top 0.1% in
 							{regionLabel}. Stay there until the season ends.
 						{:else}
 							<span class="tabular">{Math.round(data.title.gap).toLocaleString('en-US')}</span>
 							below the season title cutoff of
-							<span class="tabular">{titleScore(data.title.cutoff)}</span
+							<span class="tabular"
+								><ScoreColor score={data.title.cutoff}>{titleScore(data.title.cutoff)}</ScoreColor
+								></span
 							>{#if data.title.projectedGap !== null}, about <span class="tabular"
 									>{Math.round(data.title.projectedGap).toLocaleString('en-US')}</span
 								> below where it is heading{/if}.
@@ -547,7 +567,8 @@
 			{#if pace}
 				<p class="section-note tabular">
 					+{pace.perWeek.toFixed(0)} a week on average: about {pace.weeksToMilestone}
-					{pace.weeksToMilestone === 1 ? 'week' : 'weeks'} to {milestone}.
+					{pace.weeksToMilestone === 1 ? 'week' : 'weeks'} to
+					<ScoreColor score={milestone}>{milestone}</ScoreColor>.
 				</p>
 			{/if}
 		</div>
@@ -589,7 +610,7 @@
 		</div>
 		<p class="footnote">
 			Next key is the lowest level that beats your best run when timed. Faster clears score slightly
-			more.
+			more. The Mythic+ score is coloured on Raider.IO's scale.
 		</p>
 		{#if history.length >= 2}
 			<div class="history">

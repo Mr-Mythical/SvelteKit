@@ -41,3 +41,8 @@ export function statementChunks<T extends object>(rows: T[]): T[][] {
 	for (let i = 0; i < rows.length; i += size) chunks.push(rows.slice(i, i + size));
 	return chunks;
 }
+
+/** Rows of a raw `db.execute(sql)` result, whichever shape the driver returns. */
+export function rowsOf<T>(result: unknown): T[] {
+	return (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as T[];
+}

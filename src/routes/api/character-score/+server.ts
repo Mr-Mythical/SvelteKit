@@ -9,8 +9,8 @@ const SCORE_SOURCES = [blizzardScoreSource] as const;
 /**
  * GET /api/character-score
  *
- * A character's Mythic+ score and its colour from Battle.net (request shaping
- * lives in `$lib/server/scoreSources`).
+ * A character's Mythic+ score from Battle.net (request shaping lives in
+ * `$lib/server/scoreSources`).
  *
  * Query: `name`, `region` (us|eu|kr|tw), `realm` (display name or slug),
  *        optional `debug=1` to include the per-attempt log.
