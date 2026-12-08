@@ -4,7 +4,8 @@ import { page } from '$app/state';
 import { signIn } from '@auth/sveltekit/client';
 import { gradientBar } from '$lib/calculations/gradient';
 import { gradientShape, points } from '$lib/calculations/gradientView';
-import type { GuildPlayer, GuildPlayerCharacter } from '$lib/calculations/guildPlayers';
+import type { GuildPlayer } from '$lib/calculations/guildPlayers';
+import type { ProfileCharacter } from '$lib/calculations/publicProfile';
 import type { GuildView, LeaderboardEntry } from '$lib/calculations/guildView';
 import type { ScoreTiers } from '$lib/calculations/scoreColor';
 import { track } from '$lib/analytics/client';
@@ -57,23 +58,18 @@ const view: GuildView = {
 	gainers: []
 };
 
-function character(
-	name: string,
-	score: number | null,
-	realm = 'tarren-mill'
-): GuildPlayerCharacter {
+function character(name: string, score: number | null, realm = 'tarren-mill'): ProfileCharacter {
 	return { key: key(name, realm), name, className: 'Mage', href: href(name, realm), score };
 }
 
+/** A player as the server sends them: known by their main, the first of their characters here unless given. */
 function player(overrides: Partial<GuildPlayer> = {}): GuildPlayer {
 	const here = overrides.here ?? [character('Thrall', 3250), character('Jaina', 2900)];
 	return {
-		battletag: 'Thrall#1234',
-		href: '/profile/Thrall-1234',
+		main: here[0],
 		scores: [3250, 2900, 2881],
 		characters: 4,
 		here,
-		main: here[0],
 		supporter: false,
 		you: false,
 		...overrides
@@ -81,12 +77,9 @@ function player(overrides: Partial<GuildPlayer> = {}): GuildPlayer {
 }
 
 const windrunner = player({
-	battletag: 'Windrunner#2222',
-	href: '/profile/Windrunner-2222',
 	scores: [2400, 2300],
 	characters: 2,
-	here: [character('Sylvanas', 2400), character('Nathanos', 2300)],
-	main: null
+	here: [character('Sylvanas', 2400), character('Nathanos', 2300)]
 });
 
 interface Viewer {
@@ -145,21 +138,31 @@ describe('the guild leaderboard, with players', () => {
 		show([player()]);
 		expect(board().getByRole('columnheader', { name: 'Gradient' })).toBeInTheDocument();
 
-		// Thrall and Jaina are one player's: each carries that player's gradient and opens the profile.
-		const label = `Thrall#1234: gradient score ${gradientOf([3250, 2900, 2881])} of 100`;
+		// Thrall and Jaina are one player's: each carries that player's gradient and opens the main's page.
+		const label = `Gradient of Thrall's account: ${gradientOf([3250, 2900, 2881])} of 100`;
 		for (const name of [/^Thrall/, /^Jaina/]) {
 			const links = rowOf(board(), name).getAllByRole('link', { name: label });
 			expect(links.length).toBeGreaterThan(0);
-			for (const link of links) expect(link).toHaveAttribute('href', '/profile/Thrall-1234');
+			for (const link of links) expect(link).toHaveAttribute('href', href('Thrall'));
 		}
-		expect(rowOf(board(), /^Zoltan/).queryByRole('link', { name: /gradient/ })).toBeNull();
-		expect(board().getByText(/A gradient bar marks a member/)).toBeInTheDocument();
+		expect(rowOf(board(), /^Zoltan/).queryByRole('link', { name: /Gradient of/ })).toBeNull();
+		expect(
+			board().getByText(/A gradient bar marks a member whose player signed in here/)
+		).toHaveTextContent("opens their main character's page");
+	});
+
+	it('names the account by a main that is in another guild', () => {
+		show([player({ main: character('Velen', 2881, 'draenor') })]);
+		const link = rowOf(board(), /^Jaina/).getAllByRole('link', {
+			name: `Gradient of Velen's account: ${gradientOf([3250, 2900, 2881])} of 100`
+		})[0];
+		expect(link).toHaveAttribute('href', href('Velen', 'draenor'));
 	});
 
 	it('has no gradient column when no member has a public profile', () => {
 		show([]);
 		expect(board().queryByRole('columnheader', { name: 'Gradient' })).toBeNull();
-		expect(board().queryByRole('link', { name: /gradient/ })).toBeNull();
+		expect(board().queryByRole('link', { name: /Gradient of/ })).toBeNull();
 		expect(board().queryByText(/A gradient bar marks a member/)).toBeNull();
 	});
 
@@ -176,28 +179,34 @@ describe('the guild leaderboard, with players', () => {
 });
 
 describe('the players of a guild', () => {
-	it('lists them, best gradient first, with their characters here and the account’s figures', () => {
+	/** The link that names each listed player: their main character. */
+	const mains = (section: ReturnType<typeof within>): (HTMLAnchorElement | null)[] =>
+		(section.getAllByRole('rowheader') as HTMLElement[]).map((cell) =>
+			cell.querySelector<HTMLAnchorElement>('.main-name')
+		);
+
+	it('lists them, best gradient first, under their main with the account’s figures', () => {
 		// Given in the order the server sends: most characters here first.
 		show([windrunner, player({ supporter: true })]);
 		const section = playersSection();
 		expect(section.getByText('2 players with a public profile')).toBeInTheDocument();
 
-		const tags = section.getAllByRole('rowheader').map((cell) => cell.querySelector('.tag'));
-		expect(tags.map((tag) => tag?.textContent)).toEqual(['Thrall#1234', 'Windrunner#2222']);
-		expect(tags[0]).toHaveAttribute('href', '/profile/Thrall-1234');
+		expect(mains(section).map((link) => link?.textContent)).toEqual(['Thrall', 'Sylvanas']);
+		expect(mains(section)[0]).toHaveAttribute('href', href('Thrall'));
 
-		const first = rowOf(section, /^Thrall#1234/);
-		expect(first.getByRole('link', { name: 'Thrall' })).toHaveAttribute('href', href('Thrall'));
+		const first = rowOf(section, /^Thrall/);
+		// The main is named once; the player's other characters in the guild follow it.
+		expect(first.getAllByRole('link', { name: 'Thrall' })).toHaveLength(1);
+		expect(first.getByText('also here:')).toBeInTheDocument();
 		expect(first.getByRole('link', { name: 'Jaina' })).toHaveAttribute('href', href('Jaina'));
-		expect(first.getByText('main')).toBeInTheDocument();
 		expect(first.getByText('Supporter')).toBeInTheDocument();
 		expect(first.getByText(gradientOf([3250, 2900, 2881]))).toBeInTheDocument();
 		// Four characters on the account, the highest at 3,250; their two here gained 120 and 30.4.
 		const cells = first.getAllByRole('cell').map((cell) => cell.textContent?.trim());
 		expect(cells.slice(-3)).toEqual(['4', '3,250', '+150']);
 
-		const second = rowOf(section, /^Windrunner#2222/);
-		expect(second.queryByText('main')).toBeNull();
+		const second = rowOf(section, /^Sylvanas/);
+		expect(second.getByRole('link', { name: 'Nathanos' })).toBeInTheDocument();
 		expect(second.queryByText('Supporter')).toBeNull();
 		expect(
 			second
@@ -207,32 +216,49 @@ describe('the players of a guild', () => {
 		).toEqual(['2', '2,400', '+15']);
 	});
 
-	it('names a main that is in another guild', () => {
+	it('names no BattleTag and links no page under one', () => {
+		show([windrunner, player({ you: true })], { signedIn: true });
+		const section = screen.getByRole('heading', { name: 'Players' }).closest('section')!;
+		expect(section.textContent).not.toMatch(/#\d{3,}/);
+		for (const link of section.querySelectorAll('a')) {
+			expect(link.getAttribute('href')).not.toMatch(/^\/profile\//);
+		}
+	});
+
+	it('lists a player whose main is in another guild under that main', () => {
 		show([player({ main: character('Velen', 2881, 'draenor') })]);
-		const row = rowOf(playersSection(), /^Thrall#1234/);
+		const row = rowOf(playersSection(), /^Velen/);
 		expect(row.getByRole('link', { name: 'Velen' })).toHaveAttribute(
 			'href',
 			href('Velen', 'draenor')
 		);
-		expect(row.getByText(/^main/)).toBeInTheDocument();
+		// Both of their characters here are named after it.
+		expect(row.getByText('in this guild as')).toBeInTheDocument();
+		expect(row.getByRole('link', { name: 'Thrall' })).toHaveAttribute('href', href('Thrall'));
+		expect(row.getByRole('link', { name: 'Jaina' })).toHaveAttribute('href', href('Jaina'));
 	});
 
-	it('names six of a player’s characters and links the rest', () => {
-		const here = Array.from({ length: 8 }, (_, i) => character(`Alt${i}`, 3000 - i * 100));
-		show([player({ here, main: null, scores: here.map((c) => c.score ?? 0), characters: 8 })]);
-		const row = rowOf(playersSection(), /^Thrall#1234/);
-		expect(row.getByRole('link', { name: 'Alt5' })).toBeInTheDocument();
-		expect(row.queryByRole('link', { name: 'Alt6' })).toBeNull();
-		expect(row.getByRole('link', { name: '2 more' })).toHaveAttribute(
-			'href',
-			'/profile/Thrall-1234'
-		);
+	it('names six of a player’s other characters and counts the rest', () => {
+		const here = Array.from({ length: 9 }, (_, i) => character(`Alt${i}`, 3000 - i * 100));
+		show([player({ here, scores: here.map((c) => c.score ?? 0), characters: 9 })]);
+		const row = rowOf(playersSection(), /^Alt0/);
+		expect(row.getByRole('link', { name: 'Alt6' })).toBeInTheDocument();
+		expect(row.queryByRole('link', { name: 'Alt7' })).toBeNull();
+		// There is no page that lists the rest, so the count is plain text.
+		expect(row.getByText('2 more').closest('a')).toBeNull();
+	});
+
+	it('adds no line for a player whose only character here is the main', () => {
+		show([player({ here: [character('Thrall', 3250)] })]);
+		const row = rowOf(playersSection(), /^Thrall/);
+		expect(row.queryByText('also here:')).toBeNull();
+		expect(row.queryByText('in this guild as')).toBeNull();
 	});
 
 	it('shows a player without scores with an empty bar and no figures', () => {
 		// Khadgar has no score, so the leaderboard does not list it and it gained nothing.
-		show([player({ scores: [], here: [character('Khadgar', null)], main: null, characters: 1 })]);
-		const row = rowOf(playersSection(), /^Thrall#1234/);
+		show([player({ scores: [], here: [character('Khadgar', null)], characters: 1 })]);
+		const row = rowOf(playersSection(), /^Khadgar/);
 		expect(row.getByText('0.0')).toBeInTheDocument();
 		const cells = row.getAllByRole('cell').map((cell) => cell.textContent?.trim());
 		expect(cells.slice(-3)).toEqual(['1', '—', '—']);
@@ -240,13 +266,7 @@ describe('the players of a guild', () => {
 
 	it('shows 25 players until asked for all of them', async () => {
 		const many = Array.from({ length: 30 }, (_, i) =>
-			player({
-				battletag: `Player${i}#1000`,
-				href: `/profile/Player${i}-1000`,
-				scores: [3000 - i * 10],
-				here: [character(`Alt${i}`, 3000 - i * 10)],
-				main: null
-			})
+			player({ scores: [3000 - i * 10], here: [character(`Alt${i}`, 3000 - i * 10)] })
 		);
 		show(many);
 		const section = playersSection();
@@ -264,9 +284,8 @@ describe('the players of a guild', () => {
 		expect(container.querySelector('.mini')).toBeNull();
 		expect(board().queryByRole('columnheader', { name: 'Gradient' })).toBeNull();
 		const section = playersSection();
-		const tags = section.getAllByRole('rowheader').map((cell) => cell.querySelector('.tag'));
-		expect(tags.map((tag) => tag?.textContent)).toEqual(['Windrunner#2222', 'Thrall#1234']);
-		expect(rowOf(section, /^Thrall#1234/).getAllByRole('cell')[1]).toHaveTextContent('—');
+		expect(mains(section).map((link) => link?.textContent)).toEqual(['Sylvanas', 'Thrall']);
+		expect(rowOf(section, /^Thrall/).getAllByRole('cell')[1]).toHaveTextContent('—');
 	});
 });
 
@@ -279,12 +298,21 @@ describe('the players of a guild, for someone who is not listed', () => {
 		).toBeInTheDocument();
 		expect(
 			section.getByText(
-				'In this guild? Sign in with Battle.net and you are listed here with your gradient. Your profile is public unless you make it private.'
+				'In this guild? Sign in with Battle.net and you are listed here under your main character, with your gradient. Your profile is public unless you make it private.'
 			)
 		).toBeInTheDocument();
 		await fireEvent.click(section.getByRole('button', { name: 'Sign in with Battle.net' }));
 		expect(signIn).toHaveBeenCalledWith('battlenet');
 		expect(track).toHaveBeenCalledWith('sign_in_click', 'guild_players');
+	});
+
+	it('says how a player is named and who is left out', () => {
+		show([player()]);
+		expect(
+			playersSection().getByText(/Players who signed in here are listed under their main character/)
+		).toHaveTextContent(
+			'the one they picked, else their highest score. Players who made their profile private are left out.'
+		);
 	});
 
 	it('tells a member with a private profile why they are missing', () => {
@@ -313,8 +341,8 @@ describe('the players of a guild, for someone who is not listed', () => {
 	it('marks the viewer’s own row and asks them nothing', () => {
 		show([player({ you: true }), windrunner], { signedIn: true });
 		const section = playersSection();
-		expect(rowOf(section, /^Thrall#1234/).getByText('you')).toBeInTheDocument();
-		expect(rowOf(section, /^Windrunner#2222/).queryByText('you')).toBeNull();
+		expect(rowOf(section, /^Thrall/).getByText('you')).toBeInTheDocument();
+		expect(rowOf(section, /^Sylvanas/).queryByText('you')).toBeNull();
 		expect(section.queryByRole('link', { name: 'Profile settings' })).toBeNull();
 		expect(section.queryByText(/In this guild\?/)).toBeNull();
 	});

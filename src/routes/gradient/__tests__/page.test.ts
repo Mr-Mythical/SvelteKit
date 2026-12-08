@@ -166,6 +166,30 @@ describe('Gradient Grinder, a shared link', () => {
 		expect(screen.queryByRole('button', { name: /^Back to/ })).toBeNull();
 	});
 
+	const meta = (name: string) =>
+		document
+			.querySelector(`meta[property="${name}"], meta[name="${name}"]`)
+			?.getAttribute('content');
+
+	it('previews a link with the picture of its gradient', () => {
+		show(pageData({ linked: '4,150, 3700.4 and 3300' }));
+
+		// The scores as whole numbers, whatever way the link wrote them, and nothing else.
+		const image = 'https://mrmythical.com/gradient/card.png?scores=4150,3700,3300';
+		expect(meta('og:image')).toBe(image);
+		expect(meta('twitter:image')).toBe(image);
+		expect(meta('og:image:width')).toBe('1200');
+		expect(meta('og:image:height')).toBe('630');
+		expect(meta('twitter:card')).toBe('summary_large_image');
+	});
+
+	it('keeps the site’s own picture for the page without scores in its link', () => {
+		show(pageData({ account: account([character('Thrall', 3250)]) }));
+		// A signed-in player's own gradient is not in the address, so it is not in the preview.
+		expect(meta('og:image')).not.toContain('card.png');
+		expect(meta('og:image:width')).toBeUndefined();
+	});
+
 	it('keeps what was typed when the page reloads its data, and follows a new link', async () => {
 		const { rerender } = show(pageData({ linked: '4150, 3700, 3300' }));
 
@@ -282,14 +306,19 @@ describe('Gradient Grinder, signed in', () => {
 		expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
 	});
 
-	it('says the profile shows the gradient under the BattleTag unless it is private', () => {
+	it('says the characters’ pages show the gradient too, unless the profile is private', () => {
 		show(pageData({ account: account(roster) }));
 
-		const link = screen.getByRole('link', { name: 'Your profile' });
+		const link = screen.getByRole('link', { name: 'your profile' });
 		expect(link).toHaveAttribute('href', '/profile#public-profile');
 		expect(link.closest('p')).toHaveTextContent(
-			'Your profile shows it under your BattleTag, with your characters, unless you made the profile private.'
+			'The pages of your max-level characters show this gradient too, with a link to your main character, unless you made your profile private.'
 		);
+		expect(
+			screen.getByText(
+				'The link carries the scores only, no names, and its preview shows the gradient.'
+			)
+		).toBeInTheDocument();
 	});
 
 	it('asks Battle.net for the scores that are due until none remain', async () => {

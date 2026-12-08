@@ -8,8 +8,6 @@
 	import Shield from '@lucide/svelte/icons/shield';
 	import Users from '@lucide/svelte/icons/users';
 	import Plus from '@lucide/svelte/icons/plus';
-	import LinkIcon from '@lucide/svelte/icons/link';
-	import Check from '@lucide/svelte/icons/check';
 	import { Button } from '$lib/components/ui/button';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
@@ -17,6 +15,7 @@
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { classColorVar } from '$lib/ui/classColors';
+	import { memberKey } from '$lib/calculations/teamPlan';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
 	import { accountChanged, forgetAccount } from '$lib/account/accountStore.svelte';
@@ -63,11 +62,22 @@
 		}
 	}
 
-	// The public profile: public unless the player makes it private.
+	// The public profile: the account's main character, public unless the player makes it private.
 	let savingVisibility = $state(false);
 	let visibilityFailed = $state(false);
-	let linkCopied = $state(false);
-	let linkCopiedTimer: ReturnType<typeof setTimeout> | undefined;
+	let savingMain = $state(false);
+	let mainFailed = $state(false);
+
+	const characterKeys = $derived(
+		(account?.characters ?? []).map((c) => ({
+			key: memberKey({ region: c.region, realm: c.realm, name: c.name }),
+			character: c
+		}))
+	);
+	/** The main the player picked, when it is still one of their characters. */
+	const pickedMain = $derived(
+		characterKeys.find(({ key }) => key === account?.profile?.picked) ?? null
+	);
 
 	async function setPublic(makePublic: boolean) {
 		if (savingVisibility) return;
@@ -91,15 +101,25 @@
 		}
 	}
 
-	async function copyProfileLink(path: string) {
+	/** `key` is a character's `region:realm:name`; empty goes back to the highest score. */
+	async function chooseMain(key: string) {
+		if (savingMain) return;
+		savingMain = true;
+		mainFailed = false;
 		try {
-			await navigator.clipboard.writeText(window.location.origin + path);
-			linkCopied = true;
-			clearTimeout(linkCopiedTimer);
-			linkCopiedTimer = setTimeout(() => (linkCopied = false), 2000);
-			track('share_link', 'profile');
+			const response = await fetch('/api/account/main', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ character: key || null })
+			});
+			if (!response.ok) throw new Error(`main ${response.status}`);
+			accountChanged();
+			await invalidate('app:account');
 		} catch (error) {
-			logClientError('profile', 'copy link failed', error);
+			mainFailed = true;
+			logClientError('profile', 'main change failed', error);
+		} finally {
+			savingMain = false;
 		}
 	}
 
@@ -122,8 +142,8 @@
 			<p class="page-lede">
 				Sign in with Battle.net to see your characters with their Mythic+ scores, the teams you
 				saved and your guilds. They are also one click away in the menu at the top of every page.
-				Signing in also gives you a public profile under your BattleTag, which you can make private
-				here.
+				Signing in also puts the gradient of your account on your characters' pages, with your main
+				character as your public profile. You can make it private here.
 			</p>
 			<div>
 				<Button
@@ -161,20 +181,61 @@
 				<section class="section" id="public-profile" aria-labelledby="public-profile-heading">
 					<div class="section-head">
 						<h2 class="section-title" id="public-profile-heading">Public profile</h2>
-						<a class="text-btn" href={own.path}>{own.public ? 'Open it' : 'Preview it'}</a>
+						{#if own.main}
+							<a class="text-btn" href={own.main.href}>Open {own.main.name}'s page</a>
+						{/if}
 					</div>
 					<p class="body">
-						{#if own.public}
-							Your profile is public. Anyone with the link sees your BattleTag, your max-level
-							characters with their scores and your gradient, and guild pages list you with your
-							characters there. Characters whose page you hid stay out of it. Make it private and
-							only you can open it.
+						{#if own.public && !own.main}
+							None of your max-level characters has a page others can see, so nothing is shown yet.
+							The first one that does becomes your public profile: your characters' pages then show
+							the gradient of your account and name it as your main. Your BattleTag is not shown
+							anywhere.
+						{:else if own.public}
+							Your main character is your public profile. The page of each of your max-level
+							characters shows the gradient of your whole account and names your main, and guild
+							pages list you under it. Your BattleTag is not shown anywhere. Characters whose page
+							you hid stay out of it.
 						{:else}
-							Your profile is private: only you can open it, and guild pages don't list you. Make it
-							public to share your characters and your gradient under your BattleTag. Characters
-							whose page you hid stay out of it.
+							Your profile is private. Your characters' pages show no gradient and don't name your
+							main, and guild pages don't list you. Make it public to show the gradient of your
+							account on your characters' pages. Your BattleTag is not shown either way.
 						{/if}
 					</p>
+					{#if characterKeys.length > 0}
+						<label class="main-field">
+							<span>Main character</span>
+							<select
+								value={pickedMain?.key ?? ''}
+								disabled={savingMain}
+								onchange={(event) => void chooseMain(event.currentTarget.value)}
+							>
+								<option value="">Highest score</option>
+								{#each characterKeys as { key, character } (key)}
+									<option value={key}
+										>{character.name} · {character.realmName}{character.score
+											? ` · ${score(character.score)}`
+											: ''}</option
+									>
+								{/each}
+							</select>
+						</label>
+						{#if own.main && pickedMain && pickedMain.key !== own.main.key}
+							<p class="field-note">
+								{pickedMain.character.name}'s page is hidden, so {own.main.name} stands in as your main
+								for others.
+							</p>
+						{:else if own.main && !pickedMain}
+							<p class="field-note">
+								{own.main.name} is your main now, as your highest score.
+							</p>
+						{/if}
+					{/if}
+					{#if mainFailed}
+						<p class="notice notice--below" role="alert">
+							Your main couldn't be changed. Try again in a moment.
+						</p>
+					{/if}
 					{#if visibilityFailed}
 						<p class="notice notice--below" role="alert">
 							That didn't save. Try again in a moment.
@@ -182,13 +243,6 @@
 					{/if}
 					<div class="profile-actions">
 						{#if own.public}
-							<Button onclick={() => copyProfileLink(own.path)}>
-								{#if linkCopied}
-									<Check class="mr-2 h-4 w-4" /> Link copied
-								{:else}
-									<LinkIcon class="mr-2 h-4 w-4" /> Copy link
-								{/if}
-							</Button>
 							<Button
 								variant="outline"
 								onclick={() => setPublic(false)}
@@ -547,6 +601,40 @@
 		flex-wrap: wrap;
 		gap: 8px;
 		margin-top: 12px;
+	}
+
+	.main-field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin-top: 14px;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.main-field select {
+		max-width: min(100%, 24rem);
+		min-height: 40px;
+		padding: 6px 10px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 6px;
+		background: hsl(var(--background));
+		color: hsl(var(--foreground));
+		font: inherit;
+		font-size: 0.9375rem;
+	}
+
+	.main-field select:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
+	}
+
+	.field-note {
+		margin: 6px 0 0;
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
 	}
 
 	.notice--below {

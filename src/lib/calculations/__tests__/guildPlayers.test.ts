@@ -1,35 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { buildGuildPlayers, type PlayerCharacter } from '../guildPlayers';
+import { buildGuildPlayers, privateOnRoster } from '../guildPlayers';
+import { buildProfiles, type ProfileCharacterRow } from '../publicProfile';
 
-function character(overrides: Partial<PlayerCharacter>): PlayerCharacter {
+function row(overrides: Partial<ProfileCharacterRow>): ProfileCharacterRow {
 	return {
 		userId: 'u1',
-		battletag: 'Thrall#1234',
-		mainKey: null,
+		preferences: {},
+		fetchedAt: new Date('2026-12-01T10:00:00Z'),
 		region: 'eu',
 		realmSlug: 'tarren-mill',
 		characterName: 'Thrall',
 		className: 'Shaman',
+		level: 90,
 		...overrides
 	};
 }
 
-const thrall = character({});
-const jaina = character({ characterName: 'Jaina', className: 'Mage' });
-const velen = character({ realmSlug: 'draenor', characterName: 'Velen', className: null });
-const khadgar = character({ characterName: 'Khadgar', className: 'Mage' });
-const sylvanas = character({
-	userId: 'u2',
-	battletag: 'Windrunner#2222',
-	characterName: 'Sylvanas',
-	className: 'Hunter'
-});
-const nathanos = character({
-	userId: 'u2',
-	battletag: 'Windrunner#2222',
-	characterName: 'Nathanos',
-	className: 'Hunter'
-});
+const thrall = row({});
+const jaina = row({ characterName: 'Jaina', className: 'Mage' });
+const velen = row({ realmSlug: 'draenor', characterName: 'Velen', className: 'Priest' });
+const khadgar = row({ characterName: 'Khadgar', className: 'Mage' });
+const sylvanas = row({ userId: 'u2', characterName: 'Sylvanas', className: 'Hunter' });
+const nathanos = row({ userId: 'u2', characterName: 'Nathanos', className: 'Hunter' });
 
 const scores = new Map([
 	['eu:tarren-mill:thrall', { score: 3250.4, className: 'Shaman' }],
@@ -46,23 +38,30 @@ const roster = new Set([
 ]);
 const none: ReadonlySet<string> = new Set();
 
+const profilesOf = (rows: ProfileCharacterRow[], hidden: ReadonlySet<string> = none) =>
+	buildProfiles(rows, { hidden, scores });
+const mains = (players: { main: { name: string } }[]) => players.map((p) => p.main.name);
+
 describe('buildGuildPlayers', () => {
-	it('groups the characters by account, with the ones on the roster', () => {
-		const players = buildGuildPlayers([velen, khadgar, sylvanas, jaina, thrall], {
-			roster,
-			hidden: none,
-			scores
+	it('lists each player under their main, with their characters on the roster', () => {
+		const players = buildGuildPlayers(profilesOf([velen, khadgar, sylvanas, jaina, thrall]), {
+			roster
 		});
 		expect(players).toHaveLength(2);
 		const [first, second] = players;
 		expect(first).toMatchObject({
-			battletag: 'Thrall#1234',
-			href: '/profile/Thrall-1234',
+			main: {
+				key: 'eu:tarren-mill:thrall',
+				name: 'Thrall',
+				className: 'Shaman',
+				href: '/character/eu/tarren-mill/thrall',
+				score: 3250
+			},
 			// Whole scores, highest first; a character without a score has none.
 			scores: [3250, 2900, 2882],
 			characters: 4,
-			main: null,
-			supporter: false
+			supporter: false,
+			you: false
 		});
 		// Velen is on the account but not in this guild.
 		expect(first.here.map((c) => [c.name, c.score])).toEqual([
@@ -70,71 +69,61 @@ describe('buildGuildPlayers', () => {
 			['Jaina', 2900],
 			['Khadgar', null]
 		]);
-		expect(first.here[0]).toEqual({
-			key: 'eu:tarren-mill:thrall',
-			name: 'Thrall',
-			className: 'Shaman',
-			href: '/character/eu/tarren-mill/thrall',
-			score: 3250
-		});
-		expect(second).toMatchObject({ battletag: 'Windrunner#2222', scores: [2401], characters: 1 });
+		expect(second).toMatchObject({ main: { name: 'Sylvanas' }, scores: [2401], characters: 1 });
 	});
 
-	it('takes the class from the stored scores when the roster has none', () => {
-		const [player] = buildGuildPlayers([thrall, velen], { roster, hidden: none, scores });
-		expect(player.scores).toEqual([3250, 2882]);
-		expect(player.here).toHaveLength(1);
+	it('names nobody by anything but a character', () => {
+		const players = buildGuildPlayers(profilesOf([thrall, sylvanas]), { roster, viewerId: 'u2' });
+		expect(JSON.stringify(players)).not.toMatch(/u1|u2|battletag|#\d/i);
+	});
+
+	it('keeps a main that is in another guild', () => {
+		const picked = { mainCharacter: 'eu:draenor:velen' };
+		const [player] = buildGuildPlayers(
+			profilesOf([thrall, jaina, velen].map((c) => ({ ...c, preferences: picked }))),
+			{ roster }
+		);
+		expect(player.main).toMatchObject({ name: 'Velen', href: '/character/eu/draenor/velen' });
+		expect(player.here.map((c) => c.name)).toEqual(['Thrall', 'Jaina']);
 	});
 
 	it('leaves hidden characters out of everything', () => {
-		const [player] = buildGuildPlayers([thrall, jaina, velen], {
-			roster,
-			hidden: new Set(['eu:tarren-mill:jaina', 'eu:draenor:velen']),
-			scores
-		});
-		expect(player.scores).toEqual([3250]);
+		const [player] = buildGuildPlayers(
+			profilesOf([thrall, jaina, velen], new Set(['eu:tarren-mill:thrall', 'eu:draenor:velen'])),
+			{ roster }
+		);
+		expect(player.main.name).toBe('Jaina');
+		expect(player.scores).toEqual([2900]);
 		expect(player.characters).toBe(1);
-		expect(player.here.map((c) => c.name)).toEqual(['Thrall']);
+		expect(player.here.map((c) => c.name)).toEqual(['Jaina']);
 	});
 
 	it('leaves out an account whose characters here are all hidden', () => {
-		const players = buildGuildPlayers([thrall, velen, sylvanas], {
-			roster,
-			hidden: new Set(['eu:tarren-mill:thrall']),
-			scores
-		});
-		expect(players.map((p) => p.battletag)).toEqual(['Windrunner#2222']);
+		const players = buildGuildPlayers(
+			profilesOf([thrall, velen, sylvanas], new Set(['eu:tarren-mill:thrall'])),
+			{ roster }
+		);
+		expect(mains(players)).toEqual(['Sylvanas']);
 	});
 
-	it('leaves out an account without a BattleTag to link', () => {
-		const players = buildGuildPlayers([character({ battletag: 'Unknown' })], {
-			roster,
-			hidden: none,
-			scores
-		});
-		expect(players).toEqual([]);
-	});
-
-	it('names the main the player picked, when the profile shows it', () => {
-		const withMain = (mainKey: string) => [thrall, jaina, velen].map((c) => ({ ...c, mainKey }));
-		const pick = (mainKey: string, hidden: ReadonlySet<string> = none) =>
-			buildGuildPlayers(withMain(mainKey), { roster, hidden, scores })[0].main;
-		// A main in another guild is still the player's main.
-		expect(pick('eu:draenor:velen')).toMatchObject({ name: 'Velen', className: 'Priest' });
-		expect(pick('EU:Tarren-Mill:Jaina')).toMatchObject({ name: 'Jaina' });
-		expect(pick('eu:draenor:velen', new Set(['eu:draenor:velen']))).toBeNull();
-		expect(pick('eu:draenor:somebody-else')).toBeNull();
+	it('leaves out a private profile, also for its own player', () => {
+		const hide = { publicProfile: false };
+		const players = buildGuildPlayers(
+			profilesOf([{ ...thrall, preferences: hide }, { ...jaina, preferences: hide }, sylvanas]),
+			{ roster, viewerId: 'u1' }
+		);
+		expect(mains(players)).toEqual(['Sylvanas']);
 	});
 
 	it('marks the account of the viewer, and nobody without one', () => {
 		const mine = (viewerId?: string | null) =>
-			buildGuildPlayers([thrall, sylvanas], { roster, hidden: none, scores, viewerId }).map((p) => [
-				p.battletag,
+			buildGuildPlayers(profilesOf([thrall, sylvanas]), { roster, viewerId }).map((p) => [
+				p.main.name,
 				p.you
 			]);
 		expect(mine('u2')).toEqual([
-			['Thrall#1234', false],
-			['Windrunner#2222', true]
+			['Thrall', false],
+			['Sylvanas', true]
 		]);
 		for (const nobody of [undefined, null, '', 'u9']) {
 			expect(mine(nobody).map(([, you]) => you)).toEqual([false, false]);
@@ -143,37 +132,76 @@ describe('buildGuildPlayers', () => {
 
 	it('marks a supporter by any character the profile shows', () => {
 		const supporters = new Set(['eu:draenor:velen']);
-		const players = buildGuildPlayers([thrall, velen, sylvanas], {
+		const players = buildGuildPlayers(profilesOf([thrall, velen, sylvanas]), {
 			roster,
-			hidden: none,
-			scores,
 			supporters
 		});
-		expect(players.map((p) => [p.battletag, p.supporter])).toEqual([
-			['Thrall#1234', true],
-			['Windrunner#2222', false]
+		expect(players.map((p) => [p.main.name, p.supporter])).toEqual([
+			['Thrall', true],
+			['Sylvanas', false]
 		]);
-		const hiddenBadge = buildGuildPlayers([thrall, velen], {
-			roster,
-			hidden: new Set(['eu:draenor:velen']),
-			scores,
-			supporters
-		});
+		const hiddenBadge = buildGuildPlayers(
+			profilesOf([thrall, velen], new Set(['eu:draenor:velen'])),
+			{ roster, supporters }
+		);
 		expect(hiddenBadge[0].supporter).toBe(false);
 	});
 
 	it('puts players with more characters here first, then the higher score', () => {
-		const order = buildGuildPlayers([sylvanas, nathanos, thrall], {
-			roster: new Set([...roster, 'eu:tarren-mill:nathanos']),
-			hidden: none,
-			scores
-		}).map((p) => p.battletag);
-		expect(order).toEqual(['Windrunner#2222', 'Thrall#1234']);
-		const tie = buildGuildPlayers([sylvanas, thrall], { roster, hidden: none, scores });
-		expect(tie.map((p) => p.battletag)).toEqual(['Thrall#1234', 'Windrunner#2222']);
+		const order = buildGuildPlayers(profilesOf([sylvanas, nathanos, thrall]), {
+			roster: new Set([...roster, 'eu:tarren-mill:nathanos'])
+		});
+		expect(mains(order)).toEqual(['Sylvanas', 'Thrall']);
+		expect(mains(buildGuildPlayers(profilesOf([sylvanas, thrall]), { roster }))).toEqual([
+			'Thrall',
+			'Sylvanas'
+		]);
 	});
 
-	it('is empty without characters', () => {
-		expect(buildGuildPlayers([], { roster, hidden: none, scores })).toEqual([]);
+	it('gives every player another main, so a page can tell them apart by it', () => {
+		// Both accounts list Thrall: it counts for one of them only.
+		const players = buildGuildPlayers(
+			profilesOf([thrall, jaina, row({ userId: 'u2' }), sylvanas]),
+			{ roster }
+		);
+		const keys = players.map((p) => p.main.key);
+		expect(new Set(keys).size).toBe(keys.length);
+	});
+
+	it('is empty without profiles', () => {
+		expect(buildGuildPlayers([], { roster })).toEqual([]);
+	});
+});
+
+describe('privateOnRoster', () => {
+	const hide = { publicProfile: false };
+	const profiles = profilesOf([
+		{ ...thrall, preferences: hide },
+		{ ...velen, preferences: hide },
+		sylvanas
+	]);
+
+	it('is true for a private account with a character on the roster', () => {
+		expect(privateOnRoster(profiles, roster, 'u1')).toBe(true);
+	});
+
+	it('is false for anyone else', () => {
+		// Listed, not signed in, unknown.
+		for (const userId of ['u2', null, undefined, '', 'u9']) {
+			expect(privateOnRoster(profiles, roster, userId), String(userId)).toBe(false);
+		}
+	});
+
+	it('is false when none of their characters is on this roster', () => {
+		expect(privateOnRoster(profiles, new Set(['eu:tarren-mill:sylvanas']), 'u1')).toBe(false);
+		// A hidden character is not on a guild's page either way.
+		const hiddenHere = profilesOf(
+			[
+				{ ...thrall, preferences: hide },
+				{ ...velen, preferences: hide }
+			],
+			new Set(['eu:tarren-mill:thrall'])
+		);
+		expect(privateOnRoster(hiddenHere, roster, 'u1')).toBe(false);
 	});
 });

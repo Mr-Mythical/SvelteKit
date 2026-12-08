@@ -14,6 +14,7 @@
 	import GradientFigure from '../../components/gradient/gradientFigure.svelte';
 	import GradientLights from '../../components/gradient/gradientLights.svelte';
 	import { PAGE_SEO, gradientLinkSeo } from '$lib/data/seoCopy';
+	import { SITE_ORIGIN } from '$lib/seo';
 	import {
 		FULL_BAR_CHARACTERS,
 		TOP_WORTH,
@@ -175,14 +176,26 @@
 	const steps = $derived(bar ? ladder(bar) : []);
 
 	/** A link with scores names its gradient, so a preview of the link shows it. */
-	const seo = $derived.by(() => {
-		const scores = parseScores(linkedText);
-		if (!bar || !scores.length) return PAGE_SEO.gradient;
-		return gradientLinkSeo(points(gradientScore(bar, scores)), scores);
-	});
+	const linkScores = $derived(parseScores(linkedText));
+	const seo = $derived(
+		bar && linkScores.length
+			? gradientLinkSeo(points(gradientScore(bar, linkScores)), linkScores)
+			: PAGE_SEO.gradient
+	);
+	/** The preview's picture is the gradient itself, drawn from the scores in the link. */
+	const shareImage = $derived(
+		linkScores.length
+			? `${SITE_ORIGIN}/gradient/card.png?scores=${scoresText(linkScores, ',')}`
+			: undefined
+	);
 </script>
 
-<SEO title={seo.title} description={seo.description} />
+<SEO
+	title={seo.title}
+	description={seo.description}
+	image={shareImage}
+	imageSize={shareImage ? { width: 1200, height: 630 } : undefined}
+/>
 
 {#snippet scoreLine(view: GradientView, note: string)}
 	<div class="score-line">
@@ -330,11 +343,14 @@
 							<Link size={14} aria-hidden="true" /> Copy a link to this gradient
 						{/if}
 					</button>
-					<span class="fine-print inline">The link carries the scores only, no names.</span>
+					<span class="fine-print inline"
+						>The link carries the scores only, no names, and its preview shows the gradient.</span
+					>
 				</p>
 				<p class="fine-print">
-					<a class="plain-link" href="/profile#public-profile">Your profile</a> shows it under your BattleTag,
-					with your characters, unless you made the profile private.
+					The pages of your max-level characters show this gradient too, with a link to your main
+					character, unless you made
+					<a class="plain-link" href="/profile#public-profile">your profile</a> private.
 				</p>
 			{/if}
 		{:else if account}

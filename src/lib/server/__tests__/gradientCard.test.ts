@@ -13,90 +13,76 @@ const TIERS: ScoreTiers = [
 ];
 const bar = gradientBar(TIERS) as GradientBar;
 
-const character = (name: string, score: number | null) => ({
-	name,
-	href: `/character/eu/tarren-mill/${name.toLowerCase()}`,
-	score
-});
-
-const profile: Parameters<typeof gradientCardFacts>[0] = {
-	battletag: 'Thrall#1234',
-	characters: [
-		character('Thrall', 3250.4),
-		character('Jaina', 2900),
-		character('Rexxar', 2100),
-		character('Velen', null)
-	],
-	main: '/character/eu/tarren-mill/jaina'
-};
+const scores = [3250.4, 2900, 2100];
 
 const BG = [0x11, 0x0a, 0x0b];
 const FG = [0xff, 0xfa, 0xf5];
-const BAR = { left: 72, width: 1056, top: 456, height: 84 };
+const BAR = { left: 72, width: 1056, top: 408, height: 104 };
 
 describe('gradientCardFacts', () => {
-	it('says who the profile is of and what its characters light', () => {
-		const facts = gradientCardFacts(profile, bar)!;
-		expect(facts).toMatchObject({
-			name: 'Thrall',
-			number: '#1234',
-			meta: '4 max-level characters · highest score 3,250 · main Jaina'
-		});
+	it('says how many characters there are and between which scores', () => {
+		const facts = gradientCardFacts(scores, bar)!;
+		expect(facts.meta).toBe('3 characters · Mythic+ scores from 2,100 to 3,250');
 		expect(facts.score).toMatch(/^\d+\.\d$/);
 		expect(Number(facts.score)).toBeGreaterThan(0);
-		// One mark for each character with a score.
+		// One mark for each character.
 		expect(facts.shape.marks).toHaveLength(3);
 		expect(facts.shape.parts.length).toBeGreaterThan(0);
 	});
 
-	it('leaves out a main that is not among the characters shown', () => {
-		const hiddenMain = { ...profile, main: '/character/eu/tarren-mill/valeera' };
-		expect(gradientCardFacts(hiddenMain, bar)!.meta).toBe(
-			'4 max-level characters · highest score 3,250'
+	it('has words for one character and for characters on the same score', () => {
+		expect(gradientCardFacts([3421], bar)!.meta).toBe('One character · Mythic+ score 3,421');
+		expect(gradientCardFacts([2500, 2500], bar)!.meta).toBe(
+			'2 characters · Mythic+ score 2,500 each'
 		);
-		expect(gradientCardFacts({ ...profile, main: null }, bar)!.meta).not.toContain('main');
 	});
 
-	it('has words for an account without scores or without characters', () => {
-		const unscored = gradientCardFacts(
-			{ battletag: 'Thrall#1234', characters: [character('Velen', null)], main: null },
-			bar
-		)!;
-		expect(unscored.meta).toBe('1 max-level character · no Mythic+ score this season yet');
-		expect(unscored.score).toBe('0.0');
-		expect(unscored.shape.parts).toEqual([]);
-
-		const empty = gradientCardFacts({ battletag: 'Thrall#1234', characters: [], main: null }, bar)!;
-		expect(empty.meta).toBe('No max-level characters yet');
+	it('reads scores as whole numbers and leaves out what is no score', () => {
+		const facts = gradientCardFacts([3250.4, 0, -20, Number.NaN], bar)!;
+		expect(facts.meta).toBe('One character · Mythic+ score 3,250');
+		expect(facts.shape.marks).toHaveLength(1);
 	});
 
-	it('has nothing for text that is not a BattleTag', () => {
-		expect(gradientCardFacts({ ...profile, battletag: 'Thrall' }, bar)).toBeNull();
+	it('has nothing without a score', () => {
+		expect(gradientCardFacts([], bar)).toBeNull();
+		expect(gradientCardFacts([0, -1], bar)).toBeNull();
+	});
+
+	it('says the same whatever order the scores come in', () => {
+		const one = gradientCardFacts([2100, 3250, 2900], bar)!;
+		const other = gradientCardFacts(scores, bar)!;
+		expect(one.meta).toBe(other.meta);
+		expect(one.score).toBe(other.score);
+		expect(one.shape.parts).toEqual(other.shape.parts);
+		expect(one.shape.seams).toEqual(other.shape.seams);
+		expect(one.shape.marks.map((mark) => mark.place)).toEqual(
+			other.shape.marks.map((mark) => mark.place)
+		);
 	});
 });
 
 describe('gradientCardKey', () => {
-	const key = (changes: Partial<typeof profile> = {}, colours: GradientBar = bar) =>
-		gradientCardKey(gradientCardFacts({ ...profile, ...changes }, colours)!);
+	const key = (list: number[] = scores, colours: GradientBar = bar) =>
+		gradientCardKey(gradientCardFacts(list, colours)!);
 
 	it('stays the same for the same picture', () => {
 		expect(key()).toBe(key());
 		expect(key()).toMatch(/^[0-9a-z]+$/);
+		// The same scores in another order, or written with decimals.
+		expect(key([2100, 2900, 3250])).toBe(key());
+		expect(key([3250, 2900.2, 2100])).toBe(key());
 	});
 
 	it('changes with anything the picture shows', () => {
 		const known = key();
-		expect(key({ battletag: 'Thrall#1235' })).not.toBe(known);
-		expect(key({ main: null })).not.toBe(known);
-		// A character that is no longer shown: one fewer, and no mark for it.
-		expect(key({ characters: profile.characters.slice(0, 3) })).not.toBe(known);
-		expect(
-			key({ characters: [character('Thrall', 3300), ...profile.characters.slice(1)] })
-		).not.toBe(known);
+		// One character fewer, one more, and a score that moved.
+		expect(key(scores.slice(0, 2))).not.toBe(known);
+		expect(key([...scores, 900])).not.toBe(known);
+		expect(key([3300, 2900, 2100])).not.toBe(known);
 		const moved = gradientBar([[3600, 'ff8000'], ...TIERS.slice(1)]) as GradientBar;
 		const recoloured = gradientBar([[3500, 'ff8001'], ...TIERS.slice(1)]) as GradientBar;
-		expect(key({}, moved)).not.toBe(known);
-		expect(key({}, recoloured)).not.toBe(known);
+		expect(key(scores, moved)).not.toBe(known);
+		expect(key(scores, recoloured)).not.toBe(known);
 	});
 });
 
@@ -104,7 +90,7 @@ describe('renderGradientCard', () => {
 	const xAt = (place: number) => BAR.left + Math.floor(place * BAR.width);
 
 	it('draws a valid 1200×630 palette PNG', async () => {
-		const png = await renderGradientCard(gradientCardFacts(profile, bar)!);
+		const png = await renderGradientCard(gradientCardFacts(scores, bar)!);
 		expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
 		const image = decodePng(png);
 		expect(image).toMatchObject({ width: 1200, height: 630, colourType: 3 });
@@ -113,19 +99,19 @@ describe('renderGradientCard', () => {
 		expect(image.rows.length).toBe((1200 + 1) * 630);
 		expect(image.colourAt(1150, 300)).toEqual(BG);
 
-		// The BattleTag's name is drawn in the text colour.
-		let namePixels = 0;
-		for (let y = 120; y < 200; y++) {
-			for (let x = 72; x < 400; x++) {
+		// The gradient score is the headline, in the text colour.
+		let scorePixels = 0;
+		for (let y = 140; y < 270; y++) {
+			for (let x = 72; x < 440; x++) {
 				const [r, g, b] = image.colourAt(x, y);
-				if (r === FG[0] && g === FG[1] && b === FG[2]) namePixels++;
+				if (r === FG[0] && g === FG[1] && b === FG[2]) scorePixels++;
 			}
 		}
-		expect(namePixels).toBeGreaterThan(1000);
+		expect(scorePixels).toBeGreaterThan(5000);
 	});
 
 	it('lights the parts the characters light and dims the rest', async () => {
-		const facts = gradientCardFacts(profile, bar)!;
+		const facts = gradientCardFacts(scores, bar)!;
 		const image = decodePng(await renderGradientCard(facts));
 		const middle = BAR.top + BAR.height / 2;
 		const distance = (a: number[], b: number[]) =>
@@ -154,8 +140,7 @@ describe('renderGradientCard', () => {
 
 	it('breaks the bar between two characters and marks each character', async () => {
 		// Three characters that stand together light three stretches in a row.
-		const together = [3400, 3390, 3380].map((score, i) => character(`Alt${i}`, score));
-		const facts = gradientCardFacts({ ...profile, characters: together }, bar)!;
+		const facts = gradientCardFacts([3400, 3390, 3380], bar)!;
 		expect(facts.shape.seams).toHaveLength(2);
 		const image = decodePng(await renderGradientCard(facts));
 		const middle = BAR.top + BAR.height / 2;
@@ -169,20 +154,17 @@ describe('renderGradientCard', () => {
 	});
 
 	it('keeps to 256 colours however the bar is lit', async () => {
-		const full = Array.from({ length: 40 }, (_, i) => character(`Alt${i}`, 3600 - i * 80));
-		const scattered = [3500, 2600, 1700, 800, 300].map((score, i) => character(`Alt${i}`, score));
-		for (const characters of [full, scattered, []]) {
-			const facts = gradientCardFacts({ battletag: 'Thrall#1234', characters, main: null }, bar)!;
-			const image = decodePng(await renderGradientCard(facts));
+		const full = Array.from({ length: 40 }, (_, i) => 3600 - i * 80);
+		const scattered = [3500, 2600, 1700, 800, 300];
+		for (const list of [full, scattered, [150]]) {
+			const image = decodePng(await renderGradientCard(gradientCardFacts(list, bar)!));
 			expect(image.palette.length).toBeLessThanOrEqual(256 * 3);
 			expect(image.rows.length).toBe((1200 + 1) * 630);
 		}
 	});
 
-	it('draws long BattleTags and names in other alphabets', async () => {
-		for (const battletag of ['Абвгдежзийкл#123456', 'Ωμέγα#2145', 'Ålvä#1234']) {
-			const png = await renderGradientCard(gradientCardFacts({ ...profile, battletag }, bar)!);
-			expect(png.length).toBeGreaterThan(5000);
-		}
+	it('draws the same image for the same facts', async () => {
+		const facts = gradientCardFacts(scores, bar)!;
+		expect(await renderGradientCard(facts)).toEqual(await renderGradientCard(facts));
 	});
 });

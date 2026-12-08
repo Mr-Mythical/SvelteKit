@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredCharacter } from '$lib/data/myWow/userCharacters';
 import type { LookupCandidate, LookupState } from '$lib/db/accountLookups';
+import type { ProfileCharacterRow } from '$lib/calculations/publicProfile';
 
 const charactersDb = vi.hoisted(() => ({ getStoredCharacters: vi.fn() }));
 const lookupsDb = vi.hoisted(() => ({
@@ -10,12 +11,10 @@ const lookupsDb = vi.hoisted(() => ({
 		`${key.region}:${key.realm}:${key.name}`
 }));
 const profilesDb = vi.hoisted(() => ({
-	findProfileByBattletag: vi.fn(),
-	getProfileOwner: vi.fn(),
+	characterAccountCharacters: vi.fn(),
 	hiddenAmong: vi.fn()
 }));
 const usersDb = vi.hoisted(() => ({ setUserPreference: vi.fn() }));
-const badges = vi.hoisted(() => ({ supporterBadges: vi.fn() }));
 const saved = vi.hoisted(() => ({ saveCharacterLookups: vi.fn() }));
 const db = vi.hoisted(() => ({ connection: 'one' }));
 
@@ -31,14 +30,12 @@ vi.mock('$lib/db/savedTeams', () => ({ listSavedTeams: vi.fn(), getSavedTeam: vi
 vi.mock('$lib/db/discordLinks', () => ({ getLinkByUser: vi.fn() }));
 vi.mock('$lib/db/siteSearch', () => ({ searchCharacters: vi.fn(), searchGuilds: vi.fn() }));
 vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: vi.fn() }));
-vi.mock('$lib/server/supporterBadges', () => badges);
 vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));
 
 import {
 	PROFILE_FRESH_MS,
-	loadPublicProfile,
-	ownProfile,
-	refreshProfileScores,
+	loadCharacterAccount,
+	refreshCharacterAccount,
 	setProfileVisibility
 } from '../publicProfile';
 import { MEMBER_FRESH_MS } from '../guildService';
@@ -48,8 +45,23 @@ import { clearSeasonCache } from '../seasonProfile';
 const now = new Date('2026-12-07T12:00:00Z');
 const ago = (ms: number) => new Date(now.getTime() - ms);
 const HOUR = 60 * 60_000;
+const READ = ago(24 * HOUR);
 
-function stored(name: string, overrides: Partial<StoredCharacter> = {}): StoredCharacter {
+function row(name: string, overrides: Partial<ProfileCharacterRow> = {}): ProfileCharacterRow {
+	return {
+		userId: 'u1',
+		preferences: {},
+		fetchedAt: READ,
+		region: 'eu',
+		realmSlug: 'tarren-mill',
+		characterName: name,
+		className: 'Shaman',
+		level: 90,
+		...overrides
+	};
+}
+
+function stored(name: string): StoredCharacter {
 	return {
 		region: 'eu',
 		realmSlug: 'tarren-mill',
@@ -59,11 +71,10 @@ function stored(name: string, overrides: Partial<StoredCharacter> = {}): StoredC
 		className: 'Shaman',
 		raceName: 'Orc',
 		faction: 'HORDE',
-		guildName: 'Pugs Anonymous',
-		guildRealm: 'tarren-mill',
+		guildName: null,
+		guildRealm: null,
 		guildRegion: null,
-		fetchedAt: new Date(0),
-		...overrides
+		fetchedAt: READ
 	};
 }
 
@@ -72,14 +83,13 @@ function state(overrides: Partial<LookupState> = {}): LookupState {
 }
 
 const key = (name: string) => `eu:tarren-mill:${name}`;
+const character = (name: string) => ({ region: 'eu', realm: 'tarren-mill', name });
 
-/** The account behind Thrall#1234. Without preferences it never chose, which is public. */
-function account(preferences: unknown = {}) {
-	profilesDb.findProfileByBattletag.mockResolvedValue({
-		userId: 'u1',
-		battletag: 'Thrall#1234',
-		preferences
-	});
+/** The account Thrall is on. Without preferences it never chose, which is public. */
+function account(preferences: unknown = {}, names = ['Thrall', 'Jaina', 'Secret']) {
+	profilesDb.characterAccountCharacters.mockResolvedValue(
+		names.map((name) => row(name, { preferences }))
+	);
 }
 
 function knows(states: Record<string, LookupState>) {
@@ -92,126 +102,123 @@ beforeEach(() => {
 	account();
 	charactersDb.getStoredCharacters.mockResolvedValue([
 		stored('Thrall'),
-		stored('Jaina', { className: 'Mage', guildName: 'Kirin Tor', guildRealm: 'draenor' }),
-		stored('Secret', { guildName: 'Hidden Guild', guildRealm: 'draenor' })
+		stored('Jaina'),
+		stored('Secret')
 	]);
 	profilesDb.hiddenAmong.mockResolvedValue(new Set([key('secret')]));
 	knows({
-		[key('thrall')]: state({ score: 3250 }),
-		[key('jaina')]: state({ score: 2900, checkedAt: ago(2 * HOUR) })
+		[key('thrall')]: state({ score: 3250.4 }),
+		[key('jaina')]: state({ score: 2900, className: 'Mage', checkedAt: ago(2 * HOUR) })
 	});
-	badges.supporterBadges.mockResolvedValue([]);
 	usersDb.setUserPreference.mockResolvedValue(undefined);
 	saved.saveCharacterLookups.mockResolvedValue(undefined);
 });
 
-describe('loadPublicProfile', () => {
-	it('shows a public profile to anyone', async () => {
-		const profile = await loadPublicProfile('thrall#1234', null, { now });
-		expect(profilesDb.findProfileByBattletag).toHaveBeenCalledWith('thrall#1234', db);
-		expect(profile).toMatchObject({
-			// Battle.net's spelling, whatever the link had.
-			battletag: 'Thrall#1234',
-			path: '/profile/Thrall-1234',
-			public: true,
+describe('loadCharacterAccount', () => {
+	it('gives the gradient of the account and its main to anyone', async () => {
+		const found = await loadCharacterAccount(character('thrall'), 'Thrall', { now });
+		expect(found).toEqual({
+			// Whole scores, highest first.
+			scores: [3250, 2900],
+			characters: 2,
+			main: { name: 'Thrall', className: 'Shaman', href: '/character/eu/tarren-mill/thrall' },
+			isMain: true,
 			owner: false,
-			hiddenCount: 0,
-			main: null,
-			supporter: false,
-			due: 0,
-			checkedAt: ago(2 * HOUR)
+			public: true,
+			due: 0
 		});
-		expect(profile?.characters.map((c) => [c.name, c.score, c.checked])).toEqual([
-			['Thrall', 3250, true],
-			['Jaina', 2900, true]
-		]);
+	});
+
+	it('finds the account by the name as Battle.net spells it', async () => {
+		await loadCharacterAccount(character('thrall'), 'Thrall', { now });
+		expect(profilesDb.characterAccountCharacters).toHaveBeenCalledWith(
+			{ region: 'eu', realm: 'tarren-mill', name: 'Thrall' },
+			db
+		);
+	});
+
+	it('names the main on the page of another character', async () => {
+		const found = await loadCharacterAccount(character('jaina'), 'Jaina', { now });
+		expect(found).toMatchObject({
+			scores: [3250, 2900],
+			main: { name: 'Thrall', href: '/character/eu/tarren-mill/thrall' },
+			isMain: false
+		});
+	});
+
+	it('takes the main the player picked, unless its page is hidden', async () => {
+		account({ mainCharacter: key('jaina') });
+		expect(await loadCharacterAccount(character('thrall'), 'Thrall', { now })).toMatchObject({
+			main: { name: 'Jaina' },
+			isMain: false
+		});
+		expect(await loadCharacterAccount(character('jaina'), 'Jaina', { now })).toMatchObject({
+			isMain: true
+		});
+		account({ mainCharacter: key('secret') });
+		expect(await loadCharacterAccount(character('jaina'), 'Jaina', { now })).toMatchObject({
+			main: { name: 'Thrall' }
+		});
+	});
+
+	it('names no player and no account', async () => {
+		const found = await loadCharacterAccount(character('thrall'), 'Thrall', { now });
+		expect(JSON.stringify(found)).not.toMatch(/u1|battletag|#\d|secret/i);
 	});
 
 	it('reads everything on one connection', async () => {
-		await loadPublicProfile('Thrall#1234', null, { now });
-		expect(charactersDb.getStoredCharacters).toHaveBeenCalledWith('u1', db);
+		await loadCharacterAccount(character('thrall'), 'Thrall', { now });
+		expect(profilesDb.characterAccountCharacters.mock.calls[0][1]).toBe(db);
 		expect(profilesDb.hiddenAmong.mock.calls[0][1]).toBe(db);
 		expect(lookupsDb.lookupStates.mock.calls[0][1]).toBe(db);
 	});
 
-	it('leaves hidden characters out of the list, the scores and the guilds', async () => {
-		const profile = await loadPublicProfile('Thrall#1234', null, { now });
-		expect(profile?.characters.map((c) => c.name)).not.toContain('Secret');
-		expect(profile?.guilds.map((g) => g.name)).toEqual(['Kirin Tor', 'Pugs Anonymous']);
-		// The site does not even ask what it knows about a hidden character.
-		expect(lookupsDb.lookupStates.mock.calls[0][0]).toEqual([
-			{ region: 'eu', realm: 'tarren-mill', name: 'thrall' },
-			{ region: 'eu', realm: 'tarren-mill', name: 'jaina' }
-		]);
-		expect(badges.supporterBadges.mock.calls[0][0]).toEqual([key('thrall'), key('jaina')]);
+	it('is null, after one query, for a character whose player never signed in', async () => {
+		profilesDb.characterAccountCharacters.mockResolvedValue([]);
+		expect(await loadCharacterAccount(character('nobody'), 'Nobody', { now })).toBeNull();
+		expect(profilesDb.hiddenAmong).not.toHaveBeenCalled();
+		expect(lookupsDb.lookupStates).not.toHaveBeenCalled();
+	});
+
+	it('is null on a hidden page, for its owner too', async () => {
+		expect(await loadCharacterAccount(character('secret'), 'Secret', { now })).toBeNull();
+		expect(
+			await loadCharacterAccount(character('secret'), 'Secret', { now, viewerId: 'u1' })
+		).toBeNull();
 	});
 
 	it('is public whether the player chose that or never chose', async () => {
-		for (const preferences of [
-			{},
-			null,
-			{ publicProfile: true },
-			{ mainCharacter: key('jaina') }
-		]) {
+		for (const preferences of [{}, null, { publicProfile: true }]) {
 			account(preferences);
-			const profile = await loadPublicProfile('Thrall#1234', null, { now });
-			expect(profile, JSON.stringify(preferences)).toMatchObject({ public: true, owner: false });
+			expect(
+				await loadCharacterAccount(character('thrall'), 'Thrall', { now }),
+				JSON.stringify(preferences)
+			).toMatchObject({ public: true, owner: false });
 		}
 	});
 
-	it('is not there for a visitor once its player made it private', async () => {
+	it('is not there for a visitor once its player made the profile private', async () => {
 		account({ publicProfile: false });
-		expect(await loadPublicProfile('Thrall#1234', null, { now })).toBeNull();
-		expect(await loadPublicProfile('Thrall#1234', 'u2', { now })).toBeNull();
-		// Nothing of the account is read for someone who may not see it.
-		expect(charactersDb.getStoredCharacters).not.toHaveBeenCalled();
+		expect(await loadCharacterAccount(character('thrall'), 'Thrall', { now })).toBeNull();
+		expect(
+			await loadCharacterAccount(character('thrall'), 'Thrall', { now, viewerId: 'u2' })
+		).toBeNull();
 	});
 
-	it('shows a private profile to its owner, with how many characters are hidden', async () => {
+	it('shows a private profile to its owner alone, marked', async () => {
 		account({ publicProfile: false });
-		const profile = await loadPublicProfile('Thrall#1234', 'u1', { now });
-		expect(profile).toMatchObject({ public: false, owner: true, hiddenCount: 1 });
-		expect(profile?.characters.map((c) => c.name)).toEqual(['Thrall', 'Jaina']);
+		expect(
+			await loadCharacterAccount(character('thrall'), 'Thrall', { now, viewerId: 'u1' })
+		).toMatchObject({ public: false, owner: true, scores: [3250, 2900] });
 	});
 
 	it('tells the owner of a public profile apart from a visitor', async () => {
-		expect(await loadPublicProfile('Thrall#1234', 'u1', { now })).toMatchObject({
-			public: true,
-			owner: true,
-			hiddenCount: 1
-		});
-		expect(await loadPublicProfile('Thrall#1234', 'u2', { now })).toMatchObject({
-			owner: false,
-			hiddenCount: 0
-		});
-	});
-
-	it('is null for a BattleTag nobody signed in with', async () => {
-		profilesDb.findProfileByBattletag.mockResolvedValue(null);
-		expect(await loadPublicProfile('Nobody#0000', 'u1', { now })).toBeNull();
-	});
-
-	it('is null when the stored name is not a BattleTag', async () => {
-		profilesDb.findProfileByBattletag.mockResolvedValue({
-			userId: 'u1',
-			battletag: 'Unknown',
-			preferences: { publicProfile: true }
-		});
-		expect(await loadPublicProfile('Unknown', 'u1', { now })).toBeNull();
-	});
-
-	it('names the main the player picked, unless its page is hidden', async () => {
-		account({ mainCharacter: key('jaina') });
-		expect((await loadPublicProfile('Thrall#1234', null, { now }))?.main).toBe(
-			'/character/eu/tarren-mill/jaina'
-		);
-		account({ mainCharacter: key('secret') });
-		expect((await loadPublicProfile('Thrall#1234', null, { now }))?.main).toBeNull();
-	});
-
-	it('shows the supporter badge when one of the shown characters has it', async () => {
-		badges.supporterBadges.mockResolvedValue([key('jaina')]);
-		expect((await loadPublicProfile('Thrall#1234', null, { now }))?.supporter).toBe(true);
+		expect(
+			await loadCharacterAccount(character('thrall'), 'Thrall', { now, viewerId: 'u1' })
+		).toMatchObject({ public: true, owner: true });
+		expect(
+			await loadCharacterAccount(character('thrall'), 'Thrall', { now, viewerId: 'u2' })
+		).toMatchObject({ public: true, owner: false });
 	});
 
 	it('counts a character as due after six hours, like a guild page', async () => {
@@ -223,59 +230,41 @@ describe('loadPublicProfile', () => {
 				triedAt: ago(PROFILE_FRESH_MS + 60_000)
 			})
 		});
-		expect((await loadPublicProfile('Thrall#1234', null, { now }))?.due).toBe(1);
+		expect((await loadCharacterAccount(character('thrall'), 'Thrall', { now }))?.due).toBe(1);
 	});
 
-	it('counts characters the site never looked up as due', async () => {
+	it('counts characters the site never looked up as due, but no hidden one', async () => {
 		knows({});
-		const profile = await loadPublicProfile('Thrall#1234', null, { now });
-		expect(profile).toMatchObject({ due: 2, checkedAt: null });
-		expect(profile?.characters.every((c) => c.score === null && !c.checked)).toBe(true);
+		expect(await loadCharacterAccount(character('thrall'), 'Thrall', { now })).toMatchObject({
+			scores: [],
+			characters: 2,
+			due: 2
+		});
+	});
+
+	it('gives a character two accounts list to the one that read it last', async () => {
+		profilesDb.characterAccountCharacters.mockResolvedValue([
+			// An old account still lists Thrall; the newer one has it now.
+			row('Thrall', { fetchedAt: ago(30 * 24 * HOUR) }),
+			row('Jaina', { fetchedAt: ago(30 * 24 * HOUR) }),
+			row('Thrall', { userId: 'u2' }),
+			row('Rexxar', { userId: 'u2' })
+		]);
+		profilesDb.hiddenAmong.mockResolvedValue(new Set());
+		knows({
+			[key('thrall')]: state({ score: 3250 }),
+			[key('jaina')]: state({ score: 2900 }),
+			[key('rexxar')]: state({ score: 1800 })
+		});
+		const found = await loadCharacterAccount(character('thrall'), 'Thrall', {
+			now,
+			viewerId: 'u1'
+		});
+		expect(found).toMatchObject({ scores: [3250, 1800], characters: 2, owner: false });
 	});
 });
 
-describe('ownProfile and setProfileVisibility', () => {
-	it('gives the address of the account, public or not', async () => {
-		profilesDb.getProfileOwner.mockResolvedValue({
-			userId: 'u1',
-			battletag: 'Thrall#1234',
-			preferences: {}
-		});
-		expect(await ownProfile('u1')).toEqual({ path: '/profile/Thrall-1234', public: true });
-		profilesDb.getProfileOwner.mockResolvedValue({
-			userId: 'u1',
-			battletag: 'Thrall#1234',
-			preferences: { publicProfile: false }
-		});
-		expect(await ownProfile('u1')).toEqual({ path: '/profile/Thrall-1234', public: false });
-	});
-
-	it('stores the choice, public or private', async () => {
-		profilesDb.getProfileOwner.mockResolvedValue({
-			userId: 'u1',
-			battletag: 'Thrall#1234',
-			preferences: {}
-		});
-		expect(await setProfileVisibility('u1', true)).toEqual({
-			path: '/profile/Thrall-1234',
-			public: true
-		});
-		expect(usersDb.setUserPreference).toHaveBeenLastCalledWith('u1', 'publicProfile', true);
-		expect(await setProfileVisibility('u1', false)).toEqual({
-			path: '/profile/Thrall-1234',
-			public: false
-		});
-		expect(usersDb.setUserPreference).toHaveBeenLastCalledWith('u1', 'publicProfile', false);
-	});
-
-	it('changes nothing for an account without a BattleTag', async () => {
-		profilesDb.getProfileOwner.mockResolvedValue(null);
-		expect(await setProfileVisibility('u1', true)).toBeNull();
-		expect(usersDb.setUserPreference).not.toHaveBeenCalled();
-	});
-});
-
-describe('refreshProfileScores', () => {
+describe('refreshCharacterAccount', () => {
 	function claimAll() {
 		lookupsDb.claimLookups.mockImplementation(async (candidates: LookupCandidate[]) =>
 			candidates.map(({ region, realm, name, displayName }) => ({
@@ -296,14 +285,23 @@ describe('refreshProfileScores', () => {
 	}
 
 	it('looks up the characters that are due, never the hidden ones', async () => {
-		knows({ [key('thrall')]: state() });
+		const before = { [key('thrall')]: state({ score: 3250 }) };
+		const after = { ...before, [key('jaina')]: state({ score: 2500 }) };
+		lookupsDb.lookupStates
+			// The account as the page has it, then what is due, then the account afterwards.
+			.mockResolvedValueOnce(new Map(Object.entries(before)))
+			.mockResolvedValueOnce(new Map(Object.entries(before)))
+			.mockResolvedValueOnce(new Map(Object.entries(after)));
 		claimAll();
 		const reads = readers();
-		const progress = await refreshProfileScores('Thrall#1234', null, {
+		const refreshed = await refreshCharacterAccount(character('thrall'), 'Thrall', {
 			now,
 			readersFor: () => reads
 		});
-		expect(progress).toEqual({ updated: 1, failed: 0, remaining: 0 });
+		expect(refreshed).toMatchObject({ updated: 1, failed: 0, remaining: 0 });
+		// The answer carries the gradient as it is now.
+		expect(refreshed?.account).toMatchObject({ scores: [3250, 2500], due: 0, isMain: true });
+		expect(charactersDb.getStoredCharacters.mock.calls[0][0]).toBe('u1');
 		const claimed = lookupsDb.claimLookups.mock.calls[0][0] as LookupCandidate[];
 		expect(claimed.map((c) => c.name)).toEqual(['jaina']);
 		const asked = reads.profile.mock.calls.map((call) => String((call as unknown[])[0]));
@@ -316,31 +314,65 @@ describe('refreshProfileScores', () => {
 			[key('jaina')]: state({ checkedAt: ago(7 * HOUR), triedAt: ago(7 * HOUR) })
 		});
 		claimAll();
-		await refreshProfileScores('Thrall#1234', null, { now, readersFor: () => readers() });
+		await refreshCharacterAccount(character('thrall'), 'Thrall', {
+			now,
+			readersFor: () => readers()
+		});
 		const claimed = lookupsDb.claimLookups.mock.calls[0][0] as LookupCandidate[];
 		expect(claimed.map((c) => c.name)).toEqual(['jaina']);
 	});
 
+	it('answers with the account as it was when nothing is due', async () => {
+		const refreshed = await refreshCharacterAccount(character('jaina'), 'Jaina', { now });
+		expect(refreshed).toEqual({
+			updated: 0,
+			failed: 0,
+			remaining: 0,
+			account: {
+				scores: [3250, 2900],
+				characters: 2,
+				main: { name: 'Thrall', className: 'Shaman', href: '/character/eu/tarren-mill/thrall' },
+				isMain: false,
+				owner: false,
+				public: true,
+				due: 0
+			}
+		});
+		expect(lookupsDb.claimLookups).not.toHaveBeenCalled();
+		// Not read a second time.
+		expect(profilesDb.characterAccountCharacters).toHaveBeenCalledTimes(1);
+	});
+
 	it('does nothing for a visitor of a private profile', async () => {
 		account({ publicProfile: false });
-		expect(await refreshProfileScores('Thrall#1234', null, { now })).toBeNull();
-		expect(await refreshProfileScores('Thrall#1234', 'u2', { now })).toBeNull();
+		expect(await refreshCharacterAccount(character('thrall'), 'Thrall', { now })).toBeNull();
+		expect(
+			await refreshCharacterAccount(character('thrall'), 'Thrall', { now, viewerId: 'u2' })
+		).toBeNull();
 		expect(lookupsDb.claimLookups).not.toHaveBeenCalled();
 		expect(charactersDb.getStoredCharacters).not.toHaveBeenCalled();
 	});
 
 	it('works for the owner of a private profile', async () => {
 		account({ publicProfile: false });
-		knows({ [key('thrall')]: state(), [key('jaina')]: state() });
-		expect(await refreshProfileScores('Thrall#1234', 'u1', { now })).toEqual({
-			updated: 0,
-			failed: 0,
-			remaining: 0
-		});
+		expect(
+			await refreshCharacterAccount(character('thrall'), 'Thrall', { now, viewerId: 'u1' })
+		).toMatchObject({ updated: 0, failed: 0, remaining: 0, account: { public: false } });
 	});
 
-	it('is null for an unknown BattleTag', async () => {
-		profilesDb.findProfileByBattletag.mockResolvedValue(null);
-		expect(await refreshProfileScores('Nobody#0000', null, { now })).toBeNull();
+	it('is null for a hidden page and for a character nobody signed in with', async () => {
+		expect(await refreshCharacterAccount(character('secret'), 'Secret', { now })).toBeNull();
+		profilesDb.characterAccountCharacters.mockResolvedValue([]);
+		expect(await refreshCharacterAccount(character('nobody'), 'Nobody', { now })).toBeNull();
+		expect(charactersDb.getStoredCharacters).not.toHaveBeenCalled();
+	});
+});
+
+describe('setProfileVisibility', () => {
+	it('stores the choice, public or private', async () => {
+		expect(await setProfileVisibility('u1', true)).toEqual({ public: true });
+		expect(usersDb.setUserPreference).toHaveBeenLastCalledWith('u1', 'publicProfile', true);
+		expect(await setProfileVisibility('u1', false)).toEqual({ public: false });
+		expect(usersDb.setUserPreference).toHaveBeenLastCalledWith('u1', 'publicProfile', false);
 	});
 });

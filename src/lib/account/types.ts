@@ -33,7 +33,7 @@ export interface AccountSummary {
 	/** Most of the account's characters first. */
 	guilds: AccountGuild[];
 	discordLinked: boolean;
-	/** The account's profile page. Null while the site has no BattleTag for it. */
+	/** The account's public profile: its main and whether others see it. Null when it didn't load. */
 	profile: OwnProfile | null;
 }
 

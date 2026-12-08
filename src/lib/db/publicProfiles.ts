@@ -1,77 +1,33 @@
 /**
- * Public profiles in the database. A profile is public unless its player's
- * preferences say otherwise (PUBLIC_PROFILE_PREFERENCE in
+ * The accounts behind characters, for public profiles. A profile is public
+ * unless its player's preferences say otherwise (PUBLIC_PROFILE_PREFERENCE in
  * user_profiles.preferences); nothing else marks it, so no table changes with
- * the setting.
+ * the setting. The queries return private accounts too: the profile rules in
+ * `$lib/calculations/publicProfile` decide who a character belongs to before
+ * they decide what may be shown.
  *
- * Characters are matched to guild rosters by Battle.net's own spelling of the
- * name, which both the roster and the account's character list carry. That
+ * Characters are matched by Battle.net's own spelling of the name, which the
+ * account's character list, guild rosters and character pages all carry. That
  * keeps the match independent of how the database lowercases letters outside
  * ASCII.
  */
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { characterHidden, guildMembers, userCharacters, userProfiles } from './userSchema';
 import { dbOperation, statementChunks } from './_helpers';
 import type { CharacterKey, UserDb } from './characterSnapshots';
 import type { GuildKey } from '$lib/calculations/guildView';
-import { PUBLIC_PROFILE_PREFERENCE } from '$lib/calculations/publicProfile';
+import type { ProfileCharacterRow } from '$lib/calculations/publicProfile';
 
-export interface ProfileOwner {
-	userId: string;
-	/** As Battle.net writes it: "Thrall#1234". */
-	battletag: string;
-	preferences: unknown;
-}
-
-const ownerColumns = {
-	userId: userProfiles.id,
-	battletag: userProfiles.battletag,
-	preferences: userProfiles.preferences
-};
-
-/**
- * The account a BattleTag belongs to. Capitals don't matter. When two
- * accounts carry the same BattleTag (one of them changed theirs since it was
- * last here), the one seen most recently wins.
- */
-export function findProfileByBattletag(
-	battletag: string,
-	db: UserDb = getUserDb()
-): Promise<ProfileOwner | null> {
-	return dbOperation('findProfileByBattletag', async () => {
-		const pick = (rows: { userId: string; battletag: string | null; preferences: unknown }[]) =>
-			rows[0]?.battletag ? { ...rows[0], battletag: rows[0].battletag } : null;
-		// Links are written with Battle.net's spelling, which the index covers.
-		const exact = await db
-			.select(ownerColumns)
-			.from(userProfiles)
-			.where(eq(userProfiles.battletag, battletag))
-			.orderBy(desc(userProfiles.lastSeenAt))
-			.limit(1);
-		if (exact.length) return pick(exact);
-		const anyCase = await db
-			.select(ownerColumns)
-			.from(userProfiles)
-			.where(sql`lower(${userProfiles.battletag}) = lower(${battletag})`)
-			.orderBy(desc(userProfiles.lastSeenAt))
-			.limit(1);
-		return pick(anyCase);
-	});
-}
-
-/** The BattleTag and preferences of an account. Null before its first profile write. */
-export function getProfileOwner(
-	userId: string,
-	db: UserDb = getUserDb()
-): Promise<ProfileOwner | null> {
-	return dbOperation('getProfileOwner', async () => {
+/** What an account's player chose (user_profiles.preferences). Null before its first profile write. */
+export function getPreferences(userId: string, db: UserDb = getUserDb()): Promise<unknown | null> {
+	return dbOperation('getPreferences', async () => {
 		const [row] = await db
-			.select(ownerColumns)
+			.select({ preferences: userProfiles.preferences })
 			.from(userProfiles)
 			.where(eq(userProfiles.id, userId))
 			.limit(1);
-		return row?.battletag ? { ...row, battletag: row.battletag } : null;
+		return row ? row.preferences : null;
 	});
 }
 
@@ -101,34 +57,54 @@ export function hiddenAmong(keys: CharacterKey[], db: UserDb = getUserDb()): Pro
 	});
 }
 
-export interface PlayerCharacterRow {
-	userId: string;
-	battletag: string;
-	preferences: unknown;
-	region: string;
-	realmSlug: string;
-	realmName: string;
-	/** Battle.net's spelling. */
-	characterName: string;
-	className: string | null;
-	level: number;
+const characterColumns = {
+	userId: userProfiles.id,
+	preferences: userProfiles.preferences,
+	fetchedAt: userCharacters.fetchedAt,
+	region: userCharacters.region,
+	realmSlug: userCharacters.realmSlug,
+	characterName: userCharacters.characterName,
+	className: userCharacters.className,
+	level: userCharacters.level
+};
+
+/**
+ * Every character of the accounts that list this character. `name` is
+ * Battle.net's spelling. Nothing for a character whose player never signed
+ * in, which is most of them: that costs one query.
+ */
+export function characterAccountCharacters(
+	character: { region: string; realm: string; name: string },
+	db: UserDb = getUserDb()
+): Promise<ProfileCharacterRow[]> {
+	return dbOperation('characterAccountCharacters', async () => {
+		const owners = db
+			.select({ userId: userCharacters.userId })
+			.from(userCharacters)
+			.where(
+				and(
+					eq(userCharacters.region, character.region),
+					eq(userCharacters.realmSlug, character.realm),
+					eq(userCharacters.characterName, character.name)
+				)
+			);
+		return db
+			.select(characterColumns)
+			.from(userProfiles)
+			.innerJoin(userCharacters, eq(userCharacters.userId, userProfiles.id))
+			.where(inArray(userProfiles.id, owners));
+	});
 }
 
 /**
- * A public profile, as `isPublicProfile` reads the same preferences: every
- * profile but one whose player stored `false`.
- */
-const profileIsPublic = sql`(${userProfiles.preferences} -> ${PUBLIC_PROFILE_PREFERENCE}::text) is distinct from 'false'::jsonb`;
-
-/**
- * Every character of the accounts that have a public profile and a character
- * on this guild's roster. Some of those characters can be hidden ones: the
- * caller takes them out.
+ * Every character of the accounts that have a character on this guild's
+ * roster. Hidden characters and private accounts are among them: the profile
+ * rules take them out.
  */
 export function guildPlayerCharacters(
 	key: GuildKey,
 	db: UserDb = getUserDb()
-): Promise<PlayerCharacterRow[]> {
+): Promise<ProfileCharacterRow[]> {
 	return dbOperation('guildPlayerCharacters', async () => {
 		const players = db
 			.selectDistinct({ userId: userCharacters.userId })
@@ -141,30 +117,17 @@ export function guildPlayerCharacters(
 					eq(userCharacters.characterName, guildMembers.displayName)
 				)
 			)
-			.innerJoin(userProfiles, eq(userProfiles.id, userCharacters.userId))
 			.where(
 				and(
 					eq(guildMembers.region, key.region),
 					eq(guildMembers.guildRealm, key.realm),
-					eq(guildMembers.guildSlug, key.slug),
-					profileIsPublic
+					eq(guildMembers.guildSlug, key.slug)
 				)
 			);
-		const rows = await db
-			.select({
-				userId: userProfiles.id,
-				battletag: userProfiles.battletag,
-				preferences: userProfiles.preferences,
-				region: userCharacters.region,
-				realmSlug: userCharacters.realmSlug,
-				realmName: userCharacters.realmName,
-				characterName: userCharacters.characterName,
-				className: userCharacters.className,
-				level: userCharacters.level
-			})
+		return db
+			.select(characterColumns)
 			.from(userProfiles)
 			.innerJoin(userCharacters, eq(userCharacters.userId, userProfiles.id))
 			.where(inArray(userProfiles.id, players));
-		return rows.flatMap((row) => (row.battletag ? [{ ...row, battletag: row.battletag }] : []));
 	});
 }

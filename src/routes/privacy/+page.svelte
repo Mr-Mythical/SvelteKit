@@ -77,8 +77,8 @@
 			names, realms, classes, levels and guild ranks) and the members' scores and weekly score
 			changes. They are refreshed while the page is open, and every few hours for guilds viewed in
 			the last two weeks or posted to Discord. Hidden characters are left out. Members whose player
-			signed in here are also shown with that player's BattleTag and gradient, unless the player
-			made their profile private (see below).
+			signed in here are also shown with that player's gradient, and a Players list names each such
+			player by their main character, unless the player made their profile private (see below).
 		</p>
 
 		<p class="mt-4">
@@ -87,22 +87,24 @@
 			character page does, along with the character's name, realm and class. On their own these
 			copies are not linked to your account, and the characters can then be found through the site's
 			search like any other character. Hidden characters stay hidden. A link you copy from the page
-			carries the scores only, never character names.
+			carries the scores only, never character names, and the preview image of such a link is drawn
+			from those scores alone.
 		</p>
 
 		<p class="mt-4">
 			When you sign in with Battle.net, we store your BattleTag, your Battle.net account ID, the
 			access tokens Battle.net issues, and the list of your max-level characters (name, realm,
-			level, class, race, faction and guild), so the site can show you your own characters. Signing
-			in also gives you a profile (<code>/profile/…</code>), which is public unless you make it
-			private on your profile page. A public profile can be opened by anyone and shows your
-			BattleTag, those characters with their public Mythic+ scores, the guilds they are in, the main
-			character you picked, the gradient they make and, if you support the site, the supporter
-			badge. Its link shows a preview image with your BattleTag and gradient, and guild pages list
-			you under Players next to your characters in that guild. Characters whose page you hid are
-			left out of all of it. While a public profile is open, we look up its characters' scores the
-			way a guild page does. Making the profile private removes it from these pages at once; a
-			preview image that another site or app has already saved can stay there for some time.
+			level, class, race, faction and guild), so the site can show you your own characters. Your
+			BattleTag is shown to you alone. Signing in also gives you a public profile, which is your
+			main character: the one you picked, or else the one with your highest Mythic+ score. Unless
+			you make the profile private on your profile page, the page of each of your max-level
+			characters shows the gradient your characters make together, how many characters that is and
+			the name of your main with a link to its page, and guild pages list you under your main with
+			your gradient and your characters in that guild. Anyone who opens the page of one of your
+			characters can therefore see that it is on the same account as your main. Characters whose
+			page you hid are left out of all of it. While one of these pages is open, we look up your
+			characters' scores the way a guild page does. Making the profile private removes all of this
+			at once, for everyone but you.
 		</p>
 
 		<p class="mt-4">
@@ -118,10 +120,10 @@
 		</p>
 
 		<p class="mt-4">
-			If you pick a main character on the home page, we store that choice with your account. The
-			This week in Mythic+ page (<code>/week</code>) picks a region from the country your connection
-			comes from, as our host Cloudflare reports it, and the Discord <code>/week</code> command may use
-			the language of your Discord app the same way. Neither is stored.
+			If you pick a main character, on the home page or on your profile page, we store that choice
+			with your account. The This week in Mythic+ page (<code>/week</code>) picks a region from the
+			country your connection comes from, as our host Cloudflare reports it, and the Discord
+			<code>/week</code> command may use the language of your Discord app the same way. Neither is stored.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">How This Information Is Used</h2>

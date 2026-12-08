@@ -28,6 +28,7 @@
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { SITE_ORIGIN } from '$lib/seo';
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
+	import AccountGradient from '../../../../../components/character/accountGradient.svelte';
 	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
 	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
@@ -350,6 +351,13 @@
 		<p class="hidden-banner" role="status">
 			This page is hidden. Only you can see it, and it is left out of rankings and search.
 		</p>
+	{/if}
+
+	{#if data.account}
+		<AccountGradient
+			account={data.account}
+			character={{ region: key.region, realm: key.realm, name: armory.name }}
+		/>
 	{/if}
 
 	{#if viewer.signedIn}

@@ -1,153 +1,173 @@
 /**
- * A player's public profile: their BattleTag, the characters on their
- * Battle.net account and the gradient those make. Public unless the player
- * makes it private; a private profile and one that does not exist look the
- * same to everyone but its owner.
+ * A player's public profile as the pages show it. The profile is the
+ * player's main character (see `$lib/calculations/publicProfile`): a
+ * character's page shows the gradient of the account it is on and names the
+ * main, and guild pages list the player under it. Public unless the player
+ * makes it private; a private profile and no profile look the same to
+ * everyone but its owner.
  *
- * Characters whose page the owner hid are never part of it: not in the list,
- * not in the gradient and not in the guilds.
+ * Characters whose page the owner hid are never part of it: not in the
+ * gradient, not as the main and not on guild pages.
  */
-import type { AccountGuild } from '$lib/account/types';
-import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
-import { lookupKey, lookupStates } from '$lib/db/accountLookups';
-import { preferredMain } from '$lib/account/preferences';
-import type { UserDb } from '$lib/db/characterSnapshots';
-import { findProfileByBattletag, getProfileOwner, hiddenAmong } from '$lib/db/publicProfiles';
+import { statementChunks } from '$lib/db/_helpers';
+import { lookupKey, lookupStates, type LookupState } from '$lib/db/accountLookups';
+import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
+import { characterAccountCharacters, hiddenAmong } from '$lib/db/publicProfiles';
 import { getUserDb } from '$lib/db/userDb';
 import { setUserPreference } from '$lib/db/users';
 import {
 	PUBLIC_PROFILE_PREFERENCE,
-	isPublicProfile,
-	ownProfileOf,
-	profilePath,
-	type OwnProfile
+	buildProfiles,
+	profileKeyOf,
+	profileScores,
+	type CharacterAccount,
+	type Profile,
+	type ProfileCharacterRow
 } from '$lib/calculations/publicProfile';
-import { memberKey } from '$lib/calculations/teamPlan';
-import { guildsOf } from './account';
-import {
-	characterKeyOf,
-	refreshAccountScores,
-	scoredCharacters,
-	type ScoredCharacter
-} from './accountScores';
+import { accountLookupDue, isLookupDue, refreshAccountScores } from './accountScores';
 import { MEMBER_FRESH_MS, type Readers, type RefreshProgress } from './guildService';
-import { supporterBadges } from './supporterBadges';
 
 /**
- * While a profile is open, a character is looked up again after this long
- * and after each weekly reset: the same pace as a guild page. The owner's own
- * Gradient Grinder page keeps them fresher.
+ * While one of its characters' pages is open, an account's characters are
+ * looked up again after this long and after each weekly reset: the same pace
+ * as a guild page. The owner's own Gradient Grinder page keeps them fresher.
  */
 export const PROFILE_FRESH_MS = MEMBER_FRESH_MS;
 
-type WaitUntil = (promise: Promise<unknown>) => void;
-
-export interface PublicProfile {
-	/** As Battle.net writes it: "Thrall#1234". */
-	battletag: string;
-	/** The page's own address: /profile/Thrall-1234. */
-	path: string;
-	/** False only for the owner looking at a profile they made private. */
-	public: boolean;
-	/** The viewer is the account's owner. */
+interface Found {
+	profile: Profile;
 	owner: boolean;
-	/** The characters shown, highest score first. */
-	characters: ScoredCharacter[];
-	/** Owner only: characters left out because their page is hidden. */
-	hiddenCount: number;
-	guilds: AccountGuild[];
-	/** The page of the main character the player picked, when it is shown. */
-	main: string | null;
-	supporter: boolean;
-	/** Characters waiting for a Battle.net check: the page starts one. */
-	due: number;
-	/** The oldest of the characters' last checks. */
-	checkedAt: Date | null;
+	/** Keys of hidden characters among every account that lists this character. */
+	hidden: Set<string>;
+	states: Map<string, LookupState>;
+	/** The shown characters of the profile's account. */
+	rows: ProfileCharacterRow[];
 }
 
+const keyOfRow = (row: ProfileCharacterRow): CharacterKey => ({
+	region: row.region,
+	realm: row.realmSlug,
+	name: row.characterName.toLowerCase()
+});
+
 /**
- * The profile of a BattleTag as this viewer may see it. Null when there is
- * none, or when it is private and the viewer is not its owner.
+ * The profile this character is part of, as this viewer may see it. Null
+ * when its player never signed in, when the character's page is hidden, and
+ * when the profile is private and the viewer is not its owner.
  */
-export async function loadPublicProfile(
-	battletag: string,
+async function findProfile(
+	key: CharacterKey,
+	displayName: string,
 	viewerId: string | null,
-	opts: { now?: Date; db?: UserDb; waitUntil?: WaitUntil } = {}
-): Promise<PublicProfile | null> {
-	const db = opts.db ?? getUserDb();
-	const account = await findProfileByBattletag(battletag, db);
-	const path = account && profilePath(account.battletag);
-	if (!account || !path) return null;
-	const owner = viewerId !== null && viewerId === account.userId;
-	const isPublic = isPublicProfile(account.preferences);
-	if (!isPublic && !owner) return null;
-
-	const stored = await getStoredCharacters(account.userId, db);
-	const hidden = await hiddenAmong(stored.map(characterKeyOf), db);
-	const visible = stored.filter((c) => !hidden.has(lookupKey(characterKeyOf(c))));
-	const states = await lookupStates(visible.map(characterKeyOf), db);
-	const scores = scoredCharacters(visible, states, opts.now ?? new Date(), PROFILE_FRESH_MS);
-
-	const mainKey = preferredMain(account.preferences);
-	const main = mainKey ? scores.characters.find((c) => memberKey(c) === mainKey)?.href : undefined;
-	const badged = await supporterBadges(
-		visible.map((c) => lookupKey(characterKeyOf(c))),
-		opts.waitUntil
+	db: UserDb
+): Promise<Found | null> {
+	const all = await characterAccountCharacters(
+		{ region: key.region, realm: key.realm, name: displayName },
+		db
 	);
+	if (all.length === 0) return null;
 
+	const keys = all.map(keyOfRow);
+	const hidden = await hiddenAmong(keys, db);
+	const states = new Map<string, LookupState>();
+	for (const chunk of statementChunks(keys)) {
+		for (const [character, state] of await lookupStates(chunk, db)) states.set(character, state);
+	}
+	const own = lookupKey(key);
+	const profile = buildProfiles(all, { hidden, scores: states }).find((candidate) =>
+		candidate.characters.some((character) => character.key === own)
+	);
+	if (!profile) return null;
+	const owner = viewerId !== null && viewerId === profile.userId;
+	if (!profile.public && !owner) return null;
+
+	const shown = new Set(profile.characters.map((character) => character.key));
+	const rows = all.filter((row) => row.userId === profile.userId && shown.has(profileKeyOf(row)));
+	return { profile, owner, hidden, states, rows };
+}
+
+function characterAccount(key: CharacterKey, found: Found, now: Date): CharacterAccount {
+	const { profile } = found;
+	let due = 0;
+	for (const row of found.rows) {
+		const state = found.states.get(lookupKey(keyOfRow(row)));
+		if (isLookupDue(state, accountLookupDue(row.region, now, false, PROFILE_FRESH_MS))) due += 1;
+	}
 	return {
-		battletag: account.battletag,
-		path,
-		public: isPublic,
-		owner,
-		characters: scores.characters,
-		hiddenCount: owner ? stored.length - visible.length : 0,
-		guilds: guildsOf(visible),
-		main: main ?? null,
-		supporter: badged.length > 0,
-		due: scores.due,
-		checkedAt: scores.checkedAt
+		scores: profileScores(profile),
+		characters: profile.characters.length,
+		main: {
+			name: profile.main.name,
+			className: profile.main.className,
+			href: profile.main.href
+		},
+		isMain: profile.main.key === lookupKey(key),
+		owner: found.owner,
+		public: profile.public,
+		due
 	};
 }
 
-/** The signed-in account's own profile address and whether it is public. Null without a BattleTag. */
-export async function ownProfile(userId: string, db?: UserDb): Promise<OwnProfile | null> {
-	return ownProfileOf(await getProfileOwner(userId, db));
+/**
+ * The account behind a character, for its page: the gradient of all the
+ * account's shown characters and its main. `displayName` is Battle.net's
+ * spelling of the character's name. Stored scores only: nothing is asked of
+ * Battle.net here.
+ */
+export async function loadCharacterAccount(
+	key: CharacterKey,
+	displayName: string,
+	opts: { viewerId?: string | null; now?: Date; db?: UserDb } = {}
+): Promise<CharacterAccount | null> {
+	const found = await findProfile(key, displayName, opts.viewerId ?? null, opts.db ?? getUserDb());
+	return found && characterAccount(key, found, opts.now ?? new Date());
 }
 
-/** Make the account's profile public or private. Null when the account has no BattleTag stored. */
-export async function setProfileVisibility(
-	userId: string,
-	makePublic: boolean
-): Promise<OwnProfile | null> {
-	const profile = await ownProfile(userId);
-	if (!profile) return null;
-	// The choice is stored either way, so it holds whatever the default is.
-	await setUserPreference(userId, PUBLIC_PROFILE_PREFERENCE, makePublic);
-	return { path: profile.path, public: makePublic };
+export interface CharacterAccountRefresh extends RefreshProgress {
+	/** The account as it is after the lookups. */
+	account: CharacterAccount;
 }
 
 /**
- * Look up the next batch of a profile's characters that are due, for anyone
- * who may see the profile. Hidden characters are left alone, so the numbers
- * that come back say nothing about them. Null when the viewer may not see
- * the profile.
+ * Look up the next batch of the characters on this character's account that
+ * are due, for anyone who may see its gradient. Hidden characters are left
+ * alone, so the numbers that come back say nothing about them. Null when the
+ * viewer may not see the account.
  */
-export async function refreshProfileScores(
-	battletag: string,
-	viewerId: string | null,
-	opts: { now?: Date; db?: UserDb; readersFor?: (region: string) => Readers } = {}
-): Promise<RefreshProgress | null> {
+export async function refreshCharacterAccount(
+	key: CharacterKey,
+	displayName: string,
+	opts: {
+		viewerId?: string | null;
+		now?: Date;
+		db?: UserDb;
+		readersFor?: (region: string) => Readers;
+	} = {}
+): Promise<CharacterAccountRefresh | null> {
 	const db = opts.db ?? getUserDb();
-	const account = await findProfileByBattletag(battletag, db);
-	if (!account) return null;
-	if (!isPublicProfile(account.preferences) && viewerId !== account.userId) return null;
-	const stored = await getStoredCharacters(account.userId, db);
-	const hidden = await hiddenAmong(stored.map(characterKeyOf), db);
-	return refreshAccountScores(account.userId, {
-		...opts,
+	const now = opts.now ?? new Date();
+	const viewerId = opts.viewerId ?? null;
+	const found = await findProfile(key, displayName, viewerId, db);
+	if (!found) return null;
+	const progress = await refreshAccountScores(found.profile.userId, {
+		now,
 		db,
+		readersFor: opts.readersFor,
 		freshMs: PROFILE_FRESH_MS,
-		skip: hidden
+		skip: found.hidden
 	});
+	// Nothing was looked up: the account is as it was read.
+	const after =
+		progress.updated > 0 ? ((await findProfile(key, displayName, viewerId, db)) ?? found) : found;
+	return { ...progress, account: characterAccount(key, after, now) };
+}
+
+/** Make the account's profile public or private. */
+export async function setProfileVisibility(
+	userId: string,
+	makePublic: boolean
+): Promise<{ public: boolean }> {
+	// The choice is stored either way, so it holds whatever the default is.
+	await setUserPreference(userId, PUBLIC_PROFILE_PREFERENCE, makePublic);
+	return { public: makePublic };
 }

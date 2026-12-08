@@ -54,9 +54,10 @@ const EVENT_SET: ReadonlySet<string> = new Set(USAGE_EVENTS);
 
 /**
  * Reduce a pathname to a stable, low-cardinality key: no query string, and
- * report codes, characters, guilds, saved teams and player profiles collapsed
- * so they don't each get their own row. A profile's path holds a BattleTag,
- * which must not end up in the counters.
+ * report codes, characters, guilds and saved teams collapsed so they don't
+ * each get their own row. Anything under /profile/ is collapsed too: player
+ * profiles used to live there under a BattleTag, and an old link that is
+ * still followed must not put one in the counters.
  */
 export function normalizePath(raw: string): string {
 	let path = raw.split(/[?#]/)[0] || '/';

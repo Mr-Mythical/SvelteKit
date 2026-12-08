@@ -1,22 +1,18 @@
 /**
- * The share image for a player profile (1200×630 PNG): the BattleTag and the
- * gradient the account's characters light on Raider.IO's score colours.
+ * The share image for a Gradient Grinder link (1200×630 PNG): the gradient a
+ * list of Mythic+ scores lights on Raider.IO's score colours, and its score.
+ * It shows scores only: no character, account or player is named.
  */
 import { Canvas, type Rgb } from './raster';
 import { encodePng } from './png';
-import { fitText, fontStacks, layoutText, truncateText } from './text';
+import { fontStacks, layoutText, truncateText } from './text';
 import { ACCENT, BG, CARD_HEIGHT, CARD_WIDTH, FG, MUTED, PAD } from './theme';
 import { rgbAtPlace, type GradientBar } from '$lib/calculations/gradient';
 import { gradientShape, points, type GradientShape } from '$lib/calculations/gradientView';
-import { parseBattletag } from '$lib/calculations/publicProfile';
 import { shortHash } from '$lib/calculations/shortHash';
 
 export interface GradientCardFacts {
-	/** "Thrall" of Thrall#1234. */
-	name: string;
-	/** "#1234", drawn beside the name in the soft colour. */
-	number: string;
-	/** "9 max-level characters · highest score 3,412 · main Thrall" */
+	/** "5 characters · Mythic+ scores from 1,900 to 3,250" */
 	meta: string;
 	/** The gradient score as points: "42.7". */
 	score: string;
@@ -24,68 +20,40 @@ export interface GradientCardFacts {
 	shape: GradientShape;
 }
 
-interface ProfileCharacter {
-	name: string;
-	href: string;
-	score: number | null;
-}
-
-/**
- * What the card says about a profile. Null for a BattleTag that can't be
- * read. The characters come as the profile has them: highest score first.
- */
+/** What the card says about these scores. Null without a score to draw. */
 export function gradientCardFacts(
-	profile: {
-		battletag: string;
-		characters: readonly ProfileCharacter[];
-		/** The page of the main character the player picked. */
-		main: string | null;
-	},
+	scores: readonly number[],
 	bar: GradientBar
 ): GradientCardFacts | null {
-	const tag = parseBattletag(profile.battletag);
-	if (!tag) return null;
+	// Whole scores, as the page shows them.
+	const whole = scores.filter((score) => score > 0).map((score) => Math.round(score));
+	if (whole.length === 0) return null;
 
-	// Whole scores, as the profile page shows them.
-	const scores = profile.characters
-		.filter((c) => c.score !== null && c.score > 0)
-		.map((c) => Math.round(c.score ?? 0));
-	const shape = gradientShape(bar, scores);
-	const total = profile.characters.length;
-	const main = profile.characters.find((c) => c.href === profile.main);
-	const meta = total
-		? [
-				`${total} max-level ${total === 1 ? 'character' : 'characters'}`,
-				scores.length
-					? `highest score ${Math.max(...scores).toLocaleString('en-US')}`
-					: 'no Mythic+ score this season yet',
-				main ? `main ${main.name}` : ''
-			].filter(Boolean)
-		: ['No max-level characters yet'];
-
-	return {
-		name: tag.name,
-		number: `#${tag.number}`,
-		meta: meta.join(' · '),
-		score: points(shape.score),
-		bar,
-		shape
-	};
+	const shape = gradientShape(bar, whole);
+	const text = (score: number) => score.toLocaleString('en-US');
+	const lowest = Math.min(...whole);
+	const highest = Math.max(...whole);
+	const meta =
+		whole.length === 1
+			? `One character · Mythic+ score ${text(highest)}`
+			: lowest === highest
+				? `${whole.length} characters · Mythic+ score ${text(highest)} each`
+				: `${whole.length} characters · Mythic+ scores from ${text(lowest)} to ${text(highest)}`;
+	return { meta, score: points(shape.score), bar, shape };
 }
 
 /** Raised when the drawing changes, so images kept from before are not served. */
-const DRAWING = 1;
+const DRAWING = 2;
 
 /**
  * A short key that changes whenever the picture would: finished images are
- * kept under it, so a kept image never shows more than the profile does now.
+ * kept under it. The colours are part of it, because Raider.IO moves them as
+ * a season goes on.
  */
 export function gradientCardKey(facts: GradientCardFacts): string {
 	return shortHash(
 		JSON.stringify([
 			DRAWING,
-			facts.name,
-			facts.number,
 			facts.meta,
 			facts.score,
 			facts.shape.parts,
@@ -96,8 +64,8 @@ export function gradientCardKey(facts: GradientCardFacts): string {
 	);
 }
 
-const BAR_TOP = 456;
-const BAR_HEIGHT = 84;
+const BAR_TOP = 408;
+const BAR_HEIGHT = 104;
 const MARK_WIDTH = 4;
 const MARK_HEIGHT = 14;
 /** The break between two characters' stretches, in pixels. */
@@ -155,19 +123,13 @@ export async function renderGradientCard(facts: GradientCardFacts): Promise<Uint
 	const accent = canvas.ink(ACCENT);
 	const contentWidth = CARD_WIDTH - PAD * 2;
 
-	layoutText('MYTHIC+ PROFILE', bold, 24, 3).draw(canvas, PAD, 96, accent);
+	layoutText('GRADIENT GRINDER', bold, 24, 3).draw(canvas, PAD, 96, accent);
 
-	// The BattleTag at one size, its number in the soft colour.
-	const { size } = fitText(`${facts.name}${facts.number}`, display, 104, 56, contentWidth);
-	const name = layoutText(facts.name, display, size);
-	name.draw(canvas, PAD, 196, fg);
-	layoutText(facts.number, display, size).draw(canvas, PAD + name.width, 196, muted);
-	truncateText(facts.meta, regular, 30, contentWidth).draw(canvas, PAD, 248, muted);
-
-	layoutText('GRADIENT SCORE', bold, 22, 3).draw(canvas, PAD, 322, muted);
-	const score = layoutText(facts.score, display, 96);
-	score.draw(canvas, PAD, 414, fg);
-	layoutText('of 100', regular, 36).draw(canvas, PAD + score.width + 18, 414, muted);
+	// The gradient score is the headline.
+	const score = layoutText(facts.score, display, 176);
+	score.draw(canvas, PAD, 268, fg);
+	layoutText('of 100', regular, 52).draw(canvas, PAD + score.width + 24, 268, muted);
+	truncateText(facts.meta, regular, 32, contentWidth).draw(canvas, PAD, 332, muted);
 
 	// A mark above the bar for each character, at its own colour.
 	for (const mark of facts.shape.marks) {

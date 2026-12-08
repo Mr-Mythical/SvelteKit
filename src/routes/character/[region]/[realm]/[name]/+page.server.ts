@@ -18,6 +18,8 @@ import { getRegionTitle } from '$lib/server/raiderioSeason';
 import { isTitleRegion, titleOutlook } from '$lib/calculations/titleCutoff';
 import { memberKey } from '$lib/calculations/teamPlan';
 import { hasSupporterBadge } from '$lib/server/supporterBadges';
+import { loadCharacterAccount } from '$lib/server/publicProfile';
+import { logServerError } from '$lib/server/logger';
 
 const NOT_FOUND =
 	'No character by that name on that realm. Check the spelling and the region, or the character may have been renamed or moved.';
@@ -48,7 +50,8 @@ export const load: PageServerLoad = async (event) => {
 	}
 
 	const { session } = await event.parent();
-	const viewer = await getCharacterViewer(session?.user?.id ?? null, key);
+	const viewerId = session?.user?.id ?? null;
+	const viewer = await getCharacterViewer(viewerId, key);
 	if (viewer.hidden && !viewer.owner) error(404, HIDDEN);
 
 	let profile;
@@ -75,10 +78,18 @@ export const load: PageServerLoad = async (event) => {
 		}))
 	}));
 
-	const [community, regionTitle, supporter] = await Promise.all([
+	const [community, regionTitle, supporter, account] = await Promise.all([
 		loadCharacterCommunity(key),
 		isTitleRegion(key.region) ? getRegionTitle(key.region) : Promise.resolve(null),
-		hasSupporterBadge(memberKey(key), (promise) => event.platform?.context?.waitUntil(promise))
+		hasSupporterBadge(memberKey(key), (promise) => event.platform?.context?.waitUntil(promise)),
+		// The account the character is on, for its gradient: an extra the page does
+		// without when it fails. A hidden page is part of no profile.
+		viewer.hidden
+			? null
+			: loadCharacterAccount(key, profile.data.armory.name, { viewerId }).catch((err) => {
+					logServerError('character', 'account lookup failed', err);
+					return null;
+				})
 	]);
 	// How far the score is from the season title (top 0.1% of the region).
 	const title =
@@ -93,6 +104,8 @@ export const load: PageServerLoad = async (event) => {
 		community,
 		title,
 		supporter,
+		/** The account the character is on, when its player signed in here and shows it. */
+		account,
 		refreshAfterMs: REFRESH_AFTER_MS
 	};
 };

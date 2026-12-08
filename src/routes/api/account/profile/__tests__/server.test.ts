@@ -25,7 +25,6 @@ function call(body: unknown, userId: string | null = 'u1') {
 beforeEach(() => {
 	vi.clearAllMocks();
 	profiles.setProfileVisibility.mockImplementation(async (_user: string, isPublic: boolean) => ({
-		path: '/profile/Thrall-1234',
 		public: isPublic
 	}));
 });
@@ -34,11 +33,11 @@ describe('POST /api/account/profile', () => {
 	it('makes the signed-in account public or private', async () => {
 		const shown = await call({ public: true });
 		expect(shown.status).toBe(200);
-		expect(await shown.json()).toEqual({ path: '/profile/Thrall-1234', public: true });
+		expect(await shown.json()).toEqual({ public: true });
 		expect(profiles.setProfileVisibility).toHaveBeenLastCalledWith('u1', true);
 
 		const hidden = await call({ public: false });
-		expect(await hidden.json()).toEqual({ path: '/profile/Thrall-1234', public: false });
+		expect(await hidden.json()).toEqual({ public: false });
 		expect(profiles.setProfileVisibility).toHaveBeenLastCalledWith('u1', false);
 	});
 
@@ -59,13 +58,6 @@ describe('POST /api/account/profile', () => {
 			expect((await call(body)).status, JSON.stringify(body)).toBe(400);
 		}
 		expect(profiles.setProfileVisibility).not.toHaveBeenCalled();
-	});
-
-	it('says so when the account has no BattleTag yet', async () => {
-		profiles.setProfileVisibility.mockResolvedValue(null);
-		const response = await call({ public: true });
-		expect(response.status).toBe(409);
-		expect((await response.json()).error).toMatch(/BattleTag/);
 	});
 
 	it('answers 500 when the choice cannot be saved', async () => {

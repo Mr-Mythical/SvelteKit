@@ -5,7 +5,6 @@ import { buildGuildView, guildKeyFrom, guildPath } from '$lib/calculations/guild
 import type { GuildPlayer } from '$lib/calculations/guildPlayers';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { memberKey } from '$lib/calculations/teamPlan';
-import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import type { UserDb } from '$lib/db/characterSnapshots';
 import { GUILD_MIN_LEVEL, getGuildMemberRows, touchGuild } from '$lib/db/guilds';
 import { getUserDb } from '$lib/db/userDb';
@@ -20,7 +19,6 @@ import {
 import { discordInstallUrl } from '$lib/server/discord/api';
 import { loadGuildPlayers } from '$lib/server/guildPlayers';
 import { logServerError } from '$lib/server/logger';
-import { ownProfile } from '$lib/server/publicProfile';
 import { supporterBadges } from '$lib/server/supporterBadges';
 
 const NOT_FOUND =
@@ -92,17 +90,7 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 		// The layout has looked up the session already.
 		const { session } = await parent();
 		const viewerId = session?.user?.id ?? null;
-		players = await loadGuildPlayers(key, roster, { db, waitUntil, viewerId });
-		// A member who is not listed because they keep their profile private is told so.
-		if (viewerId && !players.some((player) => player.you)) {
-			const own = await ownProfile(viewerId, db);
-			if (own && !own.public) {
-				const mine = await getStoredCharacters(viewerId, db);
-				viewerPrivate = mine.some((c) =>
-					roster.has(memberKey({ region: c.region, realm: c.realmSlug, name: c.characterName }))
-				);
-			}
-		}
+		({ players, viewerPrivate } = await loadGuildPlayers(key, roster, { db, waitUntil, viewerId }));
 	} catch (err) {
 		logServerError('guild', 'players lookup failed', err);
 	}
@@ -119,7 +107,7 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 		view,
 		/** Leaderboard members whose player supports the site. */
 		supporters,
-		/** Players with a public profile and a character in the guild, most characters here first. */
+		/** Players with a public profile and a character in the guild, each under their main. */
 		players,
 		/** The viewer has a character in the guild and is not among the players, because their profile is private. */
 		viewerPrivate,

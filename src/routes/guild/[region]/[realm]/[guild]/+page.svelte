@@ -32,7 +32,7 @@
 
 	const BOARD_TOP = 25;
 	const PLAYERS_TOP = 25;
-	/** Characters named under a player; the profile lists the rest. */
+	/** Characters named under a player's main; the rest are counted. */
 	const HERE_SHOWN = 6;
 	/** Refresh calls per visit: 20 members each, enough for a very large guild. */
 	const MAX_ROUNDS = 60;
@@ -45,8 +45,13 @@
 	);
 	const waiting = $derived(view.maxLevelCount - view.leaderboard.length - view.unscored.length);
 
-	// The players behind the members: every account that signed in, unless its profile is private.
+	// The players behind the members: every account that signed in, unless its profile is
+	// private. Each goes by their main character.
 	interface PlayerRow extends GuildPlayer {
+		/** Their characters in this guild other than the main. */
+		others: GuildPlayer['here'];
+		/** The main is one of this guild's members. */
+		mainHere: boolean;
 		/** The gradient score as a share, or null while the colours are missing. */
 		gradient: number | null;
 		/** Lit parts of the player's bar. */
@@ -63,8 +68,11 @@
 		const gains = new Map(view.leaderboard.map((entry) => [entry.key, entry.weekGain ?? 0]));
 		const rows: PlayerRow[] = data.players.map((player) => {
 			const shape = bar ? gradientShape(bar, player.scores) : null;
+			const others = player.here.filter((c) => c.key !== player.main.key);
 			return {
 				...player,
+				others,
+				mainHere: others.length < player.here.length,
 				gradient: shape?.score ?? null,
 				parts: shape?.parts ?? [],
 				weekGain: player.here.reduce((sum, c) => sum + (gains.get(c.key) ?? 0), 0)
@@ -85,7 +93,7 @@
 	});
 
 	function gradientLabel(player: PlayerRow): string {
-		return `${player.battletag}: gradient score ${points(player.gradient ?? 0)} of 100`;
+		return `Gradient of ${player.main.name}'s account: ${points(player.gradient ?? 0)} of 100`;
 	}
 
 	function startSignIn() {
@@ -196,7 +204,7 @@
 {#snippet gradientLink(player: PlayerRow)}
 	<a
 		class="grad-link"
-		href={player.href}
+		href={player.main.href}
 		title={gradientLabel(player)}
 		aria-label={gradientLabel(player)}
 	>
@@ -429,7 +437,7 @@
 			marked "since" a day counts from then, because the member was first checked after they had
 			played. Characters whose owners hid their page are left out.{#if playerOf.size > 0}
 				{' '}A gradient bar marks a member whose player signed in here: it shows the score colours
-				all of that player's characters light, and opens their profile.{/if}
+				all of that player's characters light, and opens their main character's page.{/if}
 		</p>
 	</section>
 
@@ -463,48 +471,38 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each shownPlayers as player, i (player.href)}
-							{@const [tagName, tagNumber] = player.battletag.split('#')}
-							{@const mainHere = player.here.some((c) => c.key === player.main?.key)}
+						{#each shownPlayers as player, i (player.main.key)}
 							<tr>
 								<td class="rank tabular">{i + 1}</td>
 								<th scope="row" class="player">
-									<a class="tag" href={player.href}
-										>{tagName}<span class="tag-number">#{tagNumber}</span></a
+									<a
+										class="main-name"
+										href={player.main.href}
+										style={`--class-color: ${classColorVar(player.main.className, 'currentColor')};`}
+										>{player.main.name}</a
 									>
 									{#if player.you}<span class="you">you</span>{/if}
 									{#if player.supporter}<span class="badge-slot"
 											><SupporterBadge size="small" iconOnNarrow /></span
 										>{/if}
-									<span class="here">
-										{#each player.here.slice(0, HERE_SHOWN) as character, n (character.key)}
-											{#if n > 0}<span class="sep" aria-hidden="true">·</span>{/if}
-											<span class="here-item"
-												><a
+									{#if player.others.length > 0}
+										<span class="here">
+											<span>{player.mainHere ? 'also here:' : 'in this guild as'}</span>
+											{#each player.others.slice(0, HERE_SHOWN) as character, n (character.key)}
+												{#if n > 0}<span class="sep" aria-hidden="true">·</span>{/if}
+												<a
 													class="member"
 													href={character.href}
 													style={`--class-color: ${classColorVar(character.className, 'currentColor')};`}
 													>{character.name}</a
-												>{#if character.key === player.main?.key}<span class="main-tag">main</span
-													>{/if}</span
-											>
-										{/each}
-										{#if player.here.length > HERE_SHOWN}
-											<span class="sep" aria-hidden="true">·</span>
-											<a class="more" href={player.href}>{player.here.length - HERE_SHOWN} more</a>
-										{/if}
-										{#if player.main && !mainHere}
-											<span class="sep" aria-hidden="true">·</span>
-											<span class="here-item"
-												>main <a
-													class="member"
-													href={player.main.href}
-													style={`--class-color: ${classColorVar(player.main.className, 'currentColor')};`}
-													>{player.main.name}</a
-												></span
-											>
-										{/if}
-									</span>
+												>
+											{/each}
+											{#if player.others.length > HERE_SHOWN}
+												<span class="sep" aria-hidden="true">·</span>
+												<span>{player.others.length - HERE_SHOWN} more</span>
+											{/if}
+										</span>
+									{/if}
 								</th>
 								<td class="grad">
 									{#if player.gradient !== null}
@@ -556,8 +554,8 @@
 		{#if !signedIn}
 			<div class="join">
 				<p class="join-text">
-					In this guild? Sign in with Battle.net and you are listed here with your gradient. Your
-					profile is public unless you make it private.
+					In this guild? Sign in with Battle.net and you are listed here under your main character,
+					with your gradient. Your profile is public unless you make it private.
 				</p>
 				<button type="button" class="btn" onclick={startSignIn}>
 					<LogIn class="h-4 w-4" />
@@ -573,11 +571,11 @@
 			</div>
 		{/if}
 		<p class="footnote">
-			Players who signed in here are listed by their BattleTag, unless they made their profile
-			private. A gradient is what all of a player's max-level characters light on Raider.IO's score
-			colours, in this guild or not; characters whose page they hid are left out. <a
-				class="inline-link"
-				href="/gradient">How a gradient is scored</a
+			Players who signed in here are listed under their main character: the one they picked, else
+			their highest score. Players who made their profile private are left out. A gradient is what
+			all of a player's max-level characters light on Raider.IO's score colours, in this guild or
+			not; characters whose page they hid are left out. <a class="inline-link" href="/gradient"
+				>How a gradient is scored</a
 			>.
 		</p>
 	</section>
@@ -742,8 +740,7 @@
 	.chip:focus-visible,
 	.member:focus-visible,
 	.grad-link:focus-visible,
-	.tag:focus-visible,
-	.more:focus-visible,
+	.main-name:focus-visible,
 	.inline-link:focus-visible,
 	.unscored summary:focus-visible {
 		outline: 2px solid hsl(var(--ring));
@@ -974,8 +971,7 @@
 		color: hsl(var(--muted-foreground));
 	}
 
-	.inline-link,
-	.more {
+	.inline-link {
 		color: hsl(var(--link));
 		text-decoration: underline;
 		text-underline-offset: 3px;
@@ -1018,26 +1014,21 @@
 		padding-left: 8px;
 	}
 
-	.tag {
+	/* A player goes by their main, in its class colour like every other name here. */
+	.main-name {
 		font-family: var(--font-heading);
 		font-size: 1rem;
 		font-weight: 700;
-		color: hsl(var(--foreground));
+		color: var(--class-color, hsl(var(--foreground)));
 		text-decoration: none;
 	}
 
-	.tag:hover {
+	.main-name:hover {
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
 
-	.tag-number {
-		font-weight: 500;
-		color: hsl(var(--muted-foreground));
-	}
-
-	.you,
-	.main-tag {
+	.you {
 		margin-left: 6px;
 		padding: 1px 6px;
 		border: 1px solid hsl(var(--border));
@@ -1048,7 +1039,7 @@
 		color: hsl(var(--muted-foreground));
 	}
 
-	/* Their characters in this guild, under the BattleTag. */
+	/* Their other characters in this guild, under the main. */
 	.here {
 		display: flex;
 		flex-wrap: wrap;
@@ -1060,10 +1051,6 @@
 		font-weight: 400;
 		color: hsl(var(--muted-foreground));
 		white-space: normal;
-	}
-
-	.here-item {
-		white-space: nowrap;
 	}
 
 	.join {
@@ -1121,7 +1108,7 @@
 			display: none;
 		}
 
-		/* Each player becomes a block: BattleTag and characters, the bar, then the figures as a line. */
+		/* Each player becomes a block: main and characters, the bar, then the figures as a line. */
 		.players thead {
 			position: absolute;
 			width: 1px;

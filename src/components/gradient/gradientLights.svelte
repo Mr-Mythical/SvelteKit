@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
 	 * What each character lights on the gradient: its score, the stretch of
-	 * colours it lights and what that is worth. Gradient Grinder lists the
-	 * characters that light something; a profile lists every character.
+	 * colours it lights and what that is worth, for the characters that light
+	 * something.
 	 */
 	import ScoreColor from '../scoreColor.svelte';
 	import { gainPoints, points, type GradientView } from '$lib/calculations/gradientView';
@@ -21,17 +21,13 @@
 		/** Characters with a score, highest first: the order the view's scores were given in. */
 		characters: readonly Character[];
 		view: GradientView;
-		/** Also list the characters no colour is left for. */
-		all?: boolean;
-		/** Listed last, each with why it lights nothing. */
-		others?: readonly { character: Character; note: string }[];
 		/** A column with what 100 more score on each character would add. */
 		advice?: boolean;
 	}
 
-	let { characters, view, all = false, others = [], advice = false }: Props = $props();
+	let { characters, view, advice = false }: Props = $props();
 
-	const listed = $derived(all ? characters : characters.slice(0, view.lighting));
+	const listed = $derived(characters.slice(0, view.lighting));
 	const whole = (n: number) => Math.round(n).toLocaleString('en-US');
 </script>
 
@@ -82,15 +78,6 @@
 					{#if advice}
 						<td class="num extra">{gainPoints(light?.next ?? 0)}</td>
 					{/if}
-				</tr>
-			{/each}
-			{#each others as other (other.character.href)}
-				<tr>
-					{@render who(other.character)}
-					<td class="num score-cell none">—</td>
-					<td class="lit none">{other.note}</td>
-					<td class="num worth none">—</td>
-					{#if advice}<td class="num extra"></td>{/if}
 				</tr>
 			{/each}
 		</tbody>
@@ -173,8 +160,7 @@
 		white-space: nowrap;
 	}
 
-	.none,
-	td.none {
+	.none {
 		font-weight: 400;
 		color: hsl(var(--muted-foreground));
 	}
@@ -235,8 +221,7 @@
 			border: 0;
 		}
 
-		.extra,
-		.worth.none {
+		.extra {
 			display: none;
 		}
 

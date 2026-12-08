@@ -9,3 +9,14 @@ export function preferredMain(preferences: unknown): string | null {
 	const value = (preferences as Record<string, unknown>)[MAIN_PREFERENCE];
 	return typeof value === 'string' ? value : null;
 }
+
+/**
+ * An account's main among these characters, which come highest score first:
+ * the one its player picked when it is among them, else the first.
+ */
+export function mainAmong<T extends { key: string }>(
+	characters: readonly T[],
+	picked: string | null
+): T | null {
+	return characters.find((character) => character.key === picked) ?? characters[0] ?? null;
+}
