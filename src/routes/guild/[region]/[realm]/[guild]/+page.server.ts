@@ -5,6 +5,7 @@ import { buildGuildView, guildKeyFrom, guildPath } from '$lib/calculations/guild
 import type { GuildPlayer } from '$lib/calculations/guildPlayers';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { memberKey } from '$lib/calculations/teamPlan';
+import { isBotUserAgent } from '$lib/bots';
 import type { UserDb } from '$lib/db/characterSnapshots';
 import { GUILD_MIN_LEVEL, getGuildMemberRows, touchGuild } from '$lib/db/guilds';
 import { getUserDb } from '$lib/db/userDb';
@@ -33,7 +34,7 @@ const failed = (code: string) =>
 /** Views keep a guild in the scheduled refresh; record one at most this often. */
 const TOUCH_EVERY_MS = 60 * 60 * 1000;
 
-export const load: PageServerLoad = async ({ params, url, depends, platform, parent }) => {
+export const load: PageServerLoad = async ({ params, url, depends, platform, parent, request }) => {
 	depends('app:guild');
 	const key = guildKeyFrom(params.region, params.realm, params.guild);
 	if (!key) error(404, NOT_FOUND);
@@ -61,7 +62,10 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 
 	const now = new Date();
 	const { guild } = loaded;
-	if (now.getTime() - guild.lastViewedAt.getTime() > TOUCH_EVERY_MS) {
+	// A crawler reading the page is not a view: it would keep every guild it
+	// passes in the scheduled refresh, members looked up every few hours.
+	const crawler = isBotUserAgent(request.headers.get('user-agent'));
+	if (!crawler && now.getTime() - guild.lastViewedAt.getTime() > TOUCH_EVERY_MS) {
 		await touchGuild(key, now, db);
 	}
 

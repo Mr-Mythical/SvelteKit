@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { invalidate } from '$app/navigation';
 import { page } from '$app/state';
 import { signIn } from '@auth/sveltekit/client';
 import { gradientBar } from '$lib/calculations/gradient';
@@ -131,6 +132,150 @@ afterEach(() => {
 	delete page.data.scoreTiers;
 	document.head.innerHTML = '';
 	vi.clearAllMocks();
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
+
+describe('the guild page, looking up members who are due', () => {
+	/** The page data with this many of the five max-level members up to date. */
+	const withChecked = (checkedCount: number) =>
+		({
+			...pageData([]),
+			view: { ...view, checkedCount, pendingCount: view.maxLevelCount - checkedCount }
+		}) as never;
+
+	type Reply = { updated: number; failed: number; remaining: number } | Error;
+
+	/** The page's lookup calls, each answered when the test says so. */
+	function lookups() {
+		const waiting: ((reply: Reply) => void)[] = [];
+		const calls = vi.fn(
+			(_url: string, _init?: RequestInit) =>
+				new Promise<Response>((resolve, reject) => {
+					waiting.push((reply) =>
+						reply instanceof Error ? reject(reply) : resolve(new Response(JSON.stringify(reply)))
+					);
+				})
+		);
+		vi.stubGlobal('fetch', calls);
+		const answer = async (reply: Reply) => {
+			await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+			waiting.shift()!(reply);
+		};
+		return { calls, answer };
+	}
+
+	/** Open the page with one member up to date; each reload brings the next count. */
+	function open(...afterReload: number[]) {
+		const { rerender } = render(Page, { props: { data: withChecked(1) } });
+		for (const checked of afterReload) {
+			vi.mocked(invalidate).mockImplementationOnce(async () => {
+				await rerender({ data: withChecked(checked) });
+			});
+		}
+	}
+
+	const progress = () => screen.getByRole('progressbar', { name: 'Members looked up' });
+
+	it('reads the page again after the first batch and at the end, and counts the batches between itself', async () => {
+		const { calls, answer } = lookups();
+		open(3, 5);
+		expect(await screen.findByText(/Looking up members on Battle.net: 1 of 5 done/)).toBeVisible();
+		expect(calls).toHaveBeenCalledTimes(1);
+		expect(calls.mock.calls[0][0]).toBe('/api/guild/refresh');
+		expect(JSON.parse(String(calls.mock.calls[0][1]?.body))).toEqual({
+			region: 'eu',
+			realm: 'tarren-mill',
+			guild: 'pugs-anonymous'
+		});
+
+		await answer({ updated: 2, failed: 0, remaining: 2 });
+		expect(await screen.findByText(/Looking up members on Battle.net: 3 of 5 done/)).toBeVisible();
+		expect(invalidate).toHaveBeenCalledTimes(1);
+		expect(invalidate).toHaveBeenCalledWith('app:guild');
+
+		// The next batch comes seconds later: it is counted, and the page is not read again for it.
+		await answer({ updated: 1, failed: 0, remaining: 1 });
+		expect(await screen.findByText(/Looking up members on Battle.net: 4 of 5 done/)).toBeVisible();
+		expect(progress()).toHaveAttribute('aria-valuenow', '4');
+		expect(invalidate).toHaveBeenCalledTimes(1);
+
+		await answer({ updated: 1, failed: 0, remaining: 0 });
+		expect(await screen.findByText(/5 of 5 max-level members up to date/)).toBeVisible();
+		expect(invalidate).toHaveBeenCalledTimes(2);
+		expect(calls).toHaveBeenCalledTimes(3);
+		expect(screen.queryByRole('progressbar')).toBeNull();
+	});
+
+	it('reads the page again during long lookups once ten seconds have passed', async () => {
+		let clock = Date.now();
+		vi.spyOn(Date, 'now').mockImplementation(() => clock);
+		const { answer } = lookups();
+		open(2, 4, 5);
+		await answer({ updated: 1, failed: 0, remaining: 3 });
+		await screen.findByText(/Looking up members on Battle.net: 2 of 5 done/);
+		expect(invalidate).toHaveBeenCalledTimes(1);
+
+		clock += 9_000;
+		await answer({ updated: 1, failed: 0, remaining: 2 });
+		await screen.findByText(/Looking up members on Battle.net: 3 of 5 done/);
+		expect(invalidate).toHaveBeenCalledTimes(1);
+
+		clock += 1_000;
+		await answer({ updated: 1, failed: 0, remaining: 1 });
+		await screen.findByText(/Looking up members on Battle.net: 4 of 5 done/);
+		expect(invalidate).toHaveBeenCalledTimes(2);
+
+		await answer({ updated: 1, failed: 0, remaining: 0 });
+		await screen.findByText(/5 of 5 max-level members up to date/);
+		expect(invalidate).toHaveBeenCalledTimes(3);
+	});
+
+	it('shows the members it reached when the lookups break off', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { calls, answer } = lookups();
+		open(3, 4);
+		await answer({ updated: 2, failed: 0, remaining: 2 });
+		await screen.findByText(/Looking up members on Battle.net: 3 of 5 done/);
+		await answer({ updated: 1, failed: 0, remaining: 1 });
+		await screen.findByText(/Looking up members on Battle.net: 4 of 5 done/);
+		expect(invalidate).toHaveBeenCalledTimes(1);
+
+		await answer(new Error('offline'));
+		expect(await screen.findByText(/4 of 5 max-level members up to date/)).toBeVisible();
+		expect(invalidate).toHaveBeenCalledTimes(2);
+		expect(calls).toHaveBeenCalledTimes(3);
+		expect(
+			screen.getByText(/Battle.net stopped answering, so some members are missing/)
+		).toBeVisible();
+	});
+
+	it('does not read the page again when no member could be looked up', async () => {
+		const { calls, answer } = lookups();
+		open();
+		await answer({ updated: 0, failed: 2, remaining: 4 });
+		await answer({ updated: 0, failed: 0, remaining: 4 });
+		expect(
+			await screen.findByText(
+				/2 members could not be loaded right now and will be tried again later/
+			)
+		).toBeVisible();
+		expect(screen.getByText(/1 of 5 max-level members up to date/)).toBeVisible();
+		expect(calls).toHaveBeenCalledTimes(2);
+		expect(invalidate).not.toHaveBeenCalled();
+	});
+
+	it('looks nobody up for a crawler, or when every member is up to date', async () => {
+		const { calls } = lookups();
+		render(Page, { props: { data: pageData([]) as never } });
+		vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+			'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+		);
+		render(Page, { props: { data: withChecked(1) } });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(calls).not.toHaveBeenCalled();
+		expect(screen.getByText(/1 of 5 max-level members up to date/)).toBeVisible();
+	});
 });
 
 describe('the guild leaderboard, with players', () => {

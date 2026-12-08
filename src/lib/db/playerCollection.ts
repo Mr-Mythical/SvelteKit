@@ -4,16 +4,17 @@
  * character sitemap. Hidden characters (character_hidden) never show up in
  * "played with" lists or the sitemap.
  */
-import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import {
 	collectorState,
 	knownCharacters,
 	leaderboardRunMembers,
-	leaderboardRuns
+	leaderboardRuns,
+	sitemapList
 } from './userSchema';
-import { dbOperation, statementChunks } from './_helpers';
-import type { CharacterKey, UserDb } from './characterSnapshots';
+import { dbOperation, rowsOf, statementChunks } from './_helpers';
+import type { CharacterKey, UserDb, UserDbOrTx } from './characterSnapshots';
 import type { LeaderboardRun } from '$lib/server/leaderboards';
 import { specById } from '$lib/data/specIds';
 
@@ -54,10 +55,79 @@ export function saveCollectorState(region: string, state: CollectorState): Promi
 export const hiddenFilter = (region: unknown, realm: unknown, name: unknown) =>
 	sql`not exists (select 1 from character_hidden h where h.region = ${region} and h.realm = ${realm} and h.name = ${name})`;
 
+/** A character as a guild roster or a leaderboard lists it. */
+export interface SeenCharacter {
+	realm: string;
+	/** Lowercase. */
+	name: string;
+	/** With Battle.net's capitalisation. */
+	displayName: string;
+	/** Null when the source doesn't say: the stored value stays. */
+	className: string | null;
+	specName: string | null;
+	level: number | null;
+}
+
+/** A stored character's `last_seen_at` is written again once it is this old. */
+export const SEEN_AGAIN_MS = 30 * 24 * 60 * 60 * 1000;
+
 /**
- * Store runs (each once, however many realm leaderboards list it) and their
- * members, and add or refresh every member in known_characters.
- * Returns how many characters were seen.
+ * Add characters a roster or a leaderboard lists to known_characters, and
+ * update the stored ones whose name, class, spec or level changed. Every
+ * other character is left as it is: `last_seen_at` moves only once it is
+ * SEEN_AGAIN_MS old. Rosters and leaderboards list the same characters day
+ * after day, and writing every row again each time (with its entry in each
+ * index) was most of what the database wrote.
+ *
+ * `characters` holds each character once.
+ */
+export function saveSeenCharacters(
+	region: string,
+	characters: SeenCharacter[],
+	now: Date,
+	db: UserDbOrTx = getUserDb()
+): Promise<void> {
+	return dbOperation('saveSeenCharacters', async () => {
+		// Times are stored without a zone, in UTC; the cast drops the Z.
+		const seenAt = sql`${now.toISOString()}::timestamp`;
+		const seenBefore = sql`${new Date(now.getTime() - SEEN_AGAIN_MS).toISOString()}::timestamp`;
+		for (const chunk of statementChunks(characters)) {
+			const values = chunk.map(
+				(c) =>
+					sql`(${c.realm}, ${c.name}, ${c.displayName}, ${c.className}, ${c.specName}, ${c.level}::int)`
+			);
+			await db.execute(sql`
+				insert into known_characters as kc
+					(region, realm, name, display_name, class_name, spec_name, level, last_seen_at)
+				select ${region}, seen.realm, seen.name, seen.display_name, seen.class_name,
+					seen.spec_name, seen.level, ${seenAt}
+				from (values ${sql.join(values, sql`, `)})
+					as seen (realm, name, display_name, class_name, spec_name, level)
+				left join known_characters old
+					on old.region = ${region} and old.realm = seen.realm and old.name = seen.name
+				where old.name is null
+					or old.display_name <> seen.display_name
+					or old.class_name is distinct from coalesce(seen.class_name, old.class_name)
+					or old.spec_name is distinct from coalesce(seen.spec_name, old.spec_name)
+					or old.level is distinct from coalesce(seen.level, old.level)
+					or old.last_seen_at < ${seenBefore}
+				on conflict (region, realm, name) do update set
+					display_name = excluded.display_name,
+					class_name = coalesce(excluded.class_name, kc.class_name),
+					spec_name = coalesce(excluded.spec_name, kc.spec_name),
+					level = coalesce(excluded.level, kc.level),
+					last_seen_at = excluded.last_seen_at
+			`);
+		}
+	});
+}
+
+/**
+ * Store the runs of a leaderboard that are not stored yet (each once, however
+ * many realm leaderboards list it), with their members, and add or update
+ * those members in known_characters. A leaderboard is read again every few
+ * hours and most of it is stored by then: those runs and their members are
+ * only looked up, not written again. Returns how many characters the runs list.
  */
 export function saveLeaderboardRuns(
 	region: string,
@@ -70,12 +140,80 @@ export function saveLeaderboardRuns(
 		const runKey = (dungeonId: number, completedAt: Date, durationMs: number) =>
 			`${dungeonId}/${completedAt.getTime()}/${durationMs}`;
 
-		// One row per run: a statement may not update the same row twice.
-		const unique = new Map<string, LeaderboardRun>();
-		for (const run of runs) unique.set(runKey(run.dungeonId, run.completedAt, run.durationMs), run);
-		const allRuns = [...unique.values()];
+		// One entry per run, and per member of it.
+		type Member = SeenCharacter & { specId: number | null };
+		const wanted = new Map<string, { run: LeaderboardRun; members: Map<string, Member> }>();
+		const everyone = new Set<string>();
+		for (const run of runs) {
+			const members = new Map<string, Member>();
+			for (const m of run.members) {
+				const realm = m.realmSlug.toLowerCase();
+				const name = m.name.toLowerCase();
+				const spec = specById(m.specId);
+				members.set(`${realm}/${name}`, {
+					realm,
+					name,
+					displayName: m.name,
+					className: spec?.className ?? null,
+					specName: spec?.specName ?? null,
+					level: null,
+					specId: m.specId
+				});
+				everyone.add(`${realm}/${name}`);
+			}
+			wanted.set(runKey(run.dungeonId, run.completedAt, run.durationMs), { run, members });
+		}
+		const entries = [...wanted.entries()];
 
-		const runRows = allRuns.map((run) => ({
+		// What is stored: each run's id, and how many members are stored with it.
+		const stored = new Map<string, { id: number; members: number }>();
+		const lookups = entries.map(([, { run }], n) => ({
+			n,
+			dungeonId: run.dungeonId,
+			completedAt: run.completedAt.toISOString(),
+			durationMs: run.durationMs
+		}));
+		for (const chunk of statementChunks(lookups)) {
+			const values = chunk.map(
+				(r) =>
+					sql`(${r.n}::int, ${r.dungeonId}::int, ${r.completedAt}::timestamp, ${r.durationMs}::int)`
+			);
+			const found = rowsOf<{ n: number; id: number; members: number }>(
+				await db.execute(sql`
+					select wanted.n, r.id,
+						(select count(*)::int from leaderboard_run_members m where m.run_id = r.id) as members
+					from (values ${sql.join(values, sql`, `)})
+						as wanted (n, dungeon_id, completed_at, duration_ms)
+					join leaderboard_runs r on r.region = ${region}
+						and r.dungeon_id = wanted.dungeon_id
+						and r.completed_at = wanted.completed_at
+						and r.duration_ms = wanted.duration_ms
+				`)
+			);
+			for (const row of found) {
+				stored.set(entries[Number(row.n)][0], { id: Number(row.id), members: Number(row.members) });
+			}
+		}
+
+		// New runs, and stored runs that miss members (a call that stopped half way).
+		const fresh = entries.filter(([key]) => !stored.has(key));
+		const incomplete = entries.filter(([key, { members }]) => {
+			const run = stored.get(key);
+			return run !== undefined && run.members < members.size;
+		});
+		const toStore = [...fresh, ...incomplete];
+		if (toStore.length === 0) return everyone.size;
+
+		// Characters before members, so a stored member always has its character row.
+		const seen = new Map<string, SeenCharacter>();
+		for (const [, { members }] of toStore) {
+			for (const [id, { specId: _specId, ...character }] of members) seen.set(id, character);
+		}
+		await saveSeenCharacters(region, [...seen.values()], now, db);
+
+		const ids = new Map<string, number>();
+		for (const [key] of incomplete) ids.set(key, stored.get(key)!.id);
+		const runRows = fresh.map(([, { run }]) => ({
 			region,
 			period,
 			dungeonId: run.dungeonId,
@@ -83,10 +221,9 @@ export function saveLeaderboardRuns(
 			durationMs: run.durationMs,
 			completedAt: run.completedAt
 		}));
-
-		const ids = new Map<string, number>();
 		for (const chunk of statementChunks(runRows)) {
-			const stored = await db
+			// Another call may have stored a run in the meantime: its id is still needed.
+			const added = await db
 				.insert(leaderboardRuns)
 				.values(chunk)
 				.onConflictDoUpdate({
@@ -104,53 +241,22 @@ export function saveLeaderboardRuns(
 					completedAt: leaderboardRuns.completedAt,
 					durationMs: leaderboardRuns.durationMs
 				});
-			for (const row of stored)
+			for (const row of added)
 				ids.set(runKey(row.dungeonId, row.completedAt, row.durationMs), row.id);
 		}
 
-		const members = new Map<string, typeof leaderboardRunMembers.$inferInsert>();
-		const seen = new Map<string, typeof knownCharacters.$inferInsert>();
-		for (const [key, run] of unique) {
+		const memberRows: (typeof leaderboardRunMembers.$inferInsert)[] = [];
+		for (const [key, { members }] of toStore) {
 			const runId = ids.get(key);
 			if (runId === undefined) continue;
-			for (const m of run.members) {
-				const realm = m.realmSlug.toLowerCase();
-				const name = m.name.toLowerCase();
-				members.set(`${runId}/${realm}/${name}`, { runId, region, realm, name, specId: m.specId });
-				const spec = specById(m.specId);
-				seen.set(`${realm}/${name}`, {
-					region,
-					realm,
-					name,
-					displayName: m.name,
-					className: spec?.className ?? null,
-					specName: spec?.specName ?? null,
-					lastSeenAt: now
-				});
+			for (const m of members.values()) {
+				memberRows.push({ runId, region, realm: m.realm, name: m.name, specId: m.specId });
 			}
 		}
-
-		const memberRows = [...members.values()];
 		for (const chunk of statementChunks(memberRows)) {
 			await db.insert(leaderboardRunMembers).values(chunk).onConflictDoNothing();
 		}
-
-		const characterRows = [...seen.values()];
-		for (const chunk of statementChunks(characterRows)) {
-			await db
-				.insert(knownCharacters)
-				.values(chunk)
-				.onConflictDoUpdate({
-					target: [knownCharacters.region, knownCharacters.realm, knownCharacters.name],
-					set: {
-						displayName: sql`excluded.display_name`,
-						className: sql`coalesce(excluded.class_name, ${knownCharacters.className})`,
-						specName: sql`coalesce(excluded.spec_name, ${knownCharacters.specName})`,
-						lastSeenAt: sql`excluded.last_seen_at`
-					}
-				});
-		}
-		return characterRows.length;
+		return everyone.size;
 	});
 }
 
@@ -161,28 +267,42 @@ export function pruneLeaderboardRuns(before: Date): Promise<void> {
 	});
 }
 
-/** Characters whose score is missing or older than `staleBefore`, oldest first. */
+/**
+ * Characters whose score is missing or older than `staleBefore`: the ones
+ * never looked up first, then the oldest scores.
+ *
+ * Two reads that each follow the (region, score_at) index and stop at the
+ * limit. One query ordered "missing first, then oldest, then by name" could
+ * not use that index for its order, so every call collected and sorted all
+ * of a region's due characters to return a few dozen.
+ */
 export function charactersDueScore(
 	region: string,
 	staleBefore: Date,
 	limit: number
 ): Promise<CharacterKey[]> {
 	return dbOperation('charactersDueScore', async () => {
-		return getUserDb()
-			.select({
-				region: knownCharacters.region,
-				realm: knownCharacters.realm,
-				name: knownCharacters.name
-			})
+		const db = getUserDb();
+		const key = {
+			region: knownCharacters.region,
+			realm: knownCharacters.realm,
+			name: knownCharacters.name
+		};
+		// Both reads are ordered by the indexed column, so neither is planned as a scan of the table.
+		const unscored = await db
+			.select(key)
 			.from(knownCharacters)
-			.where(
-				and(
-					eq(knownCharacters.region, region),
-					or(isNull(knownCharacters.scoreAt), lt(knownCharacters.scoreAt, staleBefore))
-				)
-			)
-			.orderBy(sql`${knownCharacters.scoreAt} asc nulls first`, asc(knownCharacters.name))
+			.where(and(eq(knownCharacters.region, region), isNull(knownCharacters.scoreAt)))
+			.orderBy(asc(knownCharacters.scoreAt))
 			.limit(limit);
+		if (unscored.length >= limit) return unscored;
+		const stale = await db
+			.select(key)
+			.from(knownCharacters)
+			.where(and(eq(knownCharacters.region, region), lt(knownCharacters.scoreAt, staleBefore)))
+			.orderBy(asc(knownCharacters.scoreAt))
+			.limit(limit - unscored.length);
+		return [...unscored, ...stale];
 	});
 }
 
@@ -250,32 +370,42 @@ export interface PlayedWith {
 	runs: number;
 }
 
-/** Characters who shared the most leaderboard runs with this one. */
+/**
+ * Characters who shared the most leaderboard runs with this one.
+ *
+ * Shared runs are counted first, and names and classes are read for the few
+ * results only: joined before the count, every member of every shared run
+ * was looked up in known_characters.
+ */
 export function playedWith(key: CharacterKey, limit = 6): Promise<PlayedWith[]> {
 	return dbOperation('playedWith', async () => {
 		const result = await getUserDb().execute(sql`
-			select m2.realm, m2.name,
-				coalesce(kc.display_name, m2.name) as display_name,
+			select mates.realm, mates.name,
+				coalesce(kc.display_name, mates.name) as display_name,
 				kc.class_name,
-				count(*)::int as runs
-			from ${leaderboardRunMembers} m1
-			join ${leaderboardRunMembers} m2
-				on m2.run_id = m1.run_id and not (m2.realm = m1.realm and m2.name = m1.name)
+				mates.runs
+			from (
+				select m2.region, m2.realm, m2.name, count(*)::int as runs
+				from ${leaderboardRunMembers} m1
+				join ${leaderboardRunMembers} m2
+					on m2.run_id = m1.run_id and not (m2.realm = m1.realm and m2.name = m1.name)
+				where m1.region = ${key.region} and m1.realm = ${key.realm} and m1.name = ${key.name}
+					and ${hiddenFilter(sql`m2.region`, sql`m2.realm`, sql`m2.name`)}
+				group by m2.region, m2.realm, m2.name
+				order by runs desc, m2.name asc, m2.realm asc
+				limit ${limit}
+			) mates
 			left join ${knownCharacters} kc
-				on kc.region = m2.region and kc.realm = m2.realm and kc.name = m2.name
-			where m1.region = ${key.region} and m1.realm = ${key.realm} and m1.name = ${key.name}
-				and ${hiddenFilter(sql`m2.region`, sql`m2.realm`, sql`m2.name`)}
-			group by m2.realm, m2.name, kc.display_name, kc.class_name
-			order by runs desc, m2.name asc
-			limit ${limit}
+				on kc.region = mates.region and kc.realm = mates.realm and kc.name = mates.name
+			order by mates.runs desc, mates.name asc, mates.realm asc
 		`);
-		const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as {
+		const rows = rowsOf<{
 			realm: string;
 			name: string;
 			display_name: string;
 			class_name: string | null;
 			runs: number;
-		}[];
+		}>(result);
 		return rows.map((r) => ({
 			realm: r.realm,
 			name: r.name,
@@ -293,41 +423,161 @@ export interface SitemapCharacter {
 	scoreAt: Date | null;
 }
 
+/** The sitemap's stored list is built again once it is this old. */
+export const SITEMAP_LIST_MS = 24 * 60 * 60 * 1000;
+/** The key of the lock that lets one build of the list run at a time; any number. */
+const SITEMAP_LIST_LOCK = 7_418_205;
+
 const sitemapWhere = () =>
 	and(
 		sql`${knownCharacters.score} > 0`,
 		hiddenFilter(knownCharacters.region, knownCharacters.realm, knownCharacters.name)
 	);
 
-export function countSitemapCharacters(): Promise<number> {
-	return dbOperation('countSitemapCharacters', async () => {
-		const [row] = await getUserDb()
-			.select({ n: sql<number>`count(*)::int` })
-			.from(knownCharacters)
-			.where(sitemapWhere());
-		return Number(row?.n ?? 0);
+/** Whether the stored list was built for `cap` characters and less than SITEMAP_LIST_MS ago. */
+async function sitemapListIsCurrent(cap: number, now: Date, db: UserDbOrTx): Promise<boolean> {
+	const [first] = await db
+		.select({ builtAt: sitemapList.builtAt, cap: sitemapList.cap })
+		.from(sitemapList)
+		.where(eq(sitemapList.position, 1));
+	return (
+		first !== undefined &&
+		first.cap === cap &&
+		now.getTime() - first.builtAt.getTime() < SITEMAP_LIST_MS
+	);
+}
+
+/**
+ * Build the stored list again unless it is current: the `cap` highest-scored
+ * visible characters, in order. Choosing them reads all of known_characters,
+ * which is why it happens here, once a day, and not for every sitemap file a
+ * crawler asks for.
+ */
+async function refreshSitemapList(cap: number, now: Date, db: UserDb): Promise<void> {
+	if (await sitemapListIsCurrent(cap, now, db)) return;
+	await db.transaction(async (tx) => {
+		// One build at a time: a second request waits here, then finds the list current.
+		await tx.execute(sql`select pg_advisory_xact_lock(${SITEMAP_LIST_LOCK}::bigint)`);
+		if (await sitemapListIsCurrent(cap, now, tx)) return;
+		// Every row; the condition is for databases set up to refuse a delete without one.
+		await tx.delete(sitemapList).where(gt(sitemapList.position, 0));
+		// Times are stored without a zone, in UTC; the cast drops the Z.
+		await tx.execute(sql`
+			insert into sitemap_characters (position, region, realm, name, score_at, built_at, cap)
+			select row_number() over (order by top.score desc, top.region, top.realm, top.name),
+				top.region, top.realm, top.name, top.score_at,
+				${now.toISOString()}::timestamp, ${cap}::int
+			from (
+				select kc.region, kc.realm, kc.name, kc.score, kc.score_at
+				from known_characters kc
+				where kc.score > 0 and ${hiddenFilter(sql`kc.region`, sql`kc.realm`, sql`kc.name`)}
+				order by kc.score desc, kc.region, kc.realm, kc.name
+				limit ${cap}::int
+			) top
+		`);
 	});
 }
 
-/** Highest scores first, so a capped sitemap keeps the most searched players. */
-export function sitemapCharacters(offset: number, limit: number): Promise<SitemapCharacter[]> {
+/**
+ * Answer from the stored list, built again first when it is due. The list
+ * saves reads and the sitemap does not depend on it: when it cannot be used
+ * (its table is added by migration 0017), `direct` answers from the characters
+ * themselves, as the sitemap did before.
+ */
+async function fromSitemapList<T>(
+	cap: number,
+	now: Date,
+	listed: (db: UserDb) => Promise<T>,
+	direct: (db: UserDb) => Promise<T>
+): Promise<T> {
+	const db = getUserDb();
+	try {
+		await refreshSitemapList(cap, now, db);
+		return await listed(db);
+	} catch (error) {
+		console.error('[db] sitemap list failed, reading known_characters instead:', error);
+		return direct(db);
+	}
+}
+
+/** How many characters the sitemap lists: at most `cap`, the highest scores. */
+export function countSitemapCharacters(cap: number, now: Date = new Date()): Promise<number> {
+	return dbOperation('countSitemapCharacters', async () => {
+		if (cap <= 0) return 0;
+		return fromSitemapList(
+			cap,
+			now,
+			async (db) => {
+				const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(sitemapList);
+				return Number(row?.n ?? 0);
+			},
+			async (db) => {
+				// Counted up to the cap and no further.
+				const capped = db
+					.select({ region: knownCharacters.region })
+					.from(knownCharacters)
+					.where(sitemapWhere())
+					.limit(cap)
+					.as('capped');
+				const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(capped);
+				return Number(row?.n ?? 0);
+			}
+		);
+	});
+}
+
+/**
+ * `limit` characters of the sitemap after the first `offset`, highest scores
+ * first, so a capped sitemap keeps the most searched players. A character
+ * hidden since the list was built is left out at once.
+ */
+export function sitemapCharacters(
+	offset: number,
+	limit: number,
+	cap: number,
+	now: Date = new Date()
+): Promise<SitemapCharacter[]> {
 	return dbOperation('sitemapCharacters', async () => {
-		return getUserDb()
-			.select({
-				region: knownCharacters.region,
-				realm: knownCharacters.realm,
-				name: knownCharacters.name,
-				scoreAt: knownCharacters.scoreAt
-			})
-			.from(knownCharacters)
-			.where(sitemapWhere())
-			.orderBy(
-				sql`${knownCharacters.score} desc`,
-				asc(knownCharacters.region),
-				asc(knownCharacters.realm),
-				asc(knownCharacters.name)
-			)
-			.offset(offset)
-			.limit(limit);
+		if (limit <= 0 || offset >= cap) return [];
+		const last = Math.min(cap, offset + limit);
+		return fromSitemapList(
+			cap,
+			now,
+			(db) =>
+				db
+					.select({
+						region: sitemapList.region,
+						realm: sitemapList.realm,
+						name: sitemapList.name,
+						scoreAt: sitemapList.scoreAt
+					})
+					.from(sitemapList)
+					.where(
+						and(
+							gt(sitemapList.position, offset),
+							lte(sitemapList.position, last),
+							hiddenFilter(sitemapList.region, sitemapList.realm, sitemapList.name)
+						)
+					)
+					.orderBy(asc(sitemapList.position)),
+			(db) =>
+				db
+					.select({
+						region: knownCharacters.region,
+						realm: knownCharacters.realm,
+						name: knownCharacters.name,
+						scoreAt: knownCharacters.scoreAt
+					})
+					.from(knownCharacters)
+					.where(sitemapWhere())
+					.orderBy(
+						sql`${knownCharacters.score} desc`,
+						asc(knownCharacters.region),
+						asc(knownCharacters.realm),
+						asc(knownCharacters.name)
+					)
+					.offset(offset)
+					.limit(last - offset)
+		);
 	});
 }

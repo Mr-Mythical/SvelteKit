@@ -44,6 +44,36 @@ One Postgres database (`DATABASE_USER_URL`) holds both domains:
 
 Both accessors use the shared `createDrizzlePostgres` factory in `src/lib/db/connection.ts`. Drizzle kit config is [`drizzle.config.ts`](drizzle.config.ts) (both schemas); migrations live under `drizzle/user/`.
 
+### Row level security
+
+Every table has row level security on, with no policies. The site connects with `DATABASE_USER_URL` as the role that owns the tables, and row level security does not hold an owner back. Any other role, such as the `anon` and `authenticated` roles of Supabase's Data API, gets no rows and can change none. Nothing in the site uses the Data API.
+
+Apply `drizzle/user/0016_enable_row_level_security.sql` as the role that owns the tables. Its header has a query that shows the owner and how to undo the change for a table. A new table needs `.enableRLS()` in its definition (the four Auth.js tables are marked below their definitions in `userSchema.ts`, because the Auth.js adapter needs their full type).
+
+### Keeping reads and writes small
+
+Most of the database's disk IO went to a few statements. They are written so that data which did not change is not written again, and so that a read touches only the rows it returns:
+
+- **Guild rosters** (`saveGuildRoster`) — the fetched roster is compared with the stored one (`$lib/calculations/rosterChanges`) and only members who joined, left or changed name, class, level or rank are written. Most of a roster is the same every day.
+- **Known characters** (`saveSeenCharacters`) — rosters and leaderboards list the same characters day after day. A character is written only when it is new or its name, class, spec or level changed; `last_seen_at` moves once it is 30 days old (`SEEN_AGAIN_MS`), so it is exact to within a month.
+- **Leaderboard crawls** (`saveLeaderboardRuns`) — a crawl first asks which of a leaderboard's runs are stored, and writes only the new runs, their members and those members' characters. A stored run that is missing members (a call that stopped half way) gets them on the next crawl.
+- **Guild page** (`getGuildMemberRows`) — scores, runs and the week's row are read for max-level members only; members below max level come from the roster alone. While a visitor's browser looks members up, the page data is read again after the first batch, then at most every 10 seconds, and once at the end; the progress line counts the batches in between.
+- **"Played with"** (`playedWith`) — shared runs are counted first, and names and classes are read for the six results only.
+- **Score queue** (`charactersDueScore`) — two reads that follow the `(region, score_at)` index and stop at the limit: characters never looked up, then the oldest scores.
+- **Character sitemap** — read from a stored list, see [Player collection](#player-collection).
+- **Crawlers** — a crawler's visit to a guild page does not count as a view (views keep a guild in the scheduled refresh), and a crawler is served a stored copy of a character up to a day old, where a person's visit fetches a copy older than 30 minutes again.
+
+Apply `drizzle/user/0015_drop_unneeded_indexes.sql` (three indexes the site does not need; its header says why for each and has a query to check them on the live database) and `drizzle/user/0017_sitemap_list.sql`. The site works before and after each of them.
+
+Before adding an index, check the plan of the query it is for with `explain (analyze, buffers)` on data of a realistic size: every index on `known_characters` and `guild_members` is written on most updates of those tables. To see what the live database spends its IO on, read `pg_stat_statements` twice, some hours or a day apart, and compare:
+
+```sql
+select calls, shared_blks_read, shared_blks_dirtied, shared_blks_written, left(query, 100) as query
+from pg_stat_statements
+order by shared_blks_read + shared_blks_dirtied desc
+limit 25;
+```
+
 ## Layout conventions
 
 - **`src/routes/api/*`** — server endpoints. Per-fight WCL endpoints (`cast-events`, `damage-events`, `healing-events`, `boss-events`, `death-events`) all funnel through `handleWclFightRequest` in `$lib/server/wclGraphQL`. Aggregate / DB-backed endpoints use `handleApiError(scope, error, clientMessage, status?)` from `$lib/server/logger`.
@@ -120,6 +150,7 @@ Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with th
 1. Apply `drizzle/user/0011_add_player_collection.sql`.
 2. Set `COLLECTOR_SECRET` (any long random string). `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET` must already be set.
 3. Optional: `CHARACTER_SITEMAP_MAX` (default 5000, `0` turns the character sitemap off). Each first crawl of a character page makes several Battle.net calls, so raise it slowly.
+4. Apply `drizzle/user/0017_sitemap_list.sql`. The character sitemap lists the highest scores, and finding them reads all of `known_characters`. With this table the site does that once a day and keeps the list (`sitemap_characters`, as many rows as `CHARACTER_SITEMAP_MAX`); a sitemap file is read from the list. A changed `CHARACTER_SITEMAP_MAX` builds the list again at the next request, and a character hidden since the list was built is left out at once. Without the table every sitemap request reads `known_characters` itself, and the log says so.
 
 Schedule two jobs per region, each repeated while the response has `"remaining": true` (the [scheduled jobs](#scheduled-jobs) workflow runs both every 3 hours):
 
@@ -149,7 +180,7 @@ while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/guilds?region=eu" | grep -q '"remaining":true'; do sleep 2; done
 ```
 
-It covers guilds viewed in the last 14 days and guilds posted to Discord, oldest roster first. Rosters are fetched again after a day (after an hour when Battle.net fails); members are looked up again after 4 hours and after every weekly reset, and a failed lookup is tried again after 30 minutes. Each call spends at most 30 Battle.net requests (`&budget=` up to 40, for the Workers free plan's 50 subrequests). Guild pages are listed in `/sitemaps/guilds.xml` (up to 5000).
+It covers guilds a person viewed in the last 14 days (a crawler's visit does not count) and guilds posted to Discord, oldest roster first. Rosters are fetched again after a day (after an hour when Battle.net fails); members are looked up again after 4 hours and after every weekly reset, and a failed lookup is tried again after 30 minutes. Each call spends at most 30 Battle.net requests (`&budget=` up to 40, for the Workers free plan's 50 subrequests). Guild pages are listed in `/sitemaps/guilds.xml` (up to 5000).
 
 ## Weekly gains
 

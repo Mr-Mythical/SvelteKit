@@ -4,10 +4,12 @@ import { characterPath, currentRaidSummaries } from '$lib/calculations/character
 import { RAIDS, bossGuidePath, currentSeasonBosses } from '$lib/types/bossData';
 import {
 	characterKeyFrom,
+	CRAWLER_FRESH_FOR_MS,
 	loadCharacterProfile,
 	REFRESH_AFTER_MS,
 	type CharacterProfileData
 } from '$lib/server/characterProfile';
+import { isBotUserAgent } from '$lib/bots';
 import { getCharacterViewer, ownsCharacter } from '$lib/server/characterViewer';
 import { loadCharacterCommunity } from '$lib/server/characterCommunity';
 import { getCharacterSnapshot, setCharacterHidden } from '$lib/db/characterSnapshots';
@@ -56,7 +58,8 @@ export const load: PageServerLoad = async (event) => {
 
 	let profile;
 	try {
-		profile = await loadCharacterProfile(key);
+		const crawler = isBotUserAgent(event.request.headers.get('user-agent'));
+		profile = await loadCharacterProfile(key, crawler ? { freshForMs: CRAWLER_FRESH_FOR_MS } : {});
 	} catch (err) {
 		console.error('[character] load failed:', err);
 		error(502, UNAVAILABLE);

@@ -7,7 +7,8 @@ const profileData = vi.hoisted(() => ({
 		name: name.toLowerCase()
 	}),
 	loadCharacterProfile: vi.fn(),
-	REFRESH_AFTER_MS: 300_000
+	REFRESH_AFTER_MS: 300_000,
+	CRAWLER_FRESH_FOR_MS: 86_400_000
 }));
 const viewers = vi.hoisted(() => ({ getCharacterViewer: vi.fn(), ownsCharacter: vi.fn() }));
 const community = vi.hoisted(() => ({ loadCharacterCommunity: vi.fn() }));
@@ -62,11 +63,16 @@ function viewer(changes: Record<string, unknown> = {}) {
 	};
 }
 
-function call(session: unknown = null) {
-	const path = '/character/eu/tarren-mill/ünï';
+const BROWSER =
+	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
+const CRAWLER = 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)';
+
+function call(session: unknown = null, userAgent: string | null = BROWSER) {
+	const url = new URL('https://mrmythical.com/character/eu/tarren-mill/ünï');
 	return load({
 		params: { region: 'eu', realm: 'tarren-mill', name: 'ünï' },
-		url: new URL(`https://mrmythical.com${path}`),
+		url,
+		request: new Request(url, { headers: userAgent ? { 'user-agent': userAgent } : {} }),
 		platform: undefined,
 		parent: async () => ({ session })
 	} as unknown as Event) as Promise<Record<string, unknown>>;
@@ -142,5 +148,23 @@ describe('the character page, loading the account it is on', () => {
 			'account lookup failed',
 			expect.any(Error)
 		);
+	});
+});
+
+describe('the character page, deciding how old a stored copy may be', () => {
+	it('fetches for a person as usual', async () => {
+		await call();
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, {});
+	});
+
+	it('lets a crawler have a copy up to a day old', async () => {
+		const data = await call(null, CRAWLER);
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { freshForMs: 86_400_000 });
+		expect(data.profile).toBeDefined();
+	});
+
+	it('treats a request that does not say what sent it as a crawler', async () => {
+		await call(null, null);
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { freshForMs: 86_400_000 });
 	});
 });

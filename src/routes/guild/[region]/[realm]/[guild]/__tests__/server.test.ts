@@ -62,11 +62,16 @@ function member(name: string, displayName: string, level = 90) {
 	};
 }
 
-function call(session: unknown = null) {
+const BROWSER =
+	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
+const CRAWLER = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+
+function call(session: unknown = null, userAgent: string | null = BROWSER) {
 	const url = new URL('https://mrmythical.com/guild/eu/tarren-mill/pugs-anonymous');
 	return load({
 		params: { region: 'eu', realm: 'tarren-mill', guild: 'pugs-anonymous' },
 		url,
+		request: new Request(url, { headers: userAgent ? { 'user-agent': userAgent } : {} }),
 		depends: vi.fn(),
 		platform: undefined,
 		parent: async () => ({ session })
@@ -148,5 +153,41 @@ describe('the guild page, for a member who keeps their profile private', () => {
 		await call({ user: { id: 'u1' } });
 		// One lookup tells both who is listed and whether the viewer is left out.
 		expect(players.loadGuildPlayers).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('the guild page, counting a view', () => {
+	const viewedAgo = (ms: number) =>
+		service.loadGuild.mockResolvedValue({
+			kind: 'ok',
+			stale: false,
+			guild: {
+				name: 'Pugs Anonymous',
+				realmName: 'Tarren Mill',
+				faction: 'HORDE',
+				firstSeenAt: now,
+				lastViewedAt: new Date(Date.now() - ms)
+			}
+		});
+
+	it('records a person’s view, which keeps the guild in the scheduled refresh', async () => {
+		await call();
+		expect(guildsDb.touchGuild).toHaveBeenCalledTimes(1);
+		expect(guildsDb.touchGuild.mock.calls[0][0]).toEqual(key);
+	});
+
+	it('records one view an hour at most', async () => {
+		viewedAgo(10 * 60 * 1000);
+		await call();
+		expect(guildsDb.touchGuild).not.toHaveBeenCalled();
+	});
+
+	it('does not count a crawler, or a request that does not say what sent it', async () => {
+		const data = await call(null, CRAWLER);
+		await call(null, null);
+		expect(guildsDb.touchGuild).not.toHaveBeenCalled();
+		// The crawler still gets the whole page.
+		expect((data.view as { leaderboard: unknown[] }).leaderboard).toHaveLength(2);
+		expect(data.players).toEqual([PLAYER]);
 	});
 });

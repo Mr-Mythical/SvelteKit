@@ -36,6 +36,12 @@
 	const HERE_SHOWN = 6;
 	/** Refresh calls per visit: 20 members each, enough for a very large guild. */
 	const MAX_ROUNDS = 60;
+	/**
+	 * While members are looked up, the page data is read again after the first
+	 * batch, then at most this often, and once at the end. Every read loads the
+	 * whole roster, so a large guild is not read again after each batch of 20.
+	 */
+	const RELOAD_EVERY_MS = 10_000;
 
 	let showAll = $state(false);
 	let showAllPlayers = $state(false);
@@ -125,6 +131,9 @@
 	let filling = $state(false);
 	let failedLookups = $state(0);
 	let fillFailed = $state(false);
+	/** Members looked up since the page data was last read; the progress counts them. */
+	let lookedUpSince = $state(0);
+	const checked = $derived(Math.min(view.maxLevelCount, view.checkedCount + lookedUpSince));
 	/** Bumped to stop a running fill (another guild opened, or the page left). */
 	let fillRun = 0;
 
@@ -133,6 +142,15 @@
 		filling = true;
 		fillFailed = false;
 		failedLookups = 0;
+		lookedUpSince = 0;
+		let reloadedAt = 0;
+		/** Read the page data again, so the members looked up so far show. */
+		const reload = async () => {
+			await invalidate('app:guild');
+			if (run !== fillRun) return;
+			lookedUpSince = 0;
+			reloadedAt = Date.now();
+		};
 		try {
 			for (let round = 0; round < MAX_ROUNDS; round++) {
 				const response = await fetch('/api/guild/refresh', {
@@ -152,14 +170,21 @@
 				};
 				if (run !== fillRun) return;
 				failedLookups += progress.failed;
-				if (progress.updated > 0) await invalidate('app:guild');
-				if (run !== fillRun) return;
+				lookedUpSince += progress.updated;
 				if (progress.remaining === 0 || progress.updated + progress.failed === 0) break;
+				if (lookedUpSince > 0 && Date.now() - reloadedAt >= RELOAD_EVERY_MS) await reload();
+				if (run !== fillRun) return;
 			}
 		} catch (error) {
 			if (run !== fillRun) return;
 			logClientError('guild', 'member refresh failed', error);
 			fillFailed = true;
+		}
+		// However the lookups ended, show the members they did reach.
+		try {
+			if (lookedUpSince > 0) await reload();
+		} catch (error) {
+			if (run === fillRun) logClientError('guild', 'reload after member refresh failed', error);
 		} finally {
 			if (run === fillRun) filling = false;
 		}
@@ -183,6 +208,7 @@
 		untrack(() => {
 			showAll = false;
 			showAllPlayers = false;
+			lookedUpSince = 0;
 			if (data.view.pendingCount > 0 && !isBotUserAgent(navigator.userAgent)) {
 				void fill(data.key);
 			}
@@ -238,10 +264,10 @@
 		<div class="progress-block">
 			<p class="updated tabular" aria-live="polite">
 				{#if filling}
-					Looking up members on Battle.net: {fmt(view.checkedCount)} of {fmt(view.maxLevelCount)}
+					Looking up members on Battle.net: {fmt(checked)} of {fmt(view.maxLevelCount)}
 					done
 				{:else}
-					{fmt(view.checkedCount)} of {fmt(view.maxLevelCount)} max-level members up to date
+					{fmt(checked)} of {fmt(view.maxLevelCount)} max-level members up to date
 				{/if}
 				{#if data.stale}
 					· Battle.net did not respond, so this is the last saved roster
@@ -254,9 +280,9 @@
 					aria-label="Members looked up"
 					aria-valuemin={0}
 					aria-valuemax={view.maxLevelCount}
-					aria-valuenow={view.checkedCount}
+					aria-valuenow={checked}
 				>
-					<span style={`width: ${(view.checkedCount / view.maxLevelCount) * 100}%;`}></span>
+					<span style={`width: ${(checked / view.maxLevelCount) * 100}%;`}></span>
 				</div>
 			{/if}
 			{#if !filling && (fillFailed || failedLookups > 0)}

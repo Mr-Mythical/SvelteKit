@@ -7,7 +7,7 @@
 import { sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { knownCharacters, leaderboardRunMembers, leaderboardRuns } from './userSchema';
-import { dbOperation } from './_helpers';
+import { dbOperation, rowsOf } from './_helpers';
 import { hiddenFilter } from './playerCollection';
 import { SEASON_DUNGEONS } from '$lib/data/season';
 import { specById, specRole, type SpecRole } from '$lib/data/specIds';
@@ -82,7 +82,7 @@ export function topRunsSince(region: string, since: Date, limit: number): Promis
 			left join ${knownCharacters} kc
 				on kc.region = m.region and kc.realm = m.realm and kc.name = m.name
 		`);
-		const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as Row[];
+		const rows = rowsOf<Row>(result);
 
 		const runs = new Map<number, TopRun>();
 		for (const row of rows) {
