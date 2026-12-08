@@ -282,6 +282,16 @@ describe('Gradient Grinder, signed in', () => {
 		expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
 	});
 
+	it('says the profile shows the gradient under the BattleTag unless it is private', () => {
+		show(pageData({ account: account(roster) }));
+
+		const link = screen.getByRole('link', { name: 'Your profile' });
+		expect(link).toHaveAttribute('href', '/profile#public-profile');
+		expect(link.closest('p')).toHaveTextContent(
+			'Your profile shows it under your BattleTag, with your characters, unless you made the profile private.'
+		);
+	});
+
 	it('asks Battle.net for the scores that are due until none remain', async () => {
 		const answers = [
 			{ updated: 20, failed: 0, remaining: 7 },

@@ -45,7 +45,7 @@
 	);
 	const waiting = $derived(view.maxLevelCount - view.leaderboard.length - view.unscored.length);
 
-	// The players behind the members: accounts with a public profile.
+	// The players behind the members: every account that signed in, unless its profile is private.
 	interface PlayerRow extends GuildPlayer {
 		/** The gradient score as a share, or null while the colours are missing. */
 		gradient: number | null;
@@ -83,7 +83,6 @@
 		}
 		return byMember;
 	});
-	const listed = $derived(players.some((player) => player.you));
 
 	function gradientLabel(player: PlayerRow): string {
 		return `${player.battletag}: gradient score ${points(player.gradient ?? 0)} of 100`;
@@ -429,8 +428,8 @@
 			hours. Gains count from the reset, using the time Battle.net records for each key; a gain
 			marked "since" a day counts from then, because the member was first checked after they had
 			played. Characters whose owners hid their page are left out.{#if playerOf.size > 0}
-				{' '}A gradient bar marks a member whose player has a public profile here: it shows the
-				score colours all of that player's characters light, and opens the profile.{/if}
+				{' '}A gradient bar marks a member whose player signed in here: it shows the score colours
+				all of that player's characters light, and opens their profile.{/if}
 		</p>
 	</section>
 
@@ -551,32 +550,32 @@
 				</button>
 			{/if}
 		{:else}
-			<p class="empty">No player in this guild has made their profile public yet.</p>
+			<p class="empty">No player in this guild has a public profile here yet.</p>
 		{/if}
 
-		{#if !listed}
+		{#if !signedIn}
 			<div class="join">
-				{#if signedIn}
-					<p class="join-text">
-						In this guild? Make your profile public and you are listed here with your gradient.
-					</p>
-					<a class="btn" href="/profile#public-profile">Profile settings</a>
-				{:else}
-					<p class="join-text">
-						In this guild? Sign in with Battle.net and make your profile public, and you are listed
-						here with your gradient.
-					</p>
-					<button type="button" class="btn" onclick={startSignIn}>
-						<LogIn class="h-4 w-4" />
-						Sign in with Battle.net
-					</button>
-				{/if}
+				<p class="join-text">
+					In this guild? Sign in with Battle.net and you are listed here with your gradient. Your
+					profile is public unless you make it private.
+				</p>
+				<button type="button" class="btn" onclick={startSignIn}>
+					<LogIn class="h-4 w-4" />
+					Sign in with Battle.net
+				</button>
+			</div>
+		{:else if data.viewerPrivate}
+			<div class="join">
+				<p class="join-text">
+					Your profile is private, so your characters in this guild are not listed here.
+				</p>
+				<a class="btn" href="/profile#public-profile">Profile settings</a>
 			</div>
 		{/if}
 		<p class="footnote">
-			Only players who signed in here and made their profile public are listed, by their BattleTag.
-			A gradient is what all of a player's max-level characters light on Raider.IO's score colours,
-			in this guild or not; characters whose page they hid are left out. <a
+			Players who signed in here are listed by their BattleTag, unless they made their profile
+			private. A gradient is what all of a player's max-level characters light on Raider.IO's score
+			colours, in this guild or not; characters whose page they hid are left out. <a
 				class="inline-link"
 				href="/gradient">How a gradient is scored</a
 			>.

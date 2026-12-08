@@ -77,8 +77,8 @@
 			names, realms, classes, levels and guild ranks) and the members' scores and weekly score
 			changes. They are refreshed while the page is open, and every few hours for guilds viewed in
 			the last two weeks or posted to Discord. Hidden characters are left out. Members whose player
-			has made their profile public (see below) are also shown with that player's BattleTag and
-			gradient.
+			signed in here are also shown with that player's BattleTag and gradient, unless the player
+			made their profile private (see below).
 		</p>
 
 		<p class="mt-4">
@@ -93,16 +93,16 @@
 		<p class="mt-4">
 			When you sign in with Battle.net, we store your BattleTag, your Battle.net account ID, the
 			access tokens Battle.net issues, and the list of your max-level characters (name, realm,
-			level, class, race, faction and guild), so the site can show you your own characters. Your
-			profile (<code>/profile/…</code>) is private until you make it public on your profile page. A
-			public profile can be opened by anyone and shows your BattleTag, those characters with their
-			public Mythic+ scores, the guilds they are in, the main character you picked, the gradient
-			they make and, if you support the site, the supporter badge. Its link shows a preview image
-			with your BattleTag and gradient, and guild pages list you under Players next to your
-			characters in that guild. Characters whose page you hid are left out of all of it. While a
-			public profile is open, we look up its characters' scores the way a guild page does. Making
-			the profile private again removes it from these pages at once; a preview image that another
-			site or app has already saved can stay there for some time.
+			level, class, race, faction and guild), so the site can show you your own characters. Signing
+			in also gives you a profile (<code>/profile/…</code>), which is public unless you make it
+			private on your profile page. A public profile can be opened by anyone and shows your
+			BattleTag, those characters with their public Mythic+ scores, the guilds they are in, the main
+			character you picked, the gradient they make and, if you support the site, the supporter
+			badge. Its link shows a preview image with your BattleTag and gradient, and guild pages list
+			you under Players next to your characters in that guild. Characters whose page you hid are
+			left out of all of it. While a public profile is open, we look up its characters' scores the
+			way a guild page does. Making the profile private removes it from these pages at once; a
+			preview image that another site or app has already saved can stay there for some time.
 		</p>
 
 		<p class="mt-4">

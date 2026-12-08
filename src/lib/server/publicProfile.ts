@@ -1,8 +1,8 @@
 /**
  * A player's public profile: their BattleTag, the characters on their
- * Battle.net account and the gradient those make. Private until the player
- * turns it on; a private profile and one that does not exist look the same
- * to everyone but its owner.
+ * Battle.net account and the gradient those make. Public unless the player
+ * makes it private; a private profile and one that does not exist look the
+ * same to everyone but its owner.
  *
  * Characters whose page the owner hid are never part of it: not in the list,
  * not in the gradient and not in the guilds.
@@ -47,7 +47,7 @@ export interface PublicProfile {
 	battletag: string;
 	/** The page's own address: /profile/Thrall-1234. */
 	path: string;
-	/** False only for the owner looking at a profile they have not made public. */
+	/** False only for the owner looking at a profile they made private. */
 	public: boolean;
 	/** The viewer is the account's owner. */
 	owner: boolean;
@@ -122,7 +122,8 @@ export async function setProfileVisibility(
 ): Promise<OwnProfile | null> {
 	const profile = await ownProfile(userId);
 	if (!profile) return null;
-	await setUserPreference(userId, PUBLIC_PROFILE_PREFERENCE, makePublic ? true : null);
+	// The choice is stored either way, so it holds whatever the default is.
+	await setUserPreference(userId, PUBLIC_PROFILE_PREFERENCE, makePublic);
 	return { path: profile.path, public: makePublic };
 }
 

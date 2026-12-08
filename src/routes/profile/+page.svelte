@@ -63,7 +63,7 @@
 		}
 	}
 
-	// The public profile: private until the player turns it on.
+	// The public profile: public unless the player makes it private.
 	let savingVisibility = $state(false);
 	let visibilityFailed = $state(false);
 	let linkCopied = $state(false);
@@ -122,6 +122,8 @@
 			<p class="page-lede">
 				Sign in with Battle.net to see your characters with their Mythic+ scores, the teams you
 				saved and your guilds. They are also one click away in the menu at the top of every page.
+				Signing in also gives you a public profile under your BattleTag, which you can make private
+				here.
 			</p>
 			<div>
 				<Button
@@ -164,12 +166,13 @@
 					<p class="body">
 						{#if own.public}
 							Your profile is public. Anyone with the link sees your BattleTag, your max-level
-							characters with their scores and your gradient, and your gradient shows next to your
-							characters on their guild pages.
+							characters with their scores and your gradient, and guild pages list you with your
+							characters there. Characters whose page you hid stay out of it. Make it private and
+							only you can open it.
 						{:else}
-							Your profile is private: only you can open it. Make it public to share your characters
-							and your gradient under your BattleTag, and to show your gradient next to your
-							characters on their guild pages. Characters whose page you hid stay out of it.
+							Your profile is private: only you can open it, and guild pages don't list you. Make it
+							public to share your characters and your gradient under your BattleTag. Characters
+							whose page you hid stay out of it.
 						{/if}
 					</p>
 					{#if visibilityFailed}

@@ -1,7 +1,8 @@
 /**
- * Public profiles in the database. A profile is public while its player's
- * preferences say so (PUBLIC_PROFILE_PREFERENCE in user_profiles.preferences);
- * nothing else marks it, so no table changes with the setting.
+ * Public profiles in the database. A profile is public unless its player's
+ * preferences say otherwise (PUBLIC_PROFILE_PREFERENCE in
+ * user_profiles.preferences); nothing else marks it, so no table changes with
+ * the setting.
  *
  * Characters are matched to guild rosters by Battle.net's own spelling of the
  * name, which both the roster and the account's character list carry. That
@@ -11,7 +12,6 @@
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { characterHidden, guildMembers, userCharacters, userProfiles } from './userSchema';
-import { hiddenFilter } from './playerCollection';
 import { dbOperation, statementChunks } from './_helpers';
 import type { CharacterKey, UserDb } from './characterSnapshots';
 import type { GuildKey } from '$lib/calculations/guildView';
@@ -115,9 +115,15 @@ export interface PlayerCharacterRow {
 }
 
 /**
+ * A public profile, as `isPublicProfile` reads the same preferences: every
+ * profile but one whose player stored `false`.
+ */
+const profileIsPublic = sql`(${userProfiles.preferences} -> ${PUBLIC_PROFILE_PREFERENCE}::text) is distinct from 'false'::jsonb`;
+
+/**
  * Every character of the accounts that have a public profile and a character
- * on this guild's roster that is not hidden. Their other characters can still
- * be hidden ones: the caller takes those out.
+ * on this guild's roster. Some of those characters can be hidden ones: the
+ * caller takes them out.
  */
 export function guildPlayerCharacters(
 	key: GuildKey,
@@ -141,7 +147,7 @@ export function guildPlayerCharacters(
 					eq(guildMembers.region, key.region),
 					eq(guildMembers.guildRealm, key.realm),
 					eq(guildMembers.guildSlug, key.slug),
-					sql`${userProfiles.preferences} ->> ${PUBLIC_PROFILE_PREFERENCE} = 'true'`
+					profileIsPublic
 				)
 			);
 		const rows = await db

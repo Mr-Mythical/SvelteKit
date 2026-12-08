@@ -399,13 +399,14 @@
 				<p class="body">
 					Your characters make a gradient too. <a class="inline-link" href="/gradient"
 						>See yours on Gradient Grinder</a
-					>, or
-					<a class="inline-link" href="/profile#public-profile">make your own profile public</a>.
+					>, or find
+					<a class="inline-link" href="/profile#public-profile">your own profile</a> on your account
+					page.
 				</p>
 			{:else}
 				<p class="body">
-					Sign in with Battle.net and the site builds a gradient from your own characters. Your
-					profile stays private until you make it public.
+					Sign in with Battle.net and you get a profile like this one from your own characters. It
+					is public unless you make it private.
 				</p>
 				<div class="cta">
 					<Button

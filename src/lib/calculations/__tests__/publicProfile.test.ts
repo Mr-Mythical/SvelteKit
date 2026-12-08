@@ -71,19 +71,27 @@ describe('profilePath and battletagFromParam', () => {
 });
 
 describe('isPublicProfile', () => {
-	it('is public only when the preference is exactly true', () => {
-		expect(isPublicProfile({ publicProfile: true })).toBe(true);
+	it('is public for an account that never chose', () => {
+		for (const preferences of [null, undefined, {}, { mainCharacter: 'eu:draenor:thrall' }]) {
+			expect(isPublicProfile(preferences), JSON.stringify(preferences)).toBe(true);
+		}
+	});
+
+	it('is private only when the player stored false', () => {
+		expect(isPublicProfile({ publicProfile: false })).toBe(false);
+		expect(isPublicProfile({ publicProfile: false, mainCharacter: 'eu:draenor:thrall' })).toBe(
+			false
+		);
+		// Anything else is not a choice for private, as the guild players query reads it.
 		for (const preferences of [
-			null,
-			undefined,
-			{},
+			{ publicProfile: true },
+			{ publicProfile: 'false' },
+			{ publicProfile: 0 },
+			{ publicProfile: null },
 			'publicProfile',
-			{ publicProfile: 'true' },
-			{ publicProfile: 1 },
-			{ publicProfile: false },
-			{ mainCharacter: 'eu:draenor:thrall' }
+			[false]
 		]) {
-			expect(isPublicProfile(preferences), JSON.stringify(preferences)).toBe(false);
+			expect(isPublicProfile(preferences), JSON.stringify(preferences)).toBe(true);
 		}
 	});
 });
@@ -92,11 +100,11 @@ describe('ownProfileOf', () => {
 	it('gives the address and whether it is public', () => {
 		expect(ownProfileOf({ battletag: 'Thrall#1234', preferences: {} })).toEqual({
 			path: '/profile/Thrall-1234',
-			public: false
+			public: true
 		});
 		expect(
-			ownProfileOf({ battletag: 'Thrall#1234', preferences: { publicProfile: true } })
-		).toEqual({ path: '/profile/Thrall-1234', public: true });
+			ownProfileOf({ battletag: 'Thrall#1234', preferences: { publicProfile: false } })
+		).toEqual({ path: '/profile/Thrall-1234', public: false });
 	});
 
 	it('is null without a BattleTag', () => {

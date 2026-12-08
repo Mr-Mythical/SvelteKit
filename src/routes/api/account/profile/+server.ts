@@ -10,8 +10,9 @@ import type { OwnProfile } from '$lib/calculations/publicProfile';
  * POST /api/account/profile  { "public": true }
  *
  * Makes the signed-in player's profile (/profile/<BattleTag>) public or
- * private. Public shows their BattleTag, their max-level characters and their
- * gradient to anyone, and on the guild pages of their characters.
+ * private. It is public until they choose otherwise: public shows their
+ * BattleTag, their max-level characters and their gradient to anyone, and on
+ * the guild pages of their characters.
  */
 export const POST: RequestHandler = async ({ locals, request }) => {
 	const auth = await requireSession(locals);

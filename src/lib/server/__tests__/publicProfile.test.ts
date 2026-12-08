@@ -73,7 +73,8 @@ function state(overrides: Partial<LookupState> = {}): LookupState {
 
 const key = (name: string) => `eu:tarren-mill:${name}`;
 
-function account(preferences: unknown = { publicProfile: true }) {
+/** The account behind Thrall#1234. Without preferences it never chose, which is public. */
+function account(preferences: unknown = {}) {
 	profilesDb.findProfileByBattletag.mockResolvedValue({
 		userId: 'u1',
 		battletag: 'Thrall#1234',
@@ -145,18 +146,29 @@ describe('loadPublicProfile', () => {
 		expect(badges.supporterBadges.mock.calls[0][0]).toEqual([key('thrall'), key('jaina')]);
 	});
 
-	it('is not there for a visitor while it is private', async () => {
-		for (const preferences of [{}, null, { publicProfile: false }, { publicProfile: 'true' }]) {
+	it('is public whether the player chose that or never chose', async () => {
+		for (const preferences of [
+			{},
+			null,
+			{ publicProfile: true },
+			{ mainCharacter: key('jaina') }
+		]) {
 			account(preferences);
-			expect(await loadPublicProfile('Thrall#1234', null, { now })).toBeNull();
-			expect(await loadPublicProfile('Thrall#1234', 'u2', { now })).toBeNull();
+			const profile = await loadPublicProfile('Thrall#1234', null, { now });
+			expect(profile, JSON.stringify(preferences)).toMatchObject({ public: true, owner: false });
 		}
+	});
+
+	it('is not there for a visitor once its player made it private', async () => {
+		account({ publicProfile: false });
+		expect(await loadPublicProfile('Thrall#1234', null, { now })).toBeNull();
+		expect(await loadPublicProfile('Thrall#1234', 'u2', { now })).toBeNull();
 		// Nothing of the account is read for someone who may not see it.
 		expect(charactersDb.getStoredCharacters).not.toHaveBeenCalled();
 	});
 
 	it('shows a private profile to its owner, with how many characters are hidden', async () => {
-		account({});
+		account({ publicProfile: false });
 		const profile = await loadPublicProfile('Thrall#1234', 'u1', { now });
 		expect(profile).toMatchObject({ public: false, owner: true, hiddenCount: 1 });
 		expect(profile?.characters.map((c) => c.name)).toEqual(['Thrall', 'Jaina']);
@@ -189,11 +201,11 @@ describe('loadPublicProfile', () => {
 	});
 
 	it('names the main the player picked, unless its page is hidden', async () => {
-		account({ publicProfile: true, mainCharacter: key('jaina') });
+		account({ mainCharacter: key('jaina') });
 		expect((await loadPublicProfile('Thrall#1234', null, { now }))?.main).toBe(
 			'/character/eu/tarren-mill/jaina'
 		);
-		account({ publicProfile: true, mainCharacter: key('secret') });
+		account({ mainCharacter: key('secret') });
 		expect((await loadPublicProfile('Thrall#1234', null, { now }))?.main).toBeNull();
 	});
 
@@ -229,10 +241,16 @@ describe('ownProfile and setProfileVisibility', () => {
 			battletag: 'Thrall#1234',
 			preferences: {}
 		});
+		expect(await ownProfile('u1')).toEqual({ path: '/profile/Thrall-1234', public: true });
+		profilesDb.getProfileOwner.mockResolvedValue({
+			userId: 'u1',
+			battletag: 'Thrall#1234',
+			preferences: { publicProfile: false }
+		});
 		expect(await ownProfile('u1')).toEqual({ path: '/profile/Thrall-1234', public: false });
 	});
 
-	it('stores the choice and removes it again', async () => {
+	it('stores the choice, public or private', async () => {
 		profilesDb.getProfileOwner.mockResolvedValue({
 			userId: 'u1',
 			battletag: 'Thrall#1234',
@@ -247,7 +265,7 @@ describe('ownProfile and setProfileVisibility', () => {
 			path: '/profile/Thrall-1234',
 			public: false
 		});
-		expect(usersDb.setUserPreference).toHaveBeenLastCalledWith('u1', 'publicProfile', null);
+		expect(usersDb.setUserPreference).toHaveBeenLastCalledWith('u1', 'publicProfile', false);
 	});
 
 	it('changes nothing for an account without a BattleTag', async () => {
@@ -304,7 +322,7 @@ describe('refreshProfileScores', () => {
 	});
 
 	it('does nothing for a visitor of a private profile', async () => {
-		account({});
+		account({ publicProfile: false });
 		expect(await refreshProfileScores('Thrall#1234', null, { now })).toBeNull();
 		expect(await refreshProfileScores('Thrall#1234', 'u2', { now })).toBeNull();
 		expect(lookupsDb.claimLookups).not.toHaveBeenCalled();
@@ -312,7 +330,7 @@ describe('refreshProfileScores', () => {
 	});
 
 	it('works for the owner of a private profile', async () => {
-		account({});
+		account({ publicProfile: false });
 		knows({ [key('thrall')]: state(), [key('jaina')]: state() });
 		expect(await refreshProfileScores('Thrall#1234', 'u1', { now })).toEqual({
 			updated: 0,

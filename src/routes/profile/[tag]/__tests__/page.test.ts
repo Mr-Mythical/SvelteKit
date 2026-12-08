@@ -141,7 +141,12 @@ describe('a public profile, for a visitor', () => {
 		expect(ownerBox()).toBeNull();
 		expect(screen.queryByRole('button', { name: /Make (it|my profile)/ })).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
-		expect(screen.getByText(/stays private until you make it public/)).toBeInTheDocument();
+		// Signing in makes a public profile: the prompt says so.
+		expect(
+			screen.getByText(
+				/you get a profile like this one from your own characters\. It is public unless you make it private\./
+			)
+		).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: /Sign in with Battle\.net/ }));
 		expect(signIn).toHaveBeenCalledWith('battlenet');
 	});
@@ -151,7 +156,7 @@ describe('a public profile, for a visitor', () => {
 
 		expect(ownerBox()).toBeNull();
 		expect(screen.queryByRole('button', { name: /Sign in with Battle\.net/ })).toBeNull();
-		expect(screen.getByRole('link', { name: 'make your own profile public' })).toHaveAttribute(
+		expect(screen.getByRole('link', { name: 'your own profile' })).toHaveAttribute(
 			'href',
 			'/profile#public-profile'
 		);
@@ -329,7 +334,7 @@ describe('a profile, for its owner', () => {
 	const ok = (isPublic: boolean) =>
 		Response.json({ path: '/profile/Thrall-1234', public: isPublic });
 
-	it('is a private preview until it is made public', async () => {
+	it('is a private preview for an owner who made it private, until they make it public', async () => {
 		vi.mocked(fetch).mockImplementation(async () => ok(true));
 		show(pageData({ owner: true, public: false }, true));
 

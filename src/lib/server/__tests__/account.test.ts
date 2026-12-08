@@ -163,16 +163,16 @@ describe('loadAccountSummary', () => {
 	it('gives the address of the profile and whether it is public', async () => {
 		expect((await loadAccountSummary('u1')).profile).toEqual({
 			path: '/profile/Thrall-1234',
-			public: false
+			public: true
 		});
 		profilesDb.getProfileOwner.mockResolvedValue({
 			userId: 'u1',
 			battletag: 'Thrall#1234',
-			preferences: { publicProfile: true }
+			preferences: { publicProfile: false }
 		});
 		expect((await loadAccountSummary('u1')).profile).toEqual({
 			path: '/profile/Thrall-1234',
-			public: true
+			public: false
 		});
 	});
 

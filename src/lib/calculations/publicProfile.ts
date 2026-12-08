@@ -1,11 +1,15 @@
 /**
  * Public profiles: a player's page at /profile/<BattleTag>, with the `#` of
  * the BattleTag written as a hyphen, the way Battle.net's own links do
- * ("Thrall#1234" is /profile/Thrall-1234). A profile is private until its
- * player makes it public.
+ * ("Thrall#1234" is /profile/Thrall-1234). A profile is public unless its
+ * player makes it private.
  */
 
-/** Key in user_profiles.preferences: true while the player shows their profile. */
+/**
+ * Key in user_profiles.preferences: what the player chose for their profile.
+ * False keeps it private, true shows it, and an account that never chose has
+ * no value, which shows it too.
+ */
 export const PUBLIC_PROFILE_PREFERENCE = 'publicProfile';
 
 export interface Battletag {
@@ -43,10 +47,14 @@ export function battletagFromParam(param: string | null | undefined): string | n
 	return parsed ? `${parsed.name}#${parsed.number}` : null;
 }
 
-/** Whether a profile's stored preferences make it public. */
+/**
+ * Whether a profile with these stored preferences is public: every profile is,
+ * except one whose player made it private. The guild players query in
+ * `$lib/db/publicProfiles` applies the same rule in SQL.
+ */
 export function isPublicProfile(preferences: unknown): boolean {
-	if (!preferences || typeof preferences !== 'object') return false;
-	return (preferences as Record<string, unknown>)[PUBLIC_PROFILE_PREFERENCE] === true;
+	if (!preferences || typeof preferences !== 'object') return true;
+	return (preferences as Record<string, unknown>)[PUBLIC_PROFILE_PREFERENCE] !== false;
 }
 
 /** An account's own profile: where it is, and whether anyone else can open it. */

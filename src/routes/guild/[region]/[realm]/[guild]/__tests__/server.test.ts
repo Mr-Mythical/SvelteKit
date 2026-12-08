@@ -24,6 +24,8 @@ const service = vi.hoisted(() => {
 	};
 });
 const players = vi.hoisted(() => ({ loadGuildPlayers: vi.fn() }));
+const profiles = vi.hoisted(() => ({ ownProfile: vi.fn() }));
+const characters = vi.hoisted(() => ({ getStoredCharacters: vi.fn() }));
 const badges = vi.hoisted(() => ({ supporterBadges: vi.fn() }));
 const logger = vi.hoisted(() => ({ logServerError: vi.fn() }));
 
@@ -32,6 +34,8 @@ vi.mock('$lib/db/guilds', () => guildsDb);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => DB }));
 vi.mock('$lib/server/guildService', () => service);
 vi.mock('$lib/server/guildPlayers', () => players);
+vi.mock('$lib/server/publicProfile', () => profiles);
+vi.mock('$lib/data/myWow/userCharacters', () => characters);
 vi.mock('$lib/server/supporterBadges', () => badges);
 vi.mock('$lib/server/discord/api', () => ({ discordInstallUrl: () => null }));
 vi.mock('$lib/server/logger', () => logger);
@@ -90,13 +94,15 @@ beforeEach(() => {
 		member('lowbie', 'Lowbie', 40)
 	]);
 	badges.supporterBadges.mockResolvedValue([]);
-	players.loadGuildPlayers.mockResolvedValue([{ battletag: 'Thrall#1234' }]);
+	players.loadGuildPlayers.mockResolvedValue([{ battletag: 'Thrall#1234', you: false }]);
+	profiles.ownProfile.mockResolvedValue({ path: '/profile/Viewer-9999', public: true });
+	characters.getStoredCharacters.mockResolvedValue([]);
 });
 
 describe('the guild page, loading its players', () => {
 	it('asks for the players of the members it lists, on the page’s one connection', async () => {
 		const data = await call();
-		expect(data.players).toEqual([{ battletag: 'Thrall#1234' }]);
+		expect(data.players).toEqual([{ battletag: 'Thrall#1234', you: false }]);
 
 		const [guild, roster, opts] = players.loadGuildPlayers.mock.calls[0];
 		expect(guild).toEqual(key);
@@ -123,11 +129,66 @@ describe('the guild page, loading its players', () => {
 		players.loadGuildPlayers.mockRejectedValue(new Error('database down'));
 		const data = await call();
 		expect(data.players).toEqual([]);
+		expect(data.viewerPrivate).toBe(false);
 		expect((data.view as { leaderboard: unknown[] }).leaderboard).toHaveLength(2);
 		expect(logger.logServerError).toHaveBeenCalledWith(
 			'guild',
 			'players lookup failed',
 			expect.any(Error)
 		);
+	});
+});
+
+describe('the guild page, for a member who keeps their profile private', () => {
+	const viewer = { user: { id: 'u1' } };
+	const mine = (name: string, realmSlug = 'tarren-mill') => ({
+		region: 'eu',
+		realmSlug,
+		characterName: name
+	});
+
+	function privateProfile() {
+		profiles.ownProfile.mockResolvedValue({ path: '/profile/Viewer-9999', public: false });
+	}
+
+	it('says so when one of their characters is on the roster', async () => {
+		privateProfile();
+		// Battle.net's spelling on the account, lowercase on the roster.
+		characters.getStoredCharacters.mockResolvedValue([mine('Jaina', 'draenor'), mine('Ünï')]);
+		const data = await call(viewer);
+		expect(data.viewerPrivate).toBe(true);
+		expect(profiles.ownProfile).toHaveBeenCalledWith('u1', DB);
+		expect(characters.getStoredCharacters).toHaveBeenCalledWith('u1', DB);
+	});
+
+	it('says nothing on the page of a guild they are not in', async () => {
+		privateProfile();
+		characters.getStoredCharacters.mockResolvedValue([
+			mine('Jaina', 'draenor'),
+			mine('Thrall', 'draenor')
+		]);
+		expect((await call(viewer)).viewerPrivate).toBe(false);
+	});
+
+	it('reads no characters for a viewer whose profile is public', async () => {
+		characters.getStoredCharacters.mockResolvedValue([mine('Thrall')]);
+		expect((await call(viewer)).viewerPrivate).toBe(false);
+		expect(characters.getStoredCharacters).not.toHaveBeenCalled();
+	});
+
+	it('looks nothing up for a visitor, or for a viewer who is listed', async () => {
+		privateProfile();
+		expect((await call()).viewerPrivate).toBe(false);
+		players.loadGuildPlayers.mockResolvedValue([{ battletag: 'Viewer#9999', you: true }]);
+		expect((await call(viewer)).viewerPrivate).toBe(false);
+		expect(profiles.ownProfile).not.toHaveBeenCalled();
+	});
+
+	it('keeps the players when the viewer’s own setting cannot be read', async () => {
+		profiles.ownProfile.mockRejectedValue(new Error('database down'));
+		const data = await call(viewer);
+		expect(data.players).toEqual([{ battletag: 'Thrall#1234', you: false }]);
+		expect(data.viewerPrivate).toBe(false);
+		expect(logger.logServerError).toHaveBeenCalled();
 	});
 });

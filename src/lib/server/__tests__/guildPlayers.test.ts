@@ -23,7 +23,8 @@ function row(name: string, overrides: Partial<PlayerCharacterRow> = {}): PlayerC
 	return {
 		userId: 'u1',
 		battletag: 'Thrall#1234',
-		preferences: { publicProfile: true },
+		// An account that never chose: public.
+		preferences: {},
 		region: 'eu',
 		realmSlug: 'tarren-mill',
 		realmName: 'Tarren Mill',
@@ -40,8 +41,8 @@ const roster = new Set([key('thrall'), key('jaina'), key('ünï')]);
 beforeEach(() => {
 	vi.clearAllMocks();
 	profilesDb.guildPlayerCharacters.mockResolvedValue([
-		row('Thrall', { preferences: { publicProfile: true, mainCharacter: key('thrall') } }),
-		row('Jaina', { preferences: { publicProfile: true, mainCharacter: key('thrall') } }),
+		row('Thrall', { preferences: { mainCharacter: key('thrall') } }),
+		row('Jaina', { preferences: { mainCharacter: key('thrall') } }),
 		row('Ünï', { userId: 'u2', battletag: 'Other#5678' })
 	]);
 	profilesDb.hiddenAmong.mockResolvedValue(new Set([key('jaina')]));
@@ -90,6 +91,36 @@ describe('loadGuildPlayers', () => {
 			key('jaina'),
 			key('ünï')
 		]);
+	});
+
+	it('lists an account that chose public like one that never chose', async () => {
+		profilesDb.guildPlayerCharacters.mockResolvedValue([
+			row('Thrall', { preferences: { publicProfile: true } }),
+			row('Ünï', { userId: 'u2', battletag: 'Other#5678' })
+		]);
+		const players = await loadGuildPlayers(guild, roster);
+		expect(players.map((p) => p.battletag)).toEqual(['Thrall#1234', 'Other#5678']);
+	});
+
+	it('never lists a private profile, whatever the query returned', async () => {
+		profilesDb.guildPlayerCharacters.mockResolvedValue([
+			row('Thrall', { preferences: { publicProfile: false } }),
+			row('Jaina', { preferences: { publicProfile: false } }),
+			row('Ünï', { userId: 'u2', battletag: 'Other#5678' })
+		]);
+		const players = await loadGuildPlayers(guild, roster);
+		expect(players.map((p) => p.battletag)).toEqual(['Other#5678']);
+		// Nothing is asked about the private account's characters either.
+		expect(profilesDb.hiddenAmong.mock.calls[0][0]).toEqual([
+			{ region: 'eu', realm: 'tarren-mill', name: 'ünï' }
+		]);
+
+		profilesDb.guildPlayerCharacters.mockResolvedValue([
+			row('Thrall', { preferences: { publicProfile: false } })
+		]);
+		profilesDb.hiddenAmong.mockClear();
+		expect(await loadGuildPlayers(guild, roster)).toEqual([]);
+		expect(profilesDb.hiddenAmong).not.toHaveBeenCalled();
 	});
 
 	it('asks nothing more when no member has a public profile', async () => {

@@ -46,7 +46,9 @@ describe('the account page, public profile', () => {
 		show(pageData({ path: '/profile/Thrall-1234', public: false }));
 
 		expect(
-			within(section()).getByText(/Your profile is private: only you can open it\./)
+			within(section()).getByText(
+				/Your profile is private: only you can open it, and guild pages don't list you\./
+			)
 		).toBeInTheDocument();
 		expect(within(section()).getByRole('link', { name: 'Preview it' })).toHaveAttribute(
 			'href',
@@ -71,7 +73,11 @@ describe('the account page, public profile', () => {
 		);
 		show(pageData({ path: '/profile/Thrall-1234', public: true }));
 
-		expect(within(section()).getByText(/Your profile is public\./)).toBeInTheDocument();
+		expect(
+			within(section()).getByText(
+				/Your profile is public\. Anyone with the link sees your BattleTag.*Make it private and only you can open it\./s
+			)
+		).toBeInTheDocument();
 		expect(within(section()).getByRole('link', { name: 'Open it' })).toHaveAttribute(
 			'href',
 			'/profile/Thrall-1234'
@@ -108,5 +114,14 @@ describe('the account page, public profile', () => {
 
 		show(pageData(null, false));
 		expect(screen.queryByRole('heading', { name: 'Public profile' })).toBeNull();
+	});
+
+	it('tells a visitor that signing in makes a public profile', () => {
+		show(pageData(null, false));
+		expect(
+			screen.getByText(
+				/Signing in also gives you a public profile under your BattleTag, which you can make private here\./
+			)
+		).toBeInTheDocument();
 	});
 });

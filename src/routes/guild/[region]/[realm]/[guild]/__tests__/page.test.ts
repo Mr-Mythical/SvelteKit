@@ -89,7 +89,13 @@ const windrunner = player({
 	main: null
 });
 
-function pageData(players: GuildPlayer[], opts: { signedIn?: boolean } = {}) {
+interface Viewer {
+	signedIn?: boolean;
+	/** Signed in, with a character in the guild and a private profile. */
+	viewerPrivate?: boolean;
+}
+
+function pageData(players: GuildPlayer[], opts: Viewer = {}) {
 	return {
 		session: opts.signedIn
 			? { user: { id: 'u9', name: 'Viewer#9999' }, expires: '2027-01-01' }
@@ -107,13 +113,14 @@ function pageData(players: GuildPlayer[], opts: { signedIn?: boolean } = {}) {
 		view,
 		supporters: [] as string[],
 		players,
+		viewerPrivate: opts.viewerPrivate ?? false,
 		weekStart: new Date('2026-12-02T04:00:00Z'),
 		discordInstallUrl: null
 	};
 }
 
 // The page's own data type comes from its loaders; the tests pass the part it reads.
-const show = (players: GuildPlayer[], opts: { signedIn?: boolean } = {}) =>
+const show = (players: GuildPlayer[], opts: Viewer = {}) =>
 	render(Page, { props: { data: pageData(players, opts) as never } });
 
 const board = () =>
@@ -263,26 +270,44 @@ describe('the players of a guild', () => {
 	});
 });
 
-describe('the players of a guild, asking to join', () => {
-	it('offers a visitor to sign in', async () => {
+describe('the players of a guild, for someone who is not listed', () => {
+	it('offers a visitor to sign in and says the profile will be public', async () => {
 		show([]);
 		const section = playersSection();
 		expect(
-			section.getByText('No player in this guild has made their profile public yet.')
+			section.getByText('No player in this guild has a public profile here yet.')
+		).toBeInTheDocument();
+		expect(
+			section.getByText(
+				'In this guild? Sign in with Battle.net and you are listed here with your gradient. Your profile is public unless you make it private.'
+			)
 		).toBeInTheDocument();
 		await fireEvent.click(section.getByRole('button', { name: 'Sign in with Battle.net' }));
 		expect(signIn).toHaveBeenCalledWith('battlenet');
 		expect(track).toHaveBeenCalledWith('sign_in_click', 'guild_players');
 	});
 
-	it('points a signed-in player who is not listed at their profile settings', () => {
-		show([player()], { signedIn: true });
+	it('tells a member with a private profile why they are missing', () => {
+		show([player()], { signedIn: true, viewerPrivate: true });
 		const section = playersSection();
 		expect(section.queryByRole('button', { name: 'Sign in with Battle.net' })).toBeNull();
+		expect(
+			section.getByText(
+				'Your profile is private, so your characters in this guild are not listed here.'
+			)
+		).toBeInTheDocument();
 		expect(section.getByRole('link', { name: 'Profile settings' })).toHaveAttribute(
 			'href',
 			'/profile#public-profile'
 		);
+	});
+
+	it('asks nothing of a signed-in player who is not in the guild', () => {
+		show([player()], { signedIn: true });
+		const section = playersSection();
+		expect(section.queryByRole('button', { name: 'Sign in with Battle.net' })).toBeNull();
+		expect(section.queryByRole('link', { name: 'Profile settings' })).toBeNull();
+		expect(section.queryByText(/In this guild\?/)).toBeNull();
 	});
 
 	it('marks the viewer’s own row and asks them nothing', () => {

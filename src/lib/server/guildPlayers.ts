@@ -1,11 +1,13 @@
 /**
  * The players behind a guild's members, for the guild page: accounts with a
- * public profile and a character on the roster. One database connection reads
- * them; a guild none of whose members has a public profile costs one query.
+ * character on the roster, unless their player made the profile private. One
+ * database connection reads them; a guild none of whose members signed in
+ * costs one query.
  */
 import { preferredMain } from '$lib/account/preferences';
 import { buildGuildPlayers, type GuildPlayer } from '$lib/calculations/guildPlayers';
 import type { GuildKey } from '$lib/calculations/guildView';
+import { isPublicProfile } from '$lib/calculations/publicProfile';
 import { statementChunks } from '$lib/db/_helpers';
 import { lookupKey } from '$lib/db/accountLookups';
 import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
@@ -27,7 +29,10 @@ export async function loadGuildPlayers(
 	opts: { db?: UserDb; waitUntil?: WaitUntil; viewerId?: string | null } = {}
 ): Promise<GuildPlayer[]> {
 	const db = opts.db ?? getUserDb();
-	const rows = await guildPlayerCharacters(key, db);
+	// The query leaves private profiles out; the rule itself has the last word.
+	const rows = (await guildPlayerCharacters(key, db)).filter((row) =>
+		isPublicProfile(row.preferences)
+	);
 	if (rows.length === 0) return [];
 
 	const keys: CharacterKey[] = rows.map((row) => ({

@@ -9,8 +9,8 @@ const NOT_FOUND =
 	'There is no public profile for that BattleTag. The player has not signed in here, or keeps their profile private.';
 
 /**
- * /profile/<Name>-<1234>: a player's public profile. Private until the
- * player turns it on; until then only the player sees it, as a preview.
+ * /profile/<Name>-<1234>: a player's public profile. Public unless the
+ * player makes it private; then only the player sees it, as a preview.
  */
 export const load: PageServerLoad = async ({ params, parent, depends, url, platform }) => {
 	depends('app:profile');

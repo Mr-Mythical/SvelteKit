@@ -333,8 +333,8 @@
 					<span class="fine-print inline">The link carries the scores only, no names.</span>
 				</p>
 				<p class="fine-print">
-					To show it under your BattleTag, with your characters,
-					<a class="plain-link" href="/profile#public-profile">make your profile public</a>.
+					<a class="plain-link" href="/profile#public-profile">Your profile</a> shows it under your BattleTag,
+					with your characters, unless you made the profile private.
 				</p>
 			{/if}
 		{:else if account}
