@@ -1,9 +1,15 @@
 User-agent: *
 Allow: /
 
-# AI training / grounding crawlers (explicit policy)
+# AI crawlers (explicit policy). Crawlers that gather training data may read
+# the guides and tools, but not character and guild pages: those send no
+# visitors, and opening one can cost Battle.net calls and database writes.
+# Search and answer crawlers (OAI-SearchBot, ChatGPT-User, PerplexityBot) may
+# read everything.
 User-agent: GPTBot
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: ChatGPT-User
 Allow: /
@@ -13,12 +19,18 @@ Allow: /
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: anthropic-ai
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: Claude-Web
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: Google-Extended
 Allow: /
@@ -28,21 +40,36 @@ Allow: /
 
 User-agent: Amazonbot
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: CCBot
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: Bytespider
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: PerplexityBot
 Allow: /
 
 User-agent: Diffbot
 Allow: /
+Disallow: /character/
+Disallow: /guild/
+
+User-agent: meta-externalagent
+Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: cohere-ai
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 Sitemap: https://mrmythical.com/sitemap.xml
 Sitemap: https://mrmythical.com/sitemaps/characters.xml

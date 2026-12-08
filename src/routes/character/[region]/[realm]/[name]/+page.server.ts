@@ -12,7 +12,12 @@ import {
 import { isBotUserAgent } from '$lib/bots';
 import { getCharacterViewer, ownsCharacter } from '$lib/server/characterViewer';
 import { loadCharacterCommunity } from '$lib/server/characterCommunity';
-import { getCharacterSnapshot, setCharacterHidden } from '$lib/db/characterSnapshots';
+import {
+	getCharacterSnapshot,
+	setCharacterHidden,
+	type CharacterKey
+} from '$lib/db/characterSnapshots';
+import { getKnownCharacter, sitemapListing } from '$lib/db/playerCollection';
 import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { deleteScoreGoal, getScoreGoalRows, saveScoreGoal } from '$lib/db/scoreGoals';
 import { getLinkByUser, setReminders } from '$lib/db/discordLinks';
@@ -36,6 +41,22 @@ function keyFor(params: { region: string; realm: string; name: string }) {
 	return key;
 }
 
+/**
+ * How a crawler's request may load a character. Fetching one from Battle.net
+ * costs API calls and database writes, and crawlers follow links from
+ * character to character, so a crawler has a character fetched only when it
+ * is on the sitemap's list (at most once a day). Any other character is served
+ * as stored, however old. Without a list to go by (never built, or before
+ * migration 0017), the once-a-day rule applies to every character.
+ */
+async function crawlerOptions(
+	key: CharacterKey
+): Promise<{ storedOnly: true } | { freshForMs: number }> {
+	return (await sitemapListing(key)) === 'unlisted'
+		? { storedOnly: true }
+		: { freshForMs: CRAWLER_FRESH_FOR_MS };
+}
+
 async function sessionUserId(event: RequestEvent): Promise<string | null> {
 	const session = await (event.locals.auth?.() ?? event.locals.getSession?.());
 	return session?.user?.id ?? null;
@@ -56,15 +77,24 @@ export const load: PageServerLoad = async (event) => {
 	const viewer = await getCharacterViewer(viewerId, key);
 	if (viewer.hidden && !viewer.owner) error(404, HIDDEN);
 
+	const crawler = isBotUserAgent(event.request.headers.get('user-agent'));
 	let profile;
+	let storedOnly = false;
 	try {
-		const crawler = isBotUserAgent(event.request.headers.get('user-agent'));
-		profile = await loadCharacterProfile(key, crawler ? { freshForMs: CRAWLER_FRESH_FOR_MS } : {});
+		const options = crawler ? await crawlerOptions(key) : {};
+		storedOnly = 'storedOnly' in options;
+		profile = await loadCharacterProfile(key, options);
 	} catch (err) {
 		console.error('[character] load failed:', err);
 		error(502, UNAVAILABLE);
 	}
-	if (!profile) error(404, NOT_FOUND);
+	if (!profile) {
+		// A crawler that may not have this character fetched: a short page from
+		// what rosters and leaderboards told us, kept out of search results.
+		const known = storedOnly ? await getKnownCharacter(key) : null;
+		if (!known) error(404, NOT_FOUND);
+		return { pending: { key, ...known } };
+	}
 
 	// Boss names link to our guides: Mythic once Heroic is down, otherwise Heroic.
 	const raids = currentRaidSummaries(
@@ -101,6 +131,7 @@ export const load: PageServerLoad = async (event) => {
 			: null;
 
 	return {
+		pending: null,
 		profile,
 		raids,
 		viewer,

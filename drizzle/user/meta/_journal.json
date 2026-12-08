@@ -127,6 +127,13 @@
 			"when": 1796738429092,
 			"tag": "0017_sitemap_list",
 			"breakpoints": true
+		},
+		{
+			"idx": 18,
+			"version": "7",
+			"when": 1796750698756,
+			"tag": "0018_sitemap_list_character_index",
+			"breakpoints": true
 		}
 	]
 }

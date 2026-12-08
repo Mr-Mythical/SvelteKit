@@ -581,3 +581,67 @@ export function sitemapCharacters(
 		);
 	});
 }
+
+/**
+ * Whether a character is on the sitemap's stored list, as it was last built.
+ * 'unknown' when there is no list to go by: it was never built, or the table
+ * does not exist yet (before migration 0017).
+ */
+export type SitemapListing = 'listed' | 'unlisted' | 'unknown';
+
+export async function sitemapListing(
+	key: CharacterKey,
+	db: UserDb = getUserDb()
+): Promise<SitemapListing> {
+	try {
+		const [row] = rowsOf<{ listed: boolean; built: boolean }>(
+			await db.execute(sql`
+				select
+					exists (
+						select 1 from sitemap_characters
+						where region = ${key.region} and realm = ${key.realm} and name = ${key.name}
+					) as listed,
+					exists (select 1 from sitemap_characters) as built
+			`)
+		);
+		if (!row?.built) return 'unknown';
+		return row.listed ? 'listed' : 'unlisted';
+	} catch (error) {
+		console.error('[db] sitemapListing failed, treating the list as unknown:', error);
+		return 'unknown';
+	}
+}
+
+/** What the database knows of a character without its profile: from rosters and leaderboards. */
+export interface KnownCharacter {
+	displayName: string;
+	className: string | null;
+	specName: string | null;
+	level: number | null;
+	score: number | null;
+}
+
+export function getKnownCharacter(
+	key: CharacterKey,
+	db: UserDb = getUserDb()
+): Promise<KnownCharacter | null> {
+	return dbOperation('getKnownCharacter', async () => {
+		const [row] = await db
+			.select({
+				displayName: knownCharacters.displayName,
+				className: knownCharacters.className,
+				specName: knownCharacters.specName,
+				level: knownCharacters.level,
+				score: knownCharacters.score
+			})
+			.from(knownCharacters)
+			.where(
+				and(
+					eq(knownCharacters.region, key.region),
+					eq(knownCharacters.realm, key.realm),
+					eq(knownCharacters.name, key.name)
+				)
+			);
+		return row ?? null;
+	});
+}

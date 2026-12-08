@@ -509,17 +509,28 @@ export const collectorState = pgTable('collector_state', {
 // they were at `builtAt`. Built again once a day (see sitemapCharacters in
 // playerCollection), so a crawler reading the sitemap reads these few rows and
 // not every known character.
-export const sitemapList = pgTable('sitemap_characters', {
-	/** 1 for the highest score. */
-	position: integer('position').primaryKey(),
-	region: text('region').notNull(),
-	realm: text('realm').notNull(),
-	name: text('name').notNull(),
-	scoreAt: timestamp('score_at', { mode: 'date' }),
-	/** When the list was built, and for how many characters at most: the same on every row. */
-	builtAt: timestamp('built_at', { mode: 'date' }).notNull(),
-	cap: integer('cap').notNull()
-}).enableRLS();
+export const sitemapList = pgTable(
+	'sitemap_characters',
+	{
+		/** 1 for the highest score. */
+		position: integer('position').primaryKey(),
+		region: text('region').notNull(),
+		realm: text('realm').notNull(),
+		name: text('name').notNull(),
+		scoreAt: timestamp('score_at', { mode: 'date' }),
+		/** When the list was built, and for how many characters at most: the same on every row. */
+		builtAt: timestamp('built_at', { mode: 'date' }).notNull(),
+		cap: integer('cap').notNull()
+	},
+	(table) => ({
+		// Whether a crawler may have a character fetched depends on whether it is listed.
+		characterIdx: uniqueIndex('idx_sitemap_characters_character').on(
+			table.region,
+			table.realm,
+			table.name
+		)
+	})
+).enableRLS();
 
 // =============================================================================
 // GUILDS

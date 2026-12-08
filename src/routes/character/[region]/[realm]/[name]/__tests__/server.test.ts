@@ -16,6 +16,7 @@ const season = vi.hoisted(() => ({ getRegionTitle: vi.fn() }));
 const badges = vi.hoisted(() => ({ hasSupporterBadge: vi.fn() }));
 const accounts = vi.hoisted(() => ({ loadCharacterAccount: vi.fn() }));
 const logger = vi.hoisted(() => ({ logServerError: vi.fn() }));
+const collection = vi.hoisted(() => ({ sitemapListing: vi.fn(), getKnownCharacter: vi.fn() }));
 
 vi.mock('$lib/server/characterProfile', () => profileData);
 vi.mock('$lib/server/characterViewer', () => viewers);
@@ -24,6 +25,7 @@ vi.mock('$lib/server/raiderioSeason', () => season);
 vi.mock('$lib/server/supporterBadges', () => badges);
 vi.mock('$lib/server/publicProfile', () => accounts);
 vi.mock('$lib/server/logger', () => logger);
+vi.mock('$lib/db/playerCollection', () => collection);
 vi.mock('$lib/db/characterSnapshots', () => ({
 	getCharacterSnapshot: vi.fn(),
 	setCharacterHidden: vi.fn()
@@ -95,6 +97,8 @@ beforeEach(() => {
 	season.getRegionTitle.mockResolvedValue(null);
 	badges.hasSupporterBadge.mockResolvedValue(false);
 	accounts.loadCharacterAccount.mockResolvedValue(ACCOUNT);
+	collection.sitemapListing.mockResolvedValue('listed');
+	collection.getKnownCharacter.mockResolvedValue(null);
 });
 
 describe('the character page, loading the account it is on', () => {
@@ -166,5 +170,59 @@ describe('the character page, deciding how old a stored copy may be', () => {
 	it('treats a request that does not say what sent it as a crawler', async () => {
 		await call(null, null);
 		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { freshForMs: 86_400_000 });
+	});
+});
+
+describe('the character page, for a crawler and a character off the sitemap list', () => {
+	const KNOWN = {
+		displayName: 'Ünï',
+		className: 'Druid',
+		specName: 'Balance',
+		level: 90,
+		score: 2412.5
+	};
+
+	beforeEach(() => {
+		collection.sitemapListing.mockResolvedValue('unlisted');
+	});
+
+	it('serves the stored copy however old, and never fetches', async () => {
+		const data = await call(null, CRAWLER);
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { storedOnly: true });
+		expect(data.profile).toBeDefined();
+		expect(data.pending).toBeNull();
+	});
+
+	it('serves a short page from what the database knows when no copy is stored', async () => {
+		profileData.loadCharacterProfile.mockResolvedValue(null);
+		collection.getKnownCharacter.mockResolvedValue(KNOWN);
+		const data = await call(null, CRAWLER);
+		expect(data).toEqual({ pending: { key: KEY, ...KNOWN } });
+		expect(collection.getKnownCharacter).toHaveBeenCalledWith(KEY);
+		expect(community.loadCharacterCommunity).not.toHaveBeenCalled();
+	});
+
+	it('answers 404 for a character the database has never seen', async () => {
+		profileData.loadCharacterProfile.mockResolvedValue(null);
+		await expect(call(null, CRAWLER)).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('still fetches for a person', async () => {
+		await call();
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, {});
+		expect(collection.sitemapListing).not.toHaveBeenCalled();
+	});
+
+	it('keeps the once-a-day rule when there is no list to go by', async () => {
+		collection.sitemapListing.mockResolvedValue('unknown');
+		await call(null, CRAWLER);
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { freshForMs: 86_400_000 });
+	});
+
+	it('answers 404 as before when a listed character does not exist', async () => {
+		collection.sitemapListing.mockResolvedValue('listed');
+		profileData.loadCharacterProfile.mockResolvedValue(null);
+		await expect(call(null, CRAWLER)).rejects.toMatchObject({ status: 404 });
+		expect(collection.getKnownCharacter).not.toHaveBeenCalled();
 	});
 });
