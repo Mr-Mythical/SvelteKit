@@ -86,9 +86,9 @@
 			up the public Mythic+ score of each max-level character on your account and keep it the way a
 			character page does, along with the character's name, realm and class. On their own these
 			copies are not linked to your account, and the characters can then be found through the site's
-			search like any other character. Hidden characters stay hidden. A link you copy from the page
-			carries the scores only, never character names, and the preview image of such a link is drawn
-			from those scores alone.
+			search like any other character. Hidden characters stay hidden. A link you copy for scores you
+			typed carries the scores only, never character names. The link to share your own gradient
+			opens your main's page, and is offered only while your profile is public.
 		</p>
 
 		<p class="mt-4">
@@ -101,10 +101,11 @@
 			characters shows the gradient your characters make together, how many characters that is and
 			the name of your main with a link to its page, and guild pages list you under your main with
 			your gradient and your characters in that guild. Anyone who opens the page of one of your
-			characters can therefore see that it is on the same account as your main. Characters whose
-			page you hid are left out of all of it. While one of these pages is open, we look up your
-			characters' scores the way a guild page does. Making the profile private removes all of this
-			at once, for everyone but you.
+			characters can therefore see that it is on the same account as your main. The same holds for a
+			link you share with <code>?gradient</code>: its preview shows your gradient under that
+			character's name. Characters whose page you hid are left out of all of it. While one of these
+			pages is open, we look up your characters' scores the way a guild page does. Making the
+			profile private removes all of this at once, for everyone but you.
 		</p>
 
 		<p class="mt-4">

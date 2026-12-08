@@ -151,6 +151,16 @@ export function characterPath(region: string, realm: string, name: string): stri
 	return `/character/${encodeURIComponent(region.toLowerCase())}/${encodeURIComponent(slug)}/${encodeURIComponent(name.trim().toLowerCase())}`;
 }
 
+/**
+ * A character page's address marked for sharing the account's gradient: the
+ * page is the same, and its link preview is the gradient (see gradient.png).
+ */
+export const GRADIENT_SHARE_PARAM = 'gradient';
+
+export function gradientSharePath(characterHref: string): string {
+	return `${characterHref}?${GRADIENT_SHARE_PARAM}`;
+}
+
 // ---- Raid progress ----------------------------------------------------------
 
 export interface RaidProgressInput {

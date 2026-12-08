@@ -11,7 +11,7 @@ import { listSavedTeams } from '$lib/db/savedTeams';
 import { getLinkByUser } from '$lib/db/discordLinks';
 import { getPreferences, hiddenAmong } from '$lib/db/publicProfiles';
 import { getUserDb } from '$lib/db/userDb';
-import { ownProfileOf } from '$lib/calculations/publicProfile';
+import { ownProfileOf, type OwnProfile } from '$lib/calculations/publicProfile';
 import { teamSummary } from '$lib/calculations/savedTeam';
 import { characterPath } from '$lib/calculations/characterProfile';
 import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
@@ -119,4 +119,29 @@ export async function loadAccountSummary(userId: string): Promise<AccountSummary
 				? ownProfileOf(userId, stored, { preferences, hidden, scores })
 				: null
 	};
+}
+
+/**
+ * The account's public profile alone: its main and whether others see it, as
+ * the profile menu has it. Null when it didn't load.
+ */
+export async function loadOwnProfile(userId: string): Promise<OwnProfile | null> {
+	try {
+		const [stored, preferences] = await Promise.all([
+			getStoredCharacters(userId),
+			getPreferences(userId)
+		]);
+		const keys = stored.map((c) => ({
+			region: c.region,
+			realm: c.realmSlug,
+			name: c.characterName.toLowerCase()
+		}));
+		// One connection for both: connecting costs more than the queries.
+		const db = getUserDb();
+		const [scores, hidden] = await Promise.all([knownScores(keys, db), hiddenAmong(keys, db)]);
+		return ownProfileOf(userId, stored, { preferences, hidden, scores });
+	} catch (error) {
+		logServerError('account', 'profile lookup failed', error);
+		return null;
+	}
 }

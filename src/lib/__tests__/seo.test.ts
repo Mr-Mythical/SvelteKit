@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ADDONS } from '$lib/data/addons';
-import {
-	PAGE_SEO,
-	bossSeoDescription,
-	bossSeoTitle,
-	gradientLinkSeo,
-	scoreLandingSeo
-} from '$lib/data/seoCopy';
+import { PAGE_SEO, bossSeoDescription, bossSeoTitle, scoreLandingSeo } from '$lib/data/seoCopy';
 import {
 	breadcrumbItems,
 	canonicalUrl,
@@ -96,31 +90,6 @@ describe('SEO copy bounds', () => {
 				'heroic'
 			).length
 		).toBeLessThanOrEqual(160);
-	});
-});
-
-describe('gradientLinkSeo', () => {
-	it('names the gradient score and the range of scores in the link', () => {
-		expect(gradientLinkSeo('41.3', [3250, 2900, 2880, 2400, 1900])).toEqual({
-			title: 'Gradient Grinder: 41.3 of 100 | Mr. Mythical',
-			description:
-				"5 characters with Mythic+ scores from 1,900 to 3,250 make a gradient worth 41.3 of 100 on Raider.IO's score colours. See it and build your own."
-		});
-	});
-
-	it('reads right for one character and for equal scores', () => {
-		expect(gradientLinkSeo('6.6', [3000]).description).toMatch(
-			/^One character with a Mythic\+ score of 3,000 makes a gradient worth 6\.6 of 100 /
-		);
-		expect(gradientLinkSeo('9.0', [2500, 2500]).description).toMatch(
-			/^2 characters with a Mythic\+ score of 2,500 make a gradient worth 9\.0 of 100 /
-		);
-	});
-
-	it('stays in SERP length bounds at its longest', () => {
-		const longest = gradientLinkSeo('100.0', [...Array(39).fill(9998), 9999]);
-		expect(longest.title.length).toBeLessThanOrEqual(60);
-		expect(longest.description.length).toBeLessThanOrEqual(160);
 	});
 });
 

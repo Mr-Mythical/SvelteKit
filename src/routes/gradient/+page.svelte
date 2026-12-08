@@ -13,14 +13,12 @@
 	import ScoreColor from '../../components/scoreColor.svelte';
 	import GradientFigure from '../../components/gradient/gradientFigure.svelte';
 	import GradientLights from '../../components/gradient/gradientLights.svelte';
-	import { PAGE_SEO, gradientLinkSeo } from '$lib/data/seoCopy';
-	import { SITE_ORIGIN } from '$lib/seo';
+	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import {
 		FULL_BAR_CHARACTERS,
 		TOP_WORTH,
 		barGradient,
 		gradientBar,
-		gradientScore,
 		ladder
 	} from '$lib/calculations/gradient';
 	import {
@@ -33,6 +31,7 @@
 	} from '$lib/calculations/gradientView';
 	import { currentScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { accountChanged } from '$lib/account/accountStore.svelte';
+	import { gradientSharePath } from '$lib/calculations/characterProfile';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
 	import type { PageData } from './$types';
@@ -152,15 +151,14 @@
 	let copied = $state<'own' | 'try' | null>(null);
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
-	async function copyLink(which: 'own' | 'try', scores: readonly (number | null)[]) {
-		// Commas are fine in a query as they are, and read better than %2C.
-		const url = `${page.url.origin}/gradient?scores=${scoresText(scores, ',')}`;
+	async function copyLink(which: 'own' | 'try', path: string) {
+		const url = `${page.url.origin}${path}`;
 		try {
 			await navigator.clipboard.writeText(url);
 			copied = which;
 			clearTimeout(copiedTimer);
 			copiedTimer = setTimeout(() => (copied = null), 2000);
-			track('share_link', 'gradient');
+			track('share_link', which === 'own' ? 'gradient_character' : 'gradient');
 		} catch (error) {
 			logClientError('gradient', 'copy link failed', error);
 		}
@@ -174,28 +172,9 @@
 	}
 
 	const steps = $derived(bar ? ladder(bar) : []);
-
-	/** A link with scores names its gradient, so a preview of the link shows it. */
-	const linkScores = $derived(parseScores(linkedText));
-	const seo = $derived(
-		bar && linkScores.length
-			? gradientLinkSeo(points(gradientScore(bar, linkScores)), linkScores)
-			: PAGE_SEO.gradient
-	);
-	/** The preview's picture is the gradient itself, drawn from the scores in the link. */
-	const shareImage = $derived(
-		linkScores.length
-			? `${SITE_ORIGIN}/gradient/card.png?scores=${scoresText(linkScores, ',')}`
-			: undefined
-	);
 </script>
 
-<SEO
-	title={seo.title}
-	description={seo.description}
-	image={shareImage}
-	imageSize={shareImage ? { width: 1200, height: 630 } : undefined}
-/>
+<SEO title={PAGE_SEO.gradient.title} description={PAGE_SEO.gradient.description} />
 
 {#snippet scoreLine(view: GradientView, note: string)}
 	<div class="score-line">
@@ -335,18 +314,25 @@
 					another lights the next free colours below, so a push helps most when it frees colours for
 					the characters under it.
 				</p>
-				<p class="actions">
-					<button type="button" class="text-btn" onclick={() => copyLink('own', ownScores)}>
-						{#if copied === 'own'}
-							<Check size={14} aria-hidden="true" /> Link copied
-						{:else}
-							<Link size={14} aria-hidden="true" /> Copy a link to this gradient
-						{/if}
-					</button>
-					<span class="fine-print inline"
-						>The link carries the scores only, no names, and its preview shows the gradient.</span
-					>
-				</p>
+				{#if data.share}
+					<p class="actions">
+						<button
+							type="button"
+							class="text-btn"
+							onclick={() => copyLink('own', gradientSharePath(data.share!.href))}
+						>
+							{#if copied === 'own'}
+								<Check size={14} aria-hidden="true" /> Link copied
+							{:else}
+								<Link size={14} aria-hidden="true" /> Copy a link to share it
+							{/if}
+						</button>
+						<span class="fine-print inline"
+							>The link opens the page of your main, {data.share.name}, and its preview shows your
+							gradient.</span
+						>
+					</p>
+				{/if}
 				<p class="fine-print">
 					The pages of your max-level characters show this gradient too, with a link to your main
 					character, unless you made
@@ -406,7 +392,13 @@
 				<h3 class="sub-title">What adds the most</h3>
 				{@render nextSteps(tryView, null)}
 				<p class="actions">
-					<button type="button" class="text-btn" onclick={() => copyLink('try', tryScores)}>
+					<button
+						type="button"
+						class="text-btn"
+						onclick={() =>
+							// Commas are fine in a query as they are, and read better than %2C.
+							copyLink('try', `/gradient?scores=${scoresText(tryScores, ',')}`)}
+					>
 						{#if copied === 'try'}
 							<Check size={14} aria-hidden="true" /> Link copied
 						{:else}

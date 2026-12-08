@@ -9,6 +9,10 @@
 	 * characters are due a Battle.net check, the line asks for it and redraws.
 	 */
 	import { untrack } from 'svelte';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import Check from '@lucide/svelte/icons/check';
+	import { characterPath, gradientSharePath } from '$lib/calculations/characterProfile';
+	import { track } from '$lib/analytics/client';
 	import GradientMini from '../gradient/gradientMini.svelte';
 	import { barGradient, gradientBar } from '$lib/calculations/gradient';
 	import { gradientShape, points } from '$lib/calculations/gradientView';
@@ -40,6 +44,25 @@
 	const score = $derived(shape ? points(shape.score) : '');
 	/** An account with one character to show: this one, which needs no word about a main. */
 	const alone = $derived(shown.characters === 1);
+
+	let copied = $state(false);
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** The owner's link to this page whose preview is the gradient. */
+	async function copyShareLink() {
+		const path = gradientSharePath(
+			characterPath(character.region, character.realm, character.name)
+		);
+		try {
+			await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+			copied = true;
+			clearTimeout(copiedTimer);
+			copiedTimer = setTimeout(() => (copied = false), 2000);
+			track('share_link', 'gradient_character');
+		} catch (error) {
+			logClientError('accountGradient', 'copy link failed', error);
+		}
+	}
 
 	async function refresh(target: Props['character']) {
 		const run = ++refreshRun;
@@ -121,6 +144,13 @@
 				<p class="own">
 					{#if shown.public}
 						This is on the page of each of your max-level characters.
+						<button type="button" class="text-link share" onclick={copyShareLink}>
+							{#if copied}
+								<Check size={13} aria-hidden="true" /> Link copied
+							{:else}
+								<LinkIcon size={13} aria-hidden="true" /> Copy a link to share it
+							{/if}
+						</button>
 					{:else}
 						Only you see this: your profile is private.
 					{/if}
@@ -215,6 +245,18 @@
 		font-weight: 500;
 		text-decoration: underline;
 		text-underline-offset: 3px;
+	}
+
+	.share {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		margin: 0 8px 0 4px;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		cursor: pointer;
 	}
 
 	.bar-link:focus-visible,

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import { Toaster, toast } from 'svelte-sonner';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import RefreshIcon from '@lucide/svelte/icons/refresh-cw';
@@ -15,6 +16,7 @@
 	import {
 		characterPath,
 		dungeonRows,
+		GRADIENT_SHARE_PARAM,
 		findGearFixes,
 		nextMilestone,
 		SLOT_LABELS,
@@ -33,6 +35,7 @@
 	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 	import { rankLine } from '$lib/calculations/characterRanks';
+	import { shortHash } from '$lib/calculations/shortHash';
 
 	import type { PageData } from './$types';
 
@@ -128,20 +131,37 @@
 		`/gearing?${new URLSearchParams({ region: key.region, realm: key.realm, name: key.name })}`
 	);
 
-	/** Versioned by the last update, so previews pick up a new score. */
+	/**
+	 * A gradient link (`?gradient`, copied from the gradient line) previews the
+	 * account's gradient instead of the character, when visitors may see it.
+	 */
+	const sharedGradient = $derived(
+		page.url.searchParams.has(GRADIENT_SHARE_PARAM) &&
+			data.account?.public &&
+			data.account.scores.length > 0
+			? data.account
+			: null
+	);
+	/** Versioned by the last update or by the scores, so previews pick up a change. */
 	const shareImage = $derived(
-		`${SITE_ORIGIN}${characterPath(key.region, key.realm, key.name)}/card.png?v=${new Date(profile.fetchedAt).getTime()}`
+		sharedGradient
+			? `${SITE_ORIGIN}${characterPath(key.region, key.realm, key.name)}/gradient.png?v=${shortHash(sharedGradient.scores.join(','))}`
+			: `${SITE_ORIGIN}${characterPath(key.region, key.realm, key.name)}/card.png?v=${new Date(profile.fetchedAt).getTime()}`
 	);
 	const seoTitle = $derived(
-		`${armory.name} (${realmName} ${regionLabel}): Mythic+ score and next keys | Mr. Mythical`
+		sharedGradient
+			? `${armory.name}'s Mythic+ gradient (${realmName} ${regionLabel}) | Mr. Mythical`
+			: `${armory.name} (${realmName} ${regionLabel}): Mythic+ score and next keys | Mr. Mythical`
 	);
 	const seoDescription = $derived(
-		profile.data.hasMythicPlus
-			? `${armory.name}, ${specLine} on ${realmName} (${regionLabel}): ${score.toFixed(0)} Mythic+ score.` +
+		sharedGradient
+			? `The gradient ${sharedGradient.scores.length === 1 ? 'one character lights' : `${sharedGradient.scores.length} characters on ${armory.name}'s account light`} on Raider.IO's score colours. See it, then build your own with Gradient Grinder.`
+			: profile.data.hasMythicPlus
+				? `${armory.name}, ${specLine} on ${realmName} (${regionLabel}): ${score.toFixed(0)} Mythic+ score.` +
 					(firstStep
 						? ` Next: ${firstStep.dungeon} +${firstStep.toLevel} for +${firstStep.gain.toFixed(0)} score.`
 						: '')
-			: `${armory.name}, ${specLine} on ${realmName} (${regionLabel}). Mythic+ plan, gear fixes and what to farm next.`
+				: `${armory.name}, ${specLine} on ${realmName} (${regionLabel}). Mythic+ plan, gear fixes and what to farm next.`
 	);
 
 	// ---- Freshness -----------------------------------------------------------

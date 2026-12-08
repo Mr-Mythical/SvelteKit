@@ -101,29 +101,6 @@ export function scoreLandingSeo(score: number): { title: string; description: st
 	};
 }
 
-/**
- * A Gradient Grinder link that carries scores (`/gradient?scores=3250,2900`),
- * for previews of the link. `points` is its gradient score, like "41.3".
- */
-export function gradientLinkSeo(
-	points: string,
-	scores: readonly number[]
-): { title: string; description: string } {
-	const whole = (score: number) => Math.round(score).toLocaleString('en-US');
-	const lowest = whole(Math.min(...scores));
-	const highest = whole(Math.max(...scores));
-	const who =
-		scores.length === 1
-			? `One character with a Mythic+ score of ${highest} makes`
-			: lowest === highest
-				? `${scores.length} characters with a Mythic+ score of ${highest} make`
-				: `${scores.length} characters with Mythic+ scores from ${lowest} to ${highest} make`;
-	return {
-		title: `Gradient Grinder: ${points} of 100 | Mr. Mythical`,
-		description: `${who} a gradient worth ${points} of 100 on Raider.IO's score colours. See it and build your own.`
-	};
-}
-
 export type BossSeoDifficulty = 'heroic' | 'mythic';
 
 export function bossSeoTitle(name: string, difficulty: BossSeoDifficulty = 'mythic'): string {

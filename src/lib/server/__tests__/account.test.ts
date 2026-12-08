@@ -20,7 +20,7 @@ vi.mock('$lib/db/siteSearch', () => ({ searchCharacters: vi.fn(), searchGuilds: 
 vi.mock('$lib/db/guilds', () => ({ getGuild: vi.fn() }));
 vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));
 
-import { accountCharacters, guildsOf, loadAccountSummary } from '../account';
+import { accountCharacters, guildsOf, loadAccountSummary, loadOwnProfile } from '../account';
 
 function stored(overrides: Partial<StoredCharacter>): StoredCharacter {
 	return {
@@ -247,5 +247,33 @@ describe('loadAccountSummary', () => {
 	it('fails when the characters cannot load', async () => {
 		charactersDb.getStoredCharacters.mockRejectedValue(new Error('db down'));
 		await expect(loadAccountSummary('u1')).rejects.toThrow('db down');
+	});
+});
+
+describe('loadOwnProfile', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		charactersDb.getStoredCharacters.mockResolvedValue([thrall, jaina]);
+		profilesDb.getPreferences.mockResolvedValue({});
+		profilesDb.hiddenAmong.mockResolvedValue(new Set());
+		scoresDb.knownScores.mockResolvedValue(scores);
+	});
+
+	it('gives the same profile as the summary, without teams or the Discord link', async () => {
+		expect(await loadOwnProfile('u1')).toEqual((await loadAccountSummary('u1')).profile);
+		vi.clearAllMocks();
+		await loadOwnProfile('u1');
+		expect(teamsDb.listSavedTeams).not.toHaveBeenCalled();
+		expect(discordDb.getLinkByUser).not.toHaveBeenCalled();
+	});
+
+	it('says whether the profile is private', async () => {
+		profilesDb.getPreferences.mockResolvedValue({ publicProfile: false });
+		expect(await loadOwnProfile('u1')).toMatchObject({ public: false, main: { name: 'Jaina' } });
+	});
+
+	it('is null when anything it needs fails', async () => {
+		profilesDb.hiddenAmong.mockRejectedValue(new Error('down'));
+		expect(await loadOwnProfile('u1')).toBeNull();
 	});
 });

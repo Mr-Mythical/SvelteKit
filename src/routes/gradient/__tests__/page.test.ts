@@ -6,6 +6,7 @@ import { FULL_BAR_CHARACTERS, gradientBar, gradientScore } from '$lib/calculatio
 import { gradientView, points } from '$lib/calculations/gradientView';
 import type { ScoreTiers } from '$lib/calculations/scoreColor';
 import type { ScoredCharacter } from '$lib/server/accountScores';
+import { PAGE_SEO } from '$lib/data/seoCopy';
 import Page from '../+page.svelte';
 
 vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn() }));
@@ -53,7 +54,12 @@ function account(characters: ScoredCharacter[], due = 0): Account {
 }
 
 function pageData(
-	overrides: { account?: Account | null; linked?: string | null; loadFailed?: boolean } = {}
+	overrides: {
+		account?: Account | null;
+		linked?: string | null;
+		loadFailed?: boolean;
+		share?: { name: string; href: string } | null;
+	} = {}
 ) {
 	const signedIn = overrides.account !== undefined && overrides.account !== null;
 	return {
@@ -63,6 +69,7 @@ function pageData(
 		account: null,
 		loadFailed: false,
 		linked: null,
+		share: null,
 		...overrides
 	};
 }
@@ -148,16 +155,15 @@ describe('Gradient Grinder, signed out', () => {
 });
 
 describe('Gradient Grinder, a shared link', () => {
-	it('shows the scores in the link and names their gradient in the title', () => {
+	it('shows the scores in the link under the page’s own title', () => {
 		(page as { url: URL }).url = new URL('https://mrmythical.com/gradient?scores=4150,3700,3300');
 		show(pageData({ linked: '4150, 3700, 3300' }));
 
 		expect(screen.getByRole('heading', { name: 'The gradient in this link' })).toBeInTheDocument();
 		expect(field().value).toBe('4150, 3700, 3300');
-		const score = scoreOf([4150, 3700, 3300]);
-		expect(document.title).toBe(`Gradient Grinder: ${score} of 100 | Mr. Mythical`);
+		expect(document.title).toBe(PAGE_SEO.gradient.title);
 		expect(document.querySelector('meta[property="og:title"]')?.getAttribute('content')).toBe(
-			`Gradient Grinder: ${score} of 100 | Mr. Mythical`
+			PAGE_SEO.gradient.title
 		);
 		expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
 			'https://mrmythical.com/gradient'
@@ -171,21 +177,8 @@ describe('Gradient Grinder, a shared link', () => {
 			.querySelector(`meta[property="${name}"], meta[name="${name}"]`)
 			?.getAttribute('content');
 
-	it('previews a link with the picture of its gradient', () => {
-		show(pageData({ linked: '4,150, 3700.4 and 3300' }));
-
-		// The scores as whole numbers, whatever way the link wrote them, and nothing else.
-		const image = 'https://mrmythical.com/gradient/card.png?scores=4150,3700,3300';
-		expect(meta('og:image')).toBe(image);
-		expect(meta('twitter:image')).toBe(image);
-		expect(meta('og:image:width')).toBe('1200');
-		expect(meta('og:image:height')).toBe('630');
-		expect(meta('twitter:card')).toBe('summary_large_image');
-	});
-
-	it('keeps the site’s own picture for the page without scores in its link', () => {
-		show(pageData({ account: account([character('Thrall', 3250)]) }));
-		// A signed-in player's own gradient is not in the address, so it is not in the preview.
+	it('has no picture of its own for a link with scores, nor for the page without', () => {
+		show(pageData({ linked: '4150, 3700, 3300' }));
 		expect(meta('og:image')).not.toContain('card.png');
 		expect(meta('og:image:width')).toBeUndefined();
 	});
@@ -293,32 +286,44 @@ describe('Gradient Grinder, signed in', () => {
 		).toBeInTheDocument();
 	});
 
-	it('copies a link that carries the scores and no names', async () => {
+	it('copies a link to the main’s page, whose preview shows the gradient', async () => {
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-		show(pageData({ account: account(roster) }));
+		const share = { name: 'Thrall', href: '/character/eu/draenor/thrall' };
+		show(pageData({ account: account(roster), share }));
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Copy a link to this gradient' }));
+		expect(
+			screen.getByText(
+				'The link opens the page of your main, Thrall, and its preview shows your gradient.'
+			)
+		).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy a link to share it' }));
 
 		expect(writeText).toHaveBeenCalledWith(
-			`https://mrmythical.com/gradient?scores=${scores.join(',')}`
+			'https://mrmythical.com/character/eu/draenor/thrall?gradient'
 		);
 		expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
 	});
 
-	it('says the characters’ pages show the gradient too, unless the profile is private', () => {
-		show(pageData({ account: account(roster) }));
+	it('offers no link to share when the profile is private, and says why', () => {
+		show(pageData({ account: account(roster), share: null }));
 
+		expect(screen.queryByRole('button', { name: 'Copy a link to share it' })).toBeNull();
 		const link = screen.getByRole('link', { name: 'your profile' });
 		expect(link).toHaveAttribute('href', '/profile#public-profile');
 		expect(link.closest('p')).toHaveTextContent(
 			'The pages of your max-level characters show this gradient too, with a link to your main character, unless you made your profile private.'
 		);
-		expect(
-			screen.getByText(
-				'The link carries the scores only, no names, and its preview shows the gradient.'
-			)
-		).toBeInTheDocument();
+	});
+
+	it('still copies a link with the scores for the scores typed in', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		show(pageData());
+
+		await fireEvent.input(field(), { target: { value: '3000, 2500' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy a link to this gradient' }));
+		expect(writeText).toHaveBeenCalledWith('https://mrmythical.com/gradient?scores=3000,2500');
 	});
 
 	it('asks Battle.net for the scores that are due until none remain', async () => {

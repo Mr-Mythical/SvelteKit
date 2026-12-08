@@ -14,14 +14,17 @@ const TIERS: ScoreTiers = [
 const bar = gradientBar(TIERS) as GradientBar;
 
 const scores = [3250.4, 2900, 2100];
+const CHARACTER = { eyebrow: 'EU · Tarren Mill', name: 'Thrall', classColor: '#0070dd' };
+const factsFor = (list: readonly number[], colours: GradientBar = bar) =>
+	gradientCardFacts(CHARACTER, list, colours);
 
 const BG = [0x11, 0x0a, 0x0b];
 const FG = [0xff, 0xfa, 0xf5];
-const BAR = { left: 72, width: 1056, top: 408, height: 104 };
+const BAR = { left: 72, width: 1056, top: 432, height: 88 };
 
 describe('gradientCardFacts', () => {
 	it('says how many characters there are and between which scores', () => {
-		const facts = gradientCardFacts(scores, bar)!;
+		const facts = factsFor(scores, bar)!;
 		expect(facts.meta).toBe('3 characters · Mythic+ scores from 2,100 to 3,250');
 		expect(facts.score).toMatch(/^\d+\.\d$/);
 		expect(Number(facts.score)).toBeGreaterThan(0);
@@ -31,26 +34,24 @@ describe('gradientCardFacts', () => {
 	});
 
 	it('has words for one character and for characters on the same score', () => {
-		expect(gradientCardFacts([3421], bar)!.meta).toBe('One character · Mythic+ score 3,421');
-		expect(gradientCardFacts([2500, 2500], bar)!.meta).toBe(
-			'2 characters · Mythic+ score 2,500 each'
-		);
+		expect(factsFor([3421], bar)!.meta).toBe('One character · Mythic+ score 3,421');
+		expect(factsFor([2500, 2500], bar)!.meta).toBe('2 characters · Mythic+ score 2,500 each');
 	});
 
 	it('reads scores as whole numbers and leaves out what is no score', () => {
-		const facts = gradientCardFacts([3250.4, 0, -20, Number.NaN], bar)!;
+		const facts = factsFor([3250.4, 0, -20, Number.NaN], bar)!;
 		expect(facts.meta).toBe('One character · Mythic+ score 3,250');
 		expect(facts.shape.marks).toHaveLength(1);
 	});
 
 	it('has nothing without a score', () => {
-		expect(gradientCardFacts([], bar)).toBeNull();
-		expect(gradientCardFacts([0, -1], bar)).toBeNull();
+		expect(factsFor([], bar)).toBeNull();
+		expect(factsFor([0, -1], bar)).toBeNull();
 	});
 
 	it('says the same whatever order the scores come in', () => {
-		const one = gradientCardFacts([2100, 3250, 2900], bar)!;
-		const other = gradientCardFacts(scores, bar)!;
+		const one = factsFor([2100, 3250, 2900], bar)!;
+		const other = factsFor(scores, bar)!;
 		expect(one.meta).toBe(other.meta);
 		expect(one.score).toBe(other.score);
 		expect(one.shape.parts).toEqual(other.shape.parts);
@@ -63,7 +64,7 @@ describe('gradientCardFacts', () => {
 
 describe('gradientCardKey', () => {
 	const key = (list: number[] = scores, colours: GradientBar = bar) =>
-		gradientCardKey(gradientCardFacts(list, colours)!);
+		gradientCardKey(factsFor(list, colours)!);
 
 	it('stays the same for the same picture', () => {
 		expect(key()).toBe(key());
@@ -84,13 +85,26 @@ describe('gradientCardKey', () => {
 		expect(key(scores, moved)).not.toBe(known);
 		expect(key(scores, recoloured)).not.toBe(known);
 	});
+
+	it('changes with the character', () => {
+		const known = key();
+		for (const change of [
+			{ name: 'Jaina' },
+			{ eyebrow: 'US · Area 52' },
+			{ classColor: '#ff7c0a' }
+		]) {
+			expect(
+				gradientCardKey(gradientCardFacts({ ...CHARACTER, ...change }, scores, bar)!)
+			).not.toBe(known);
+		}
+	});
 });
 
 describe('renderGradientCard', () => {
 	const xAt = (place: number) => BAR.left + Math.floor(place * BAR.width);
 
 	it('draws a valid 1200×630 palette PNG', async () => {
-		const png = await renderGradientCard(gradientCardFacts(scores, bar)!);
+		const png = await renderGradientCard(factsFor(scores, bar)!);
 		expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
 		const image = decodePng(png);
 		expect(image).toMatchObject({ width: 1200, height: 630, colourType: 3 });
@@ -101,17 +115,28 @@ describe('renderGradientCard', () => {
 
 		// The gradient score is the headline, in the text colour.
 		let scorePixels = 0;
-		for (let y = 140; y < 270; y++) {
+		for (let y = 270; y < 355; y++) {
 			for (let x = 72; x < 440; x++) {
 				const [r, g, b] = image.colourAt(x, y);
 				if (r === FG[0] && g === FG[1] && b === FG[2]) scorePixels++;
 			}
 		}
-		expect(scorePixels).toBeGreaterThan(5000);
+		expect(scorePixels).toBeGreaterThan(3000);
+
+		// The class colour: the band across the top, and the name.
+		expect(image.colourAt(600, 4)).toEqual([0x00, 0x70, 0xdd]);
+		let namePixels = 0;
+		for (let y = 110; y < 200; y++) {
+			for (let x = 72; x < 500; x++) {
+				const [r, g, b] = image.colourAt(x, y);
+				if (r === 0x00 && g === 0x70 && b === 0xdd) namePixels++;
+			}
+		}
+		expect(namePixels).toBeGreaterThan(1000);
 	});
 
 	it('lights the parts the characters light and dims the rest', async () => {
-		const facts = gradientCardFacts(scores, bar)!;
+		const facts = factsFor(scores, bar)!;
 		const image = decodePng(await renderGradientCard(facts));
 		const middle = BAR.top + BAR.height / 2;
 		const distance = (a: number[], b: number[]) =>
@@ -140,7 +165,7 @@ describe('renderGradientCard', () => {
 
 	it('breaks the bar between two characters and marks each character', async () => {
 		// Three characters that stand together light three stretches in a row.
-		const facts = gradientCardFacts([3400, 3390, 3380], bar)!;
+		const facts = factsFor([3400, 3390, 3380], bar)!;
 		expect(facts.shape.seams).toHaveLength(2);
 		const image = decodePng(await renderGradientCard(facts));
 		const middle = BAR.top + BAR.height / 2;
@@ -157,14 +182,14 @@ describe('renderGradientCard', () => {
 		const full = Array.from({ length: 40 }, (_, i) => 3600 - i * 80);
 		const scattered = [3500, 2600, 1700, 800, 300];
 		for (const list of [full, scattered, [150]]) {
-			const image = decodePng(await renderGradientCard(gradientCardFacts(list, bar)!));
+			const image = decodePng(await renderGradientCard(factsFor(list, bar)!));
 			expect(image.palette.length).toBeLessThanOrEqual(256 * 3);
 			expect(image.rows.length).toBe((1200 + 1) * 630);
 		}
 	});
 
 	it('draws the same image for the same facts', async () => {
-		const facts = gradientCardFacts(scores, bar)!;
+		const facts = factsFor(scores, bar)!;
 		expect(await renderGradientCard(facts)).toEqual(await renderGradientCard(facts));
 	});
 });

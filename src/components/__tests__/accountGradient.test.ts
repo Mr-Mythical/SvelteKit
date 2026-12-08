@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { page } from '$app/state';
 import { gradientBar } from '$lib/calculations/gradient';
 import { gradientShape, points } from '$lib/calculations/gradientView';
@@ -118,6 +118,26 @@ describe('the account gradient on a character page', () => {
 			'href',
 			'/profile#public-profile'
 		);
+	});
+
+	it('lets the owner copy a link to this page whose preview is the gradient', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		show(account({ owner: true }));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy a link to share it' }));
+		expect(writeText).toHaveBeenCalledWith(
+			`${window.location.origin}/character/eu/tarren-mill/jaina?gradient`
+		);
+		expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
+	});
+
+	it('offers no link to visitors, nor to the owner of a private profile', () => {
+		show(account());
+		expect(screen.queryByRole('button', { name: 'Copy a link to share it' })).toBeNull();
+		document.body.innerHTML = '';
+		show(account({ owner: true, public: false }));
+		expect(screen.queryByRole('button', { name: 'Copy a link to share it' })).toBeNull();
 	});
 
 	it('tells the owner of a private profile that nobody else sees it', () => {
