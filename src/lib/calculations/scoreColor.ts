@@ -196,17 +196,33 @@ export function shadeOnLight(color: string): string {
 	return shade;
 }
 
+/** OKLab lightness, a and b of a linear RGB colour. */
+function toOklab(r: number, g: number, b: number): Rgb {
+	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+	return [
+		0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+	];
+}
+
+/**
+ * OKLab lightness, a and b of an `rrggbb` colour. The distance between two
+ * colours there is close to how different they look.
+ */
+export function oklabOf(color: string): [number, number, number] {
+	const [r, g, b] = hexToLinear(color);
+	return toOklab(r, g, b);
+}
+
 function darkenToRead(color: string): string {
 	const [r, g, b] = hexToLinear(color);
 	if (luminance([r, g, b]) <= MAX_LUMINANCE) return color;
 
 	// To OKLCH: lightness, chroma, and the hue as a direction.
-	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-	const lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-	const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-	const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+	const [lightness, a, bb] = toOklab(r, g, b);
 	const chroma = Math.hypot(a, bb);
 	const cos = chroma > 0 ? a / chroma : 1;
 	const sin = chroma > 0 ? bb / chroma : 0;

@@ -10,7 +10,7 @@
 <main class="container mx-auto px-4 py-8">
 	<article class="mx-auto max-w-4xl">
 		<h1 class="mb-2 text-4xl font-bold">Privacy Policy</h1>
-		<p class="mb-4 text-sm italic">Updated: 7-Dec-2026</p>
+		<p class="mb-4 text-sm italic">Updated: 8-Dec-2026</p>
 
 		<p>
 			At Mr. Mythical, we respect your privacy and are committed to protecting it. This Privacy
@@ -76,6 +76,15 @@
 			names, realms, classes, levels and guild ranks) and the members' scores and weekly score
 			changes. They are refreshed while the page is open, and every few hours for guilds viewed in
 			the last two weeks or posted to Discord. Hidden characters are left out.
+		</p>
+
+		<p class="mt-4">
+			If you open Gradient Grinder (<code>/gradient</code>) while signed in with Battle.net, we look
+			up the public Mythic+ score of each max-level character on your account and keep it the way a
+			character page does, along with the character's name, realm and class. These copies are not
+			linked to your account, and the characters can then be found through the site's search like
+			any other character. Hidden characters stay hidden. A link you copy from the page carries the
+			scores only, never character names.
 		</p>
 
 		<p class="mt-4">

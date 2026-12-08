@@ -8,6 +8,11 @@ Mr. Mythical helps players plan Mythic+ keys, read Warcraft Logs, check boss dam
 
 - [Home](https://mrmythical.com/): Overview of the Mythic+ score calculator, Battle.net farm priority, raid log visualizer, boss profiles, and addons
 - [Mythic+ Score Calculator](https://mrmythical.com/rating-calculator): Set a target rating and see which keystones get you there
+- [Mythic+ Team Planner](https://mrmythical.com/team): Add up to five characters and see which dungeons give the group the most Mythic+ score
+- [Mythic+ This Week](https://mrmythical.com/week): This week's affixes, reset times for every region, the season title cutoff with its trend, and the highest keys timed this week
+- [Gradient Grinder](https://mrmythical.com/gradient): A game for alts. Every character's Mythic+ score lights a stretch of Raider.IO's score colours, and the page scores the gradient out of 100
+- [Character Lookup](https://mrmythical.com/character): Mythic+ score, the next keys to run, gear upgrades to farm, and missing enchants or gems for any character
+- [Guild Lookup](https://mrmythical.com/guild): A Mythic+ leaderboard for every max-level member of a guild, with this week's biggest gains
 - [Farm Priority](https://mrmythical.com/gearing): Load a character from Battle.net and rank Midnight Season 2 dungeon and raid loot immediately in the browser. Same SimC-trained DPS estimator as the addon, not a full sim
 - [Raid Log Visualizer](https://mrmythical.com/raid): Paste a Warcraft Logs report for per-second damage and healing
 - [Boss Damage & Death Profiles](https://mrmythical.com/raid/boss): Heroic and Mythic Venomous Abyss guides plus averaged Mythic damage curves, including the live Ula'tek walkthrough.

@@ -151,7 +151,10 @@ function staleOrUnchecked(column: AnyPgColumn, before: Date) {
 	return or(isNull(column), lt(column, before));
 }
 
-function lookupIsDue(kc: { runsAt: AnyPgColumn; runsCheckedAt: AnyPgColumn }, due: LookupDue) {
+export function lookupIsDue(
+	kc: { runsAt: AnyPgColumn; runsCheckedAt: AnyPgColumn },
+	due: LookupDue
+) {
 	return and(
 		staleOrUnchecked(kc.runsAt, due.staleBefore),
 		staleOrUnchecked(kc.runsCheckedAt, due.retryBefore)
