@@ -138,7 +138,7 @@ test('a stalled, invalid, timed-out, legacy, or failed queue is never reported a
 	assert.equal(status('/guilds?region=tw'), 'drained');
 	assert.equal(status('/scores?region=us&limit=5'), 'stalled');
 	assert.equal(status('/scores?region=eu&limit=5'), 'unverified score response');
-	assert.equal(status('/leaderboards?region=kr&realms=1'), 'partial');
+	assert.equal(status('/leaderboards?region=kr&boards=16'), 'partial');
 	assert.equal(status('/scores?region=tw&limit=5'), 'drained');
 	assert.equal(f.seen.filter((x) => x.path.endsWith('/scores') && x.region === 'us').length, 1);
 	assert.ok(
@@ -190,5 +190,45 @@ test('CLI reports errors via exit code and its summary without logging response 
 		return true;
 	});
 	assert.match(await readFile(summary, 'utf8'), /HTTP 503/);
-	assert.equal(f.seen.length, 4);
+	// us is asked three times in a row before its 503 counts.
+	assert.equal(f.seen.length, 6);
+});
+
+test('a call cut off once is tried again and the queue goes on', async (t) => {
+	const f = await fixture(t, (res, { path, region }, count) => {
+		if (path.endsWith('/leaderboards') && region === 'kr' && count === 1) return; // Times out.
+		if (path.endsWith('/leaderboards') && region === 'tw' && count < 3) {
+			res.statusCode = 502;
+			return res.end();
+		}
+		if (path.endsWith('/scores')) return json(res, { remaining: false, status: 'drained' });
+		json(res, { remaining: false });
+	});
+	const logs = [];
+	const results = await runScheduledJobs(f.env, {
+		...options,
+		log: (line) => logs.push(line),
+		requestTimeoutMs: 300
+	});
+	const queue = (path) => results.find((x) => x.path?.endsWith(path));
+	assert.equal(queue('/leaderboards?region=kr&boards=16').status, 'drained');
+	assert.equal(queue('/leaderboards?region=kr&boards=16').transient, 1);
+	assert.equal(queue('/leaderboards?region=tw&boards=16').status, 'drained');
+	assert.equal(queue('/leaderboards?region=tw&boards=16').calls, 3);
+	assert.ok(logs.some((x) => x.includes('timed out (will retry)')));
+});
+
+test('a call cut off by the phase deadline is a deferral, not a failure', async (t) => {
+	const f = await fixture(t, (res, { path }) => {
+		if (path.endsWith('/guilds')) return; // Never answers.
+		if (path.endsWith('/scores')) return json(res, { remaining: false, status: 'drained' });
+		json(res, { remaining: false });
+	});
+	const results = await runScheduledJobs(f.env, {
+		...options,
+		budgets: { ...options.budgets, guilds: 150 },
+		requestTimeoutMs: 5000
+	});
+	const guilds = results.filter((x) => x.name === 'guilds');
+	assert.ok(guilds.every((x) => x.status === 'deferred (phase budget)'));
 });

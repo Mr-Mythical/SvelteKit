@@ -96,18 +96,42 @@ export async function fetchCurrentPeriod(get: GameDataGet): Promise<number | nul
 	return parseCurrentPeriod(await get('/data/wow/mythic-keystone/period/index'));
 }
 
+const leaderboardBase = (connectedRealmId: number) =>
+	`/data/wow/connected-realm/${connectedRealmId}/mythic-leaderboard`;
+
+/** Dungeon ids with a leaderboard on one connected realm. */
+export async function fetchLeaderboardDungeons(
+	get: GameDataGet,
+	connectedRealmId: number
+): Promise<number[]> {
+	return parseLeaderboardIndex(await get(`${leaderboardBase(connectedRealmId)}/index`));
+}
+
+/**
+ * The runs on one dungeon's leaderboard of one connected realm for one week.
+ * On a small region's realm this is about 1 MB and 500 runs.
+ */
+export async function fetchLeaderboardRuns(
+	get: GameDataGet,
+	connectedRealmId: number,
+	dungeonId: number,
+	period: number
+): Promise<LeaderboardRun[]> {
+	return parseLeaderboard(
+		await get(`${leaderboardBase(connectedRealmId)}/${dungeonId}/period/${period}`),
+		dungeonId
+	);
+}
+
 /** All runs on one connected realm's leaderboards for one week. */
 export async function fetchRealmRuns(
 	get: GameDataGet,
 	connectedRealmId: number,
 	period: number
 ): Promise<LeaderboardRun[]> {
-	const base = `/data/wow/connected-realm/${connectedRealmId}/mythic-leaderboard`;
-	const dungeonIds = parseLeaderboardIndex(await get(`${base}/index`));
+	const dungeonIds = await fetchLeaderboardDungeons(get, connectedRealmId);
 	const boards = await Promise.all(
-		dungeonIds.map(async (dungeonId) =>
-			parseLeaderboard(await get(`${base}/${dungeonId}/period/${period}`), dungeonId)
-		)
+		dungeonIds.map((dungeonId) => fetchLeaderboardRuns(get, connectedRealmId, dungeonId, period))
 	);
 	return boards.flat();
 }

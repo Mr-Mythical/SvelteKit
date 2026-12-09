@@ -24,6 +24,7 @@ import type { ScoreSource } from '../scoreSources';
 
 const now = new Date('2026-12-07T12:00:00Z');
 
+/** Five realms; realm 3 has two dungeons, the rest one. */
 function gameData(failRealm?: number) {
 	return vi.fn(async (path: string) => {
 		if (path === '/data/wow/mythic-keystone/period/index') return { current_period: { id: 50 } };
@@ -34,7 +35,9 @@ function gameData(failRealm?: number) {
 		}
 		const realm = Number(path.match(/connected-realm\/(\d+)/)?.[1]);
 		if (realm === failRealm) throw new Error('boom');
-		if (path.endsWith('/index')) return { current_leaderboards: [{ id: 9 }] };
+		if (path.endsWith('/index')) {
+			return { current_leaderboards: (realm === 3 ? [9, 10] : [9]).map((id) => ({ id })) };
+		}
 		return {
 			leading_groups: [
 				{
@@ -48,66 +51,103 @@ function gameData(failRealm?: number) {
 	});
 }
 
+const limits = (maxBoards: number) => ({ maxBoards, budgetMs: 60_000 });
+const state = (cursor: number, board = 0, extra: object = {}) => ({
+	period: 50,
+	realmIds: [1, 2, 3, 4, 5],
+	cursor,
+	board,
+	updatedAt: now,
+	...extra
+});
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	db.saveLeaderboardRuns.mockResolvedValue(1);
 });
 
 describe('crawlLeaderboards', () => {
-	it('starts a crawl, prunes old runs and walks a batch of realms', async () => {
+	it('starts a crawl, prunes old runs and saves its place after each leaderboard', async () => {
 		db.getCollectorState.mockResolvedValue(null);
-		const progress = await crawlLeaderboards('eu', gameData(), 2, now);
+		const progress = await crawlLeaderboards('eu', gameData(), limits(2), now);
 		expect(db.pruneLeaderboardRuns).toHaveBeenCalledOnce();
 		expect(db.saveLeaderboardRuns).toHaveBeenCalledTimes(2);
-		expect(db.saveCollectorState).toHaveBeenCalledWith('eu', {
-			period: 50,
-			realmIds: [1, 2, 3, 4, 5],
-			cursor: 2,
-			updatedAt: now
+		// The new crawl, then once per leaderboard.
+		expect(db.saveCollectorState).toHaveBeenCalledTimes(3);
+		expect(db.saveCollectorState).toHaveBeenNthCalledWith(1, 'eu', state(0));
+		expect(db.saveCollectorState).toHaveBeenLastCalledWith('eu', state(2));
+		expect(progress).toMatchObject({
+			realmsDone: 2,
+			realmsTotal: 5,
+			boards: 2,
+			runs: 2,
+			remaining: true
 		});
-		expect(progress).toMatchObject({ realmsDone: 2, realmsTotal: 5, runs: 2, remaining: true });
+	});
+
+	it('stops inside a realm and resumes at the next leaderboard', async () => {
+		db.getCollectorState.mockResolvedValue(state(2));
+		const get = gameData();
+		const first = await crawlLeaderboards('eu', get, limits(1), now);
+		expect(first).toMatchObject({ realmsDone: 2, boards: 1, remaining: true });
+		expect(db.saveCollectorState).toHaveBeenLastCalledWith('eu', state(2, 1));
+		expect(get).toHaveBeenCalledWith('/data/wow/connected-realm/3/mythic-leaderboard/9/period/50');
+
+		db.getCollectorState.mockResolvedValue(state(2, 1));
+		const second = await crawlLeaderboards('eu', get, limits(1), now);
+		expect(second).toMatchObject({ realmsDone: 3, boards: 1 });
+		expect(db.saveCollectorState).toHaveBeenLastCalledWith('eu', state(3, 0));
+		expect(get).toHaveBeenCalledWith('/data/wow/connected-realm/3/mythic-leaderboard/10/period/50');
+	});
+
+	it('reads older rows without a board position from the start of the realm', async () => {
+		db.getCollectorState.mockResolvedValue({ ...state(4), board: 0 });
+		const progress = await crawlLeaderboards('eu', gameData(), limits(5), now);
+		expect(progress).toMatchObject({ realmsDone: 5, boards: 1, remaining: false });
 	});
 
 	it('continues from the cursor and skips a failing realm', async () => {
-		db.getCollectorState.mockResolvedValue({
-			period: 50,
-			realmIds: [1, 2, 3, 4, 5],
-			cursor: 3,
-			updatedAt: now
-		});
-		const progress = await crawlLeaderboards('eu', gameData(4), 5, now);
+		db.getCollectorState.mockResolvedValue(state(3));
+		const progress = await crawlLeaderboards('eu', gameData(4), limits(5), now);
 		expect(db.pruneLeaderboardRuns).not.toHaveBeenCalled();
 		expect(progress).toMatchObject({ realmsDone: 5, failedRealms: [4], remaining: false });
 	});
 
+	it('starts no leaderboard once the time budget is spent, but always reads one', async () => {
+		db.getCollectorState.mockResolvedValue(state(0));
+		let t = 0;
+		const clock = () => (t += 25_000);
+		const progress = await crawlLeaderboards(
+			'eu',
+			gameData(),
+			{ maxBoards: 10, budgetMs: 20_000 },
+			now,
+			clock
+		);
+		expect(progress).toMatchObject({ boards: 1, realmsDone: 1, remaining: true });
+	});
+
 	it('does nothing when a recent crawl of this week is done', async () => {
 		db.getCollectorState.mockResolvedValue({
-			period: 50,
+			...state(2),
 			realmIds: [1, 2],
-			cursor: 2,
 			updatedAt: new Date(now.getTime() - 60_000)
 		});
-		const progress = await crawlLeaderboards('eu', gameData(), 3, now);
+		const progress = await crawlLeaderboards('eu', gameData(), limits(3), now);
 		expect(db.saveLeaderboardRuns).not.toHaveBeenCalled();
 		expect(progress.remaining).toBe(false);
 	});
 
 	it('starts over in a new week or after the recrawl interval', async () => {
-		db.getCollectorState.mockResolvedValue({
-			period: 49,
-			realmIds: [1, 2],
-			cursor: 2,
-			updatedAt: now
-		});
-		expect((await crawlLeaderboards('eu', gameData(), 1, now)).realmsDone).toBe(1);
+		db.getCollectorState.mockResolvedValue({ ...state(2), period: 49, realmIds: [1, 2] });
+		expect((await crawlLeaderboards('eu', gameData(), limits(1), now)).realmsDone).toBe(1);
 
 		db.getCollectorState.mockResolvedValue({
-			period: 50,
+			...state(2),
 			realmIds: [1, 2],
-			cursor: 2,
 			updatedAt: new Date(now.getTime() - RECRAWL_AFTER_MS)
 		});
-		expect((await crawlLeaderboards('eu', gameData(), 1, now)).realmsTotal).toBe(5);
+		expect((await crawlLeaderboards('eu', gameData(), limits(1), now)).realmsTotal).toBe(5);
 	});
 });
 

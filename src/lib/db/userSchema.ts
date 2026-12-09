@@ -497,6 +497,8 @@ export const leaderboardRunMembers = pgTable(
 ).enableRLS();
 
 // Crawl position per region: which connected realms are left this period.
+// `realm_ids` is `{ ids, board }`: the realms, and how many leaderboards of the
+// realm at `cursor` are read (older rows hold the bare array of ids).
 export const collectorState = pgTable('collector_state', {
 	region: text('region').notNull().primaryKey(),
 	period: integer('period').notNull(),

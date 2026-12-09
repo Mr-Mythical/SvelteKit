@@ -8,6 +8,9 @@ const MINUTE = 60_000;
 // Keep a three-minute margin below the workflow's 50-minute job limit.
 const PHASE_BUDGETS = { guilds: 14 * MINUTE, discord: 4 * MINUTE, players: 29 * MINUTE };
 const PLAYER_SCHEDULE = '23 */3 * * *';
+// A call cut off on the way (a timeout, a dropped connection, a 5xx) is tried
+// again on the queue's next turn; only this many in a row ends the queue.
+const MAX_TRANSIENT_IN_A_ROW = 3;
 const COUNTERS = [
 	'guilds',
 	'rosters',
@@ -18,6 +21,7 @@ const COUNTERS = [
 	'processed',
 	'realmsDone',
 	'realmsTotal',
+	'boards',
 	'runs',
 	'characters',
 	'checked',
@@ -45,7 +49,7 @@ function buildPhases(env) {
 			name: 'players',
 			secret: env.COLLECTOR_SECRET,
 			paths: REGIONS.flatMap((region) => [
-				`/api/collect/leaderboards?region=${region}&realms=1`,
+				`/api/collect/leaderboards?region=${region}&boards=16`,
 				`/api/collect/scores?region=${region}&limit=5`
 			])
 		});
@@ -64,6 +68,10 @@ function classify(path, body) {
 		return 'invalid score response';
 	}
 	return body.remaining ? 'pending' : 'drained';
+}
+
+function isTransient(outcome) {
+	return outcome === 'timed out' || outcome === 'request failed' || /^HTTP 5\d\d$/.test(outcome);
 }
 
 function totals(body) {
@@ -125,7 +133,14 @@ export async function runScheduledJobs(env, options = {}) {
 			continue;
 		}
 		const deadline = performance.now() + budgets[name];
-		const queues = paths.map((path) => ({ path, calls: 0, status: 'pending', failures: 0 }));
+		const queues = paths.map((path) => ({
+			path,
+			calls: 0,
+			status: 'pending',
+			failures: 0,
+			transient: 0,
+			transientInARow: 0
+		}));
 		log(`${name}: started with ${queues.length} queues`);
 		// One request at a time; each active queue gets a turn before any gets a second turn.
 		while (queues.some((queue) => queue.status === 'pending') && performance.now() < deadline) {
@@ -134,17 +149,25 @@ export async function runScheduledJobs(env, options = {}) {
 				const availableMs = Math.floor(deadline - performance.now());
 				if (availableMs <= 0) break;
 				queue.calls += 1;
-				const { outcome, body } = await requestBatch(
-					origin,
-					queue.path,
-					secret,
-					Math.min(requestTimeoutMs, availableMs)
-				);
+				const timeoutMs = Math.min(requestTimeoutMs, availableMs);
+				const { outcome, body } = await requestBatch(origin, queue.path, secret, timeoutMs);
 				queue.failures +=
 					(Number.isSafeInteger(body?.failed) ? body.failed : 0) +
 					(Array.isArray(body?.failedRealms) ? body.failedRealms.length : 0);
-				log(`${queue.path}: batch ${queue.calls}: ${outcome}${totals(body)}`);
 				queue.status = outcome;
+				queue.lastOutcome = outcome;
+				if (outcome === 'timed out' && timeoutMs < requestTimeoutMs) {
+					// Cut off by the phase deadline, not by the site: the work is still queued.
+					queue.status = 'deferred (phase budget)';
+				} else if (isTransient(outcome)) {
+					queue.transient += 1;
+					queue.transientInARow += 1;
+					if (queue.transientInARow < MAX_TRANSIENT_IN_A_ROW) queue.status = 'pending';
+				} else {
+					queue.transientInARow = 0;
+				}
+				const retry = isTransient(outcome) && queue.status === 'pending' ? ' (will retry)' : '';
+				log(`${queue.path}: batch ${queue.calls}: ${outcome}${retry}${totals(body)}`);
 				if (outcome === 'pending' && queue.calls >= callCap) queue.status = 'deferred (call cap)';
 				if (queues.some((entry) => entry.status === 'pending') && performance.now() < deadline) {
 					await sleep(Math.min(pauseMs, Math.max(0, deadline - performance.now())));
@@ -153,6 +176,8 @@ export async function runScheduledJobs(env, options = {}) {
 		}
 
 		for (const queue of queues) {
+			// A queue whose last call was cut off has not shown it can go on.
+			if (queue.status === 'pending' && queue.transientInARow > 0) queue.status = queue.lastOutcome;
 			if (queue.status === 'pending') queue.status = 'deferred (phase budget)';
 			// A drained cursor can still have skipped realms or API-reported failures.
 			if (
@@ -163,7 +188,7 @@ export async function runScheduledJobs(env, options = {}) {
 				queue.status = 'partial';
 			final.push({ name, ...queue });
 			log(
-				`${queue.path}: ${queue.status} after ${queue.calls} calls (${queue.failures} reported failures)`
+				`${queue.path}: ${queue.status} after ${queue.calls} calls (${queue.failures} reported failures, ${queue.transient} retried)`
 			);
 		}
 	}
