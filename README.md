@@ -201,6 +201,14 @@ The badge appears on the pages of the characters on the supporter's stored Battl
 
 A user counts as a supporter while Patreon reports `active_patron` on that campaign. The status is stored and re-checked in the background at most once a day; `/support` has a "Check again" button for someone who just pledged. The Discord role mentioned on `/support` is Patreon's own feature and is configured there.
 
+## Addon data
+
+The Mr. Mythical addons cannot go online, so what they show from the site reaches them in data files. The [leaderboard server](https://github.com/Mr-Mythical/Leaderboard-server) reads `GET /api/addon-data` once a day and writes it into the addons, then tags a release (its README holds the addon data contract; change both together).
+
+- **What it holds** (`$lib/server/addonData`): the season title in each region (cutoff, this week's change, pace, projection, Keystone achievements), the characters that show a [supporter badge](#supporters), and up to 2,000 public profiles with their gradients, ranked by the database exactly like the Gradient Grinder leaderboard (`rankedProfiles`). Private profiles and hidden pages are left out, as everywhere on the site. A part whose source fails comes back empty and is logged, so the others still ship.
+- **Setup**: set `ADDON_DATA_SECRET` (any long random string) in Cloudflare and the same value on the leaderboard server. Without it the endpoint answers 503; a wrong one gets 401. Responses are never cached.
+- **Links from the game**: the addons link to a character as `/character/<region>/<realm>/<name>` with the realm as the game spells it, squashed (`tarrenmill`, `aggraportugues`). `characterKeyFrom` turns any spelling the realm list knows into its slug (`$lib/server/realmSlug`), and the page redirects to its usual address.
+
 ## Scheduled jobs
 
 `.github/workflows/scheduled-jobs.yml` calls the site's jobs every hour from GitHub Actions: the guild refresh for every region, then the weekly Discord messages, and every 3 hours the player collection. The runner gives each phase its own wall-clock budget: 14 minutes for guilds, 4 for Discord, and 29 for players. It rotates through the regional queues with one request at a time. The Actions summary distinguishes drained queues, budget or call-cap deferrals, and errors or stalls. Deferrals are logged without failing the run, and so is a call the phase deadline cuts off. A timeout, a dropped connection or a 5xx is tried again on the queue's next turn; three in a row end the queue. Those, other HTTP errors, partial results and stalled or unverified score responses fail the run after the other queues get their turn.

@@ -341,22 +341,29 @@
 							<p class="addon-tagline">{addon.tagline}</p>
 						</a>
 						<div class="addon-links">
-							<a
-								href={addon.links.curseforge}
-								class="addon-link"
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								CurseForge
-							</a>
-							<a
-								href={addon.links.wago}
-								class="addon-link addon-link--muted"
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								Wago
-							</a>
+							{#if addon.links.curseforge}
+								<a
+									href={addon.links.curseforge}
+									class="addon-link"
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									CurseForge
+								</a>
+							{/if}
+							{#if addon.links.wago}
+								<a
+									href={addon.links.wago}
+									class="addon-link addon-link--muted"
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									Wago
+								</a>
+							{/if}
+							{#if !addon.links.curseforge && !addon.links.wago}
+								<span class="addon-link addon-link--muted">Coming soon</span>
+							{/if}
 						</div>
 					</li>
 				{/each}

@@ -58,19 +58,23 @@
 				<li>
 					<a class="text-link font-semibold" href={`/addons/${addon.id}`}>{addon.name}</a>:
 					{addon.tagline}
-					<a
-						class="text-link font-semibold"
-						href={addon.links.curseforge}
-						target="_blank"
-						rel="noopener noreferrer">CurseForge</a
-					>
-					·
-					<a
-						class="text-link font-semibold"
-						href={addon.links.wago}
-						target="_blank"
-						rel="noopener noreferrer">Wago</a
-					>
+					{#if addon.links.curseforge && addon.links.wago}
+						<a
+							class="text-link font-semibold"
+							href={addon.links.curseforge}
+							target="_blank"
+							rel="noopener noreferrer">CurseForge</a
+						>
+						·
+						<a
+							class="text-link font-semibold"
+							href={addon.links.wago}
+							target="_blank"
+							rel="noopener noreferrer">Wago</a
+						>
+					{:else}
+						(coming soon)
+					{/if}
 				</li>
 			{/each}
 		</ul>

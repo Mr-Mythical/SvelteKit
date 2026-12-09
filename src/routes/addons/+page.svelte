@@ -85,22 +85,29 @@
 						<ScreenshotCarousel shots={addon.screenshots} label={`${addon.name} screenshots`} />
 					{/if}
 					<div class="addon-links">
-						<a
-							href={addon.links.curseforge}
-							class="addon-link"
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							Download on CurseForge
-						</a>
-						<a
-							href={addon.links.wago}
-							class="addon-link addon-link--muted"
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							Get it on Wago
-						</a>
+						{#if addon.links.curseforge}
+							<a
+								href={addon.links.curseforge}
+								class="addon-link"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Download on CurseForge
+							</a>
+						{/if}
+						{#if addon.links.wago}
+							<a
+								href={addon.links.wago}
+								class="addon-link addon-link--muted"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Get it on Wago
+							</a>
+						{/if}
+						{#if !addon.links.curseforge && !addon.links.wago}
+							<span class="addon-link addon-link--muted">Coming soon to CurseForge and Wago</span>
+						{/if}
 					</div>
 				</div>
 			</article>

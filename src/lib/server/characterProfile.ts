@@ -27,6 +27,7 @@ import {
 } from './armory';
 import { lookupCharacterSeason, newerCopy } from './characterRuns';
 import { fetchRaiderIoExtras } from './raiderioCharacter';
+import { canonicalRealmSlug } from './realmSlug';
 
 /** A stored copy younger than this is served without calling the APIs. */
 export const FRESH_FOR_MS = 30 * 60 * 1000;
@@ -77,7 +78,10 @@ function round1(n: number): number {
 export function characterKeyFrom(region: string, realm: string, name: string): CharacterKey | null {
 	const r = region.toLowerCase();
 	if (!['us', 'eu', 'kr', 'tw'].includes(r)) return null;
-	const realmSlug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	const realmSlug = canonicalRealmSlug(
+		r,
+		realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '')
+	);
 	const nameLc = name.trim().toLowerCase();
 	if (!realmSlug || realmSlug.length > 64 || !nameLc || nameLc.length > 24) return null;
 	return { region: r, realm: realmSlug, name: nameLc };

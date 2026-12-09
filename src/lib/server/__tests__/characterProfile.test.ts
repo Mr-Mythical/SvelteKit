@@ -80,6 +80,20 @@ describe('characterKeyFrom', () => {
 		});
 	});
 
+	it('turns realm names as the game spells them into slugs', () => {
+		expect(characterKeyFrom('eu', 'tarrenmill', 'Braunerr')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'TarrenMill', 'Braunerr')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'Tarren Mill', 'Braunerr')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'aggraportugues', 'Ëlf')).toEqual({
+			region: 'eu',
+			realm: 'aggra-português',
+			name: 'ëlf'
+		});
+		expect(characterKeyFrom('us', 'area52', 'x')?.realm).toBe('area-52');
+		// A realm the list doesn't know stays as given.
+		expect(characterKeyFrom('eu', 'nowhere-realm', 'x')?.realm).toBe('nowhere-realm');
+	});
+
 	it('rejects unknown regions and empty names', () => {
 		expect(characterKeyFrom('xx', 'realm', 'name')).toBeNull();
 		expect(characterKeyFrom('eu', 'realm', ' ')).toBeNull();
