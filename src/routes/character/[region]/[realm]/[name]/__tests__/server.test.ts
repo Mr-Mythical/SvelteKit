@@ -103,6 +103,25 @@ beforeEach(() => {
 	collection.getKnownCharacter.mockResolvedValue(null);
 });
 
+describe('the character page address', () => {
+	it('redirects another spelling to its usual address, keeping the query', async () => {
+		const url = new URL('https://mrmythical.com/character/EU/Tarren-Mill/%C3%BCn%C3%AF?gradient');
+		const redirect = await Promise.resolve(
+			load({
+				params: { region: 'EU', realm: 'Tarren-Mill', name: 'ünï' },
+				url,
+				request: new Request(url, { headers: { 'user-agent': BROWSER } }),
+				platform: undefined,
+				parent: async () => ({ session: null })
+			} as unknown as Event)
+		).catch((thrown: unknown) => thrown);
+		expect(redirect).toMatchObject({
+			status: 301,
+			location: '/character/eu/tarren-mill/%C3%BCn%C3%AF?gradient'
+		});
+	});
+});
+
 describe('the character page, loading the account it is on', () => {
 	it('gives the page the account’s gradient', async () => {
 		const data = await call();

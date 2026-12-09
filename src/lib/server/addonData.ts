@@ -56,8 +56,17 @@ export interface AddonProfile {
 	characters: (AddonCharacter & { score: number })[];
 }
 
+/** The parts of the export, each written to its own addon data file. */
+export type AddonPart = 'titles' | 'supporters' | 'profiles';
+
 export interface AddonData {
 	version: typeof ADDON_DATA_VERSION;
+	/**
+	 * Parts whose source failed. Such a part is sent empty and must not be
+	 * written: the addons keep what they have for it. An empty part that is
+	 * not listed here really is empty.
+	 */
+	failed: AddonPart[];
 	generatedAt: string;
 	season: string;
 	titles: Partial<Record<TitleRegion, AddonTitle>>;
@@ -131,30 +140,38 @@ export function profileForAddon(profile: RankedProfile): AddonProfile {
 }
 
 /**
- * Build the export. A part whose source fails is left empty and logged, so
- * the addons keep what they have for it rather than losing everything.
+ * Build the export. A part whose source fails is sent empty, logged and
+ * listed in `failed`, so the leaderboard server leaves that file as it is and
+ * the addons keep what they have for it. Titles count as failed when any
+ * region's lookup throws, since they share one file.
  */
 export async function buildAddonData(
 	sources: AddonDataSources,
 	now: Date = new Date()
 ): Promise<AddonData> {
+	const failed: AddonPart[] = [];
 	const titles: AddonData['titles'] = {};
+	let titlesFailed = false;
 	await Promise.all(
 		TITLE_REGIONS.map(async (region) => {
 			try {
 				const title = await sources.regionTitle(region, now);
 				if (title) titles[region] = titleForAddon(title);
 			} catch (error) {
+				titlesFailed = true;
 				sources.log(`title for ${region} failed`, error);
 			}
 		})
 	);
+	if (titlesFailed) failed.push('titles');
 
 	let supporters: AddonCharacter[] = [];
 	try {
 		const characters = await sources.supporterCharacters();
 		supporters = supportersForAddon(characters, await sources.hiddenAmong(characters));
 	} catch (error) {
+		supporters = [];
+		failed.push('supporters');
 		sources.log('supporters failed', error);
 	}
 
@@ -166,14 +183,18 @@ export async function buildAddonData(
 			const ranked = await sources.rankedProfiles(bar, ADDON_PROFILES_MAX);
 			profiles = ranked.map(profileForAddon);
 		} else {
+			failed.push('profiles');
 			sources.log('no score colours: profiles left out');
 		}
 	} catch (error) {
+		profiles = [];
+		failed.push('profiles');
 		sources.log('profiles failed', error);
 	}
 
 	return {
 		version: ADDON_DATA_VERSION,
+		failed,
 		generatedAt: now.toISOString(),
 		season: RAIDERIO_SEASON,
 		titles,

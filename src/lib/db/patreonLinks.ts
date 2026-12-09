@@ -27,16 +27,20 @@ export interface PatreonLinkInput {
 	tokenExpiresAt: Date | null;
 }
 
-/** Connect a Patreon account. One Patreon account backs at most one site account. */
+/**
+ * Connect a Patreon account. One Patreon account backs at most one site
+ * account. One transaction: a failed insert keeps the link the user had.
+ */
 export function savePatreonLink(userId: string, input: PatreonLinkInput): Promise<void> {
 	return dbOperation('savePatreonLink', async () => {
-		const db = getUserDb();
-		await db
-			.delete(patreonLinks)
-			.where(
-				or(eq(patreonLinks.userId, userId), eq(patreonLinks.patreonUserId, input.patreonUserId))
-			);
-		await db.insert(patreonLinks).values({ userId, ...input, checkedAt: new Date() });
+		await getUserDb().transaction(async (tx) => {
+			await tx
+				.delete(patreonLinks)
+				.where(
+					or(eq(patreonLinks.userId, userId), eq(patreonLinks.patreonUserId, input.patreonUserId))
+				);
+			await tx.insert(patreonLinks).values({ userId, ...input, checkedAt: new Date() });
+		});
 	});
 }
 
@@ -83,7 +87,7 @@ export function listSupporterCharacters(since: Date): Promise<SupporterCharacter
 	return dbOperation('listSupporterCharacters', async () => {
 		const result = await getUserDb().execute(sql`
 			select pl."userId" as user_id, uc.region, uc.realm_slug,
-				lower(uc.character_name) as name,
+				uc.character_name as name,
 				(extract(epoch from pl.checked_at) * 1000)::float8 as checked_ms
 			from ${patreonLinks} pl
 			join ${userCharacters} uc on uc."userId" = pl."userId"
@@ -103,7 +107,10 @@ export function listSupporterCharacters(since: Date): Promise<SupporterCharacter
 			userId: row.user_id,
 			region: row.region,
 			realm: row.realm_slug,
-			name: row.name,
+			// Lowercased here, like every other character key: the database's
+			// lower() may treat letters outside ASCII differently, and a key that
+			// doesn't match would miss a hidden page.
+			name: row.name.toLowerCase(),
 			checkedAt: new Date(Number(row.checked_ms))
 		}));
 	});

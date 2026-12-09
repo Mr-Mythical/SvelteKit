@@ -103,6 +103,7 @@ describe('buildAddonData', () => {
 			}
 		]);
 		expect(src.rankedProfiles).toHaveBeenCalledWith(expect.anything(), ADDON_PROFILES_MAX);
+		expect(data.failed).toEqual([]);
 		expect(src.log).not.toHaveBeenCalled();
 	});
 
@@ -120,6 +121,7 @@ describe('buildAddonData', () => {
 		expect(data.supporters).toEqual([]);
 		expect(Object.keys(data.titles)).toEqual(['eu']);
 		expect(data.profiles).toHaveLength(1);
+		expect(data.failed).toEqual(['titles', 'supporters']);
 		expect(src.log).toHaveBeenCalledTimes(2);
 	});
 
@@ -127,6 +129,7 @@ describe('buildAddonData', () => {
 		const src = sources({ scoreTiers: vi.fn(async () => null) });
 		const data = await buildAddonData(src, now);
 		expect(data.profiles).toEqual([]);
+		expect(data.failed).toEqual(['profiles']);
 		expect(src.rankedProfiles).not.toHaveBeenCalled();
 	});
 });

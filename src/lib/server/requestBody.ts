@@ -11,6 +11,7 @@
  * `apiError('Invalid request body', 400)` consistently.
  */
 import { apiError } from './apiResponses';
+import { canonicalRealmSlug } from './realmSlug';
 
 /**
  * Read a JSON body and run a shape validator over it. On parse failure or
@@ -111,7 +112,11 @@ export interface ScoreGoalBody {
 const GOAL_REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 export const MAX_TARGET_SCORE = 5000;
 
-/** Normalizes identity fields: region and realm slug lowercased, name lowercased. */
+/**
+ * Normalizes identity fields: region lowercased, realm as its slug (a name or
+ * a squashed spelling like "tarrenmill" becomes "tarren-mill"), name
+ * lowercased. One character then has one goal, whatever spelling was typed.
+ */
 export function parseScoreGoalBody(body: unknown): ScoreGoalBody | null {
 	if (!body || typeof body !== 'object') return null;
 	const { characterName, realm, region, targetScore, className } = body as Record<string, unknown>;
@@ -129,7 +134,10 @@ export function parseScoreGoalBody(body: unknown): ScoreGoalBody | null {
 		return null;
 	}
 	const name = characterName.trim().toLowerCase();
-	const realmSlug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	const realmSlug = canonicalRealmSlug(
+		regionLc,
+		realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '')
+	);
 	if (!name || !realmSlug) return null;
 	return {
 		characterName: name,

@@ -76,10 +76,11 @@ export const load: PageServerLoad = async (event) => {
 	const { params, url } = event;
 	const key = keyFor(params);
 
-	// One URL per character: lowercase realm slug and name.
+	// One URL per character: lowercase realm slug and name. The query (a
+	// gradient share link's `?gradient`) goes along.
 	const canonical = characterPath(key.region, key.realm, key.name);
 	if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical)) {
-		redirect(301, canonical);
+		redirect(301, canonical + url.search);
 	}
 
 	const { session } = await event.parent();

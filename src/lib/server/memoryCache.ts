@@ -21,6 +21,12 @@ interface PendingEntry<T> {
 
 const store = new Map<string, CacheEntry<unknown>>();
 const pending = new Map<string, PendingEntry<unknown>>();
+/**
+ * Above this many entries, a write first drops the expired ones. Keys per
+ * user (e.g. `character-reports:<userId>`) would otherwise stay for the life
+ * of the worker, since an entry only goes when its key is read again.
+ */
+const SWEEP_ABOVE = 500;
 
 function now(): number {
 	return Date.now();
@@ -37,7 +43,16 @@ export function memoryCacheGet<T>(key: string): T | undefined {
 }
 
 export function memoryCacheSet<T>(key: string, value: T, ttlMs: number): void {
+	if (store.size >= SWEEP_ABOVE) {
+		const t = now();
+		for (const [k, entry] of store) if (entry.expires <= t) store.delete(k);
+	}
 	store.set(key, { value, expires: now() + ttlMs });
+}
+
+/** How many values are kept; for tests. */
+export function memoryCacheSize(): number {
+	return store.size;
 }
 
 export function memoryCacheDelete(key: string): void {
@@ -62,16 +77,20 @@ export async function memoryCacheGetOrSet<T>(
 		return inflight.promise;
 	}
 
-	const promise = (async () => {
+	// Registered before the fetch starts, so a fetcher that fails at once
+	// still finds its own entry to remove.
+	const entry = { expires: now() + 30_000 } as PendingEntry<T>;
+	pending.set(key, entry);
+	entry.promise = (async () => {
 		try {
 			const value = await fetcher();
 			memoryCacheSet(key, value, ttlMs);
 			return value;
 		} finally {
-			pending.delete(key);
+			// A fetch that outlived its 30 s may have been replaced by a newer
+			// one; that one stays for its own callers to share.
+			if (pending.get(key) === entry) pending.delete(key);
 		}
 	})();
-
-	pending.set(key, { promise, expires: now() + 30_000 });
-	return promise;
+	return entry.promise;
 }
