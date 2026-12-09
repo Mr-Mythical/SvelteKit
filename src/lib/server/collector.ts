@@ -16,7 +16,8 @@ import type { ScoreSource } from './scoreSources';
 import {
 	fetchConnectedRealmIds,
 	fetchCurrentPeriod,
-	fetchRealmRuns,
+	fetchLeaderboardDungeons,
+	fetchLeaderboardRuns,
 	type GameDataGet
 } from './leaderboards';
 import { logServerWarn } from './logger';
@@ -30,22 +31,47 @@ export const SCORE_STALE_MS = 3 * 24 * 60 * 60 * 1000;
 /** A character Battle.net did not answer for is asked again after this long. */
 export const SCORE_RETRY_MS = 60 * 60 * 1000;
 
+/**
+ * How much one call crawls. A realm has one leaderboard per dungeon; a call
+ * reads leaderboards until `maxBoards` or until `budgetMs` has passed, and
+ * always reads at least one. Each leaderboard is one Blizzard request, and each
+ * realm one more for its list of dungeons.
+ */
+export interface CrawlLimits {
+	maxBoards: number;
+	budgetMs: number;
+}
+
+export const DEFAULT_CRAWL_LIMITS: CrawlLimits = { maxBoards: 16, budgetMs: 15_000 };
+
 export interface CrawlProgress {
 	period: number;
 	realmsDone: number;
 	realmsTotal: number;
+	/** Leaderboards read by this call. */
+	boards: number;
 	runs: number;
 	characters: number;
+	/** Realms of which this call could not read a leaderboard or the dungeon list. */
 	failedRealms: number[];
 	remaining: boolean;
 }
 
+/**
+ * Walks a region's connected realms one dungeon leaderboard at a time and
+ * stores the position after each, so a call that is cut off loses at most the
+ * leaderboard it was on. Small regions have few realms with very large
+ * leaderboards (Korea: 5 realms, 8 boards of 500 runs each), so a whole realm
+ * does not fit in one call.
+ */
 export async function crawlLeaderboards(
 	region: string,
 	get: GameDataGet,
-	realmsPerCall: number,
-	now: Date = new Date()
+	limits: CrawlLimits = DEFAULT_CRAWL_LIMITS,
+	now: Date = new Date(),
+	clock: () => number = Date.now
 ): Promise<CrawlProgress> {
+	const startedAt = clock();
 	const period = await fetchCurrentPeriod(get);
 	if (period === null) throw new Error('No current Mythic+ period');
 
@@ -59,6 +85,7 @@ export async function crawlLeaderboards(
 			period,
 			realmsDone: state.realmIds.length,
 			realmsTotal: state.realmIds.length,
+			boards: 0,
 			runs: 0,
 			characters: 0,
 			failedRealms: [],
@@ -69,35 +96,66 @@ export async function crawlLeaderboards(
 	if (!state || newWeek || due) {
 		const realmIds = await fetchConnectedRealmIds(get);
 		if (realmIds.length === 0) throw new Error('No connected realms');
-		state = { period, realmIds, cursor: 0, updatedAt: now };
+		state = { period, realmIds, cursor: 0, board: 0, updatedAt: now };
 		await pruneLeaderboardRuns(new Date(now.getTime() - KEEP_RUNS_MS));
+		await saveCollectorState(region, state);
 	}
 
-	const batch = state.realmIds.slice(state.cursor, state.cursor + realmsPerCall);
+	let { cursor, board } = state;
+	let boards = 0;
+	// Every step makes a Blizzard request; a realm without leaderboards is a step too.
+	let steps = 0;
 	let runs = 0;
 	let characters = 0;
-	const failedRealms: number[] = [];
-	for (const realmId of batch) {
-		try {
-			const realmRuns = await fetchRealmRuns(get, realmId, period);
-			runs += realmRuns.length;
-			characters += await saveLeaderboardRuns(region, period, realmRuns, now);
-		} catch (error) {
-			// Skip a broken realm rather than retrying it forever.
-			failedRealms.push(realmId);
-			logServerWarn('collector', `realm ${region}/${realmId} failed`, error);
+	const failedRealms = new Set<number>();
+	let dungeons = null as { realmId: number; ids: number[] } | null;
+	const save = () => saveCollectorState(region, { ...state!, cursor, board, updatedAt: now });
+
+	while (
+		cursor < state.realmIds.length &&
+		steps < limits.maxBoards &&
+		(steps === 0 || clock() - startedAt < limits.budgetMs)
+	) {
+		steps += 1;
+		const realmId = state.realmIds[cursor];
+		if (dungeons?.realmId !== realmId) {
+			try {
+				dungeons = { realmId, ids: await fetchLeaderboardDungeons(get, realmId) };
+			} catch (error) {
+				// Skip a broken realm rather than retrying it forever.
+				failedRealms.add(realmId);
+				logServerWarn('collector', `realm ${region}/${realmId} failed`, error);
+				dungeons = { realmId, ids: [] };
+			}
 		}
+		if (board < dungeons.ids.length) {
+			const dungeonId = dungeons.ids[board];
+			try {
+				const boardRuns = await fetchLeaderboardRuns(get, realmId, dungeonId, period);
+				runs += boardRuns.length;
+				characters += await saveLeaderboardRuns(region, period, boardRuns, now);
+			} catch (error) {
+				failedRealms.add(realmId);
+				logServerWarn('collector', `leaderboard ${region}/${realmId}/${dungeonId} failed`, error);
+			}
+			board += 1;
+			boards += 1;
+		}
+		if (board >= dungeons.ids.length) {
+			cursor += 1;
+			board = 0;
+		}
+		await save();
 	}
 
-	const cursor = state.cursor + batch.length;
-	await saveCollectorState(region, { ...state, cursor, updatedAt: now });
 	return {
 		period,
 		realmsDone: cursor,
 		realmsTotal: state.realmIds.length,
+		boards,
 		runs,
 		characters,
-		failedRealms,
+		failedRealms: [...failedRealms],
 		remaining: cursor < state.realmIds.length
 	};
 }

@@ -21,8 +21,24 @@ import { specById } from '$lib/data/specIds';
 export interface CollectorState {
 	period: number;
 	realmIds: number[];
+	/** Index into `realmIds` of the realm being crawled. */
 	cursor: number;
+	/** Leaderboards of the realm at `cursor` already read (one per dungeon). */
+	board: number;
 	updatedAt: Date;
+}
+
+/**
+ * `realm_ids` holds `{ ids, board }`. Rows written before boards were tracked
+ * hold the bare array of realm ids, which is a crawl at board 0.
+ */
+function readRealmIds(value: unknown): { ids: number[]; board: number } {
+	if (Array.isArray(value)) return { ids: value as number[], board: 0 };
+	const stored = value as { ids?: unknown; board?: unknown } | null;
+	return {
+		ids: Array.isArray(stored?.ids) ? (stored.ids as number[]) : [],
+		board: Number.isSafeInteger(stored?.board) ? (stored!.board as number) : 0
+	};
 }
 
 export function getCollectorState(region: string): Promise<CollectorState | null> {
@@ -31,24 +47,30 @@ export function getCollectorState(region: string): Promise<CollectorState | null
 			.select()
 			.from(collectorState)
 			.where(eq(collectorState.region, region));
-		return row
-			? {
-					period: row.period,
-					realmIds: row.realmIds as number[],
-					cursor: row.cursor,
-					updatedAt: row.updatedAt
-				}
-			: null;
+		if (!row) return null;
+		const { ids, board } = readRealmIds(row.realmIds);
+		return {
+			period: row.period,
+			realmIds: ids,
+			cursor: row.cursor,
+			board,
+			updatedAt: row.updatedAt
+		};
 	});
 }
 
 export function saveCollectorState(region: string, state: CollectorState): Promise<void> {
 	return dbOperation('saveCollectorState', async () => {
-		const values = { ...state, region };
+		const set = {
+			period: state.period,
+			realmIds: { ids: state.realmIds, board: state.board },
+			cursor: state.cursor,
+			updatedAt: state.updatedAt
+		};
 		await getUserDb()
 			.insert(collectorState)
-			.values(values)
-			.onConflictDoUpdate({ target: collectorState.region, set: state });
+			.values({ ...set, region })
+			.onConflictDoUpdate({ target: collectorState.region, set });
 	});
 }
 
