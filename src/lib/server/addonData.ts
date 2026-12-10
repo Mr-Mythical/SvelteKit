@@ -1,14 +1,15 @@
 /**
  * The data the Mr. Mythical addons carry from the site: the season title in
- * each region, the characters that show a supporter badge, and the public
- * profiles with their gradients. Addons cannot go online, so the leaderboard
+ * each region and the public profiles with their gradients. Supporters are
+ * not part of it: the addons show no supporter badge, since Blizzard's addon
+ * policy lets nothing in game depend on who pays. Addons cannot go online, so the leaderboard
  * server reads this once a day (`/api/addon-data`) and writes it into the
  * addons' data files. The shape is the addon data contract (version 1) in the
  * Leaderboard-server README; change both together.
  *
  * Everything here is already public on the site: title cutoffs on /week,
- * badges on character pages, profiles and gradients on character pages and
- * the Gradient Grinder leaderboard. The same rules apply: private profiles and
+ * profiles and gradients on character pages and the Gradient Grinder
+ * leaderboard. The same rules apply: private profiles and
  * hidden pages are left out.
  */
 import { RAIDERIO_SEASON } from '$lib/data/season';
@@ -57,7 +58,7 @@ export interface AddonProfile {
 }
 
 /** The parts of the export, each written to its own addon data file. */
-export type AddonPart = 'titles' | 'supporters' | 'profiles';
+export type AddonPart = 'titles' | 'profiles';
 
 export interface AddonData {
 	version: typeof ADDON_DATA_VERSION;
@@ -70,7 +71,6 @@ export interface AddonData {
 	generatedAt: string;
 	season: string;
 	titles: Partial<Record<TitleRegion, AddonTitle>>;
-	supporters: AddonCharacter[];
 	profiles: AddonProfile[];
 }
 
@@ -78,10 +78,6 @@ export interface AddonData {
 export interface AddonDataSources {
 	regionTitle(region: TitleRegion, now: Date): Promise<RegionTitle | null>;
 	scoreTiers(): Promise<ScoreTier[] | null>;
-	/** Characters showing a supporter badge (pledge active, badge on), hidden pages included. */
-	supporterCharacters(): Promise<AddonCharacter[]>;
-	/** The keys (`region:realm:name`) among these characters whose page is hidden. */
-	hiddenAmong(characters: AddonCharacter[]): Promise<Set<string>>;
 	/** Public profiles with the highest gradients, as the Gradient Grinder leaderboard ranks them. */
 	rankedProfiles(
 		bar: NonNullable<ReturnType<typeof gradientBar>>,
@@ -89,8 +85,6 @@ export interface AddonDataSources {
 	): Promise<RankedProfile[]>;
 	log(message: string, error?: unknown): void;
 }
-
-const keyOf = (c: AddonCharacter) => `${c.region}:${c.realm}:${c.name}`;
 
 export function titleForAddon({ cutoffs, trend }: RegionTitle): AddonTitle {
 	return {
@@ -107,20 +101,6 @@ export function titleForAddon({ cutoffs, trend }: RegionTitle): AddonTitle {
 			.sort((a, b) => b.score - a.score)
 			.map(({ name, score, players, share }) => ({ name, score, players, share }))
 	};
-}
-
-/** One entry per character, hidden pages left out, in a stable order. */
-export function supportersForAddon(
-	characters: AddonCharacter[],
-	hidden: Set<string>
-): AddonCharacter[] {
-	const unique = new Map<string, AddonCharacter>();
-	for (const c of characters) {
-		const character = { region: c.region, realm: c.realm, name: c.name.toLowerCase() };
-		const key = keyOf(character);
-		if (!hidden.has(key)) unique.set(key, character);
-	}
-	return [...unique.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, c]) => c);
 }
 
 export function profileForAddon(profile: RankedProfile): AddonProfile {
@@ -165,16 +145,6 @@ export async function buildAddonData(
 	);
 	if (titlesFailed) failed.push('titles');
 
-	let supporters: AddonCharacter[] = [];
-	try {
-		const characters = await sources.supporterCharacters();
-		supporters = supportersForAddon(characters, await sources.hiddenAmong(characters));
-	} catch (error) {
-		supporters = [];
-		failed.push('supporters');
-		sources.log('supporters failed', error);
-	}
-
 	let profiles: AddonProfile[] = [];
 	try {
 		const bar = gradientBar(await sources.scoreTiers());
@@ -198,7 +168,6 @@ export async function buildAddonData(
 		generatedAt: now.toISOString(),
 		season: RAIDERIO_SEASON,
 		titles,
-		supporters,
 		profiles
 	};
 }

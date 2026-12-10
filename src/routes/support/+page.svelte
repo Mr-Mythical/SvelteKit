@@ -26,7 +26,7 @@
 		},
 		{
 			title: 'A supporter badge',
-			body: 'Your characters show a supporter badge on their pages, in guild leaderboards and in the tooltips of players running the Mr. Mythical addon (updated daily). You can hide it.'
+			body: 'Your characters show a supporter badge on their pages and in guild leaderboards. You can hide it.'
 		},
 		{
 			title: 'Supporter role in Discord',
@@ -97,9 +97,7 @@
 			<div class="badge-setting">
 				{#if showBadge}
 					<p class="note">
-						Your characters show <SupporterBadge size="small" /> on their pages, in guild leaderboards
-						and, from the next daily addon update, in the tooltips of players running the Mr. Mythical
-						addon.
+						Your characters show <SupporterBadge size="small" /> on their pages and in guild leaderboards.
 					</p>
 				{:else}
 					<p class="note">Your supporter badge is hidden.</p>
