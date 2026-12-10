@@ -375,8 +375,10 @@
 					{refreshing ? 'Refreshing…' : 'Refresh'}
 				</button>
 			</form>
-			<a class="btn btn-ghost" href={teamLink}>Plan with my group</a>
-			<a class="btn btn-ghost" href={calculatorLink}>Open in calculator</a>
+			<a class="btn btn-ghost" href={teamLink} data-track-label="team">Plan with my group</a>
+			<a class="btn btn-ghost" href={calculatorLink} data-track-label="calculator"
+				>Open in calculator</a
+			>
 			<button type="button" class="btn btn-ghost" onclick={copyLink}>
 				<LinkIcon class="h-4 w-4" />
 				Copy link
@@ -573,7 +575,9 @@
 									>{Math.round(data.title.projectedGap).toLocaleString('en-US')}</span
 								> below where it is heading{/if}.
 						{/if}
-						<a class="next-link" href={`/week?region=${key.region}`}>Title cutoff this week</a>
+						<a class="next-link" href={`/week?region=${key.region}`} data-track-label="week"
+							>Title cutoff this week</a
+						>
 					</p>
 				</li>
 			{/if}
@@ -661,7 +665,7 @@
 	<section class="section" aria-labelledby="gear-heading">
 		<div class="section-head">
 			<h2 id="gear-heading" class="section-title">Gear</h2>
-			<a class="text-link" href={gearingLink}>Open full farm priority</a>
+			<a class="text-link" href={gearingLink} data-track-label="gearing">Open full farm priority</a>
 		</div>
 
 		<div class="gear-grid">
@@ -794,7 +798,9 @@
 		<section class="section" aria-labelledby="mates-heading">
 			<div class="section-head">
 				<h2 id="mates-heading" class="section-title">Played with</h2>
-				<a class="section-link" href={groupLink}>Plan keys with this group</a>
+				<a class="section-link" href={groupLink} data-track-label="team_group"
+					>Plan keys with this group</a
+				>
 			</div>
 			<ul class="alts">
 				{#each mates as mate (mate.href)}
