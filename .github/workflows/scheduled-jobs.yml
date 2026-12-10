@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.18.0'
+          node-version: '22.23.5'
       - name: Run bounded collection phases
         env:
           SITE: ${{ vars.SITE_URL || 'https://mrmythical.com' }}
