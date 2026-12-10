@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-	ADDON_PROFILES_MAX,
-	buildAddonData,
-	supportersForAddon,
-	type AddonDataSources
-} from '../addonData';
+import { ADDON_PROFILES_MAX, buildAddonData, type AddonDataSources } from '../addonData';
 import type { RegionTitle } from '../raiderioSeason';
 import type { RankedProfile } from '$lib/calculations/gradientLeaderboard';
 
@@ -59,11 +54,6 @@ function sources(overrides: Partial<AddonDataSources> = {}): AddonDataSources {
 					[0, 'ffffff']
 				] as [number, string][]
 		),
-		supporterCharacters: vi.fn(async () => [
-			{ region: 'eu', realm: 'tarren-mill', name: 'braunerr' },
-			{ region: 'us', realm: 'stormrage', name: 'hidden' }
-		]),
-		hiddenAmong: vi.fn(async () => new Set(['us:stormrage:hidden'])),
 		rankedProfiles: vi.fn(async () => [profile]),
 		log: vi.fn(),
 		...overrides
@@ -71,7 +61,7 @@ function sources(overrides: Partial<AddonDataSources> = {}): AddonDataSources {
 }
 
 describe('buildAddonData', () => {
-	it('carries titles, supporters and profiles in the contract shape', async () => {
+	it('carries titles and profiles in the contract shape, and no supporters', async () => {
 		const src = sources();
 		const data = await buildAddonData(src, now);
 		expect(data).toMatchObject({ version: 1, generatedAt: now.toISOString() });
@@ -91,7 +81,8 @@ describe('buildAddonData', () => {
 				{ name: 'Keystone Legend', score: 3000, players: 9000, share: 0.0075 }
 			]
 		});
-		expect(data.supporters).toEqual([{ region: 'eu', realm: 'tarren-mill', name: 'braunerr' }]);
+		// The addons show no supporter badge, so the export names no supporter.
+		expect(data).not.toHaveProperty('supporters');
 		expect(data.profiles).toEqual([
 			{
 				main: { region: 'eu', realm: 'tarren-mill', name: 'Braunerr', className: 'Mage' },
@@ -109,20 +100,16 @@ describe('buildAddonData', () => {
 
 	it('keeps the other parts when one source fails', async () => {
 		const src = sources({
-			supporterCharacters: vi.fn(async () => {
-				throw new Error('db down');
-			}),
 			regionTitle: vi.fn(async (region) => {
 				if (region === 'us') throw new Error('rio down');
 				return region === 'eu' ? euTitle : null;
 			})
 		});
 		const data = await buildAddonData(src, now);
-		expect(data.supporters).toEqual([]);
 		expect(Object.keys(data.titles)).toEqual(['eu']);
 		expect(data.profiles).toHaveLength(1);
-		expect(data.failed).toEqual(['titles', 'supporters']);
-		expect(src.log).toHaveBeenCalledTimes(2);
+		expect(data.failed).toEqual(['titles']);
+		expect(src.log).toHaveBeenCalledTimes(1);
 	});
 
 	it('leaves profiles out without score colours', async () => {
@@ -131,24 +118,5 @@ describe('buildAddonData', () => {
 		expect(data.profiles).toEqual([]);
 		expect(data.failed).toEqual(['profiles']);
 		expect(src.rankedProfiles).not.toHaveBeenCalled();
-	});
-});
-
-describe('supportersForAddon', () => {
-	it('lists each character once, lowercase, sorted, without hidden pages', () => {
-		expect(
-			supportersForAddon(
-				[
-					{ region: 'us', realm: 'stormrage', name: 'Zed' },
-					{ region: 'eu', realm: 'tarren-mill', name: 'braunerr' },
-					{ region: 'us', realm: 'stormrage', name: 'zed' },
-					{ region: 'eu', realm: 'draenor', name: 'gone' }
-				],
-				new Set(['eu:draenor:gone'])
-			)
-		).toEqual([
-			{ region: 'eu', realm: 'tarren-mill', name: 'braunerr' },
-			{ region: 'us', realm: 'stormrage', name: 'zed' }
-		]);
 	});
 });
