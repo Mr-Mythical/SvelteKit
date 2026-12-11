@@ -33,17 +33,32 @@
 			<p class="page-subhead">{addon.headline}</p>
 			<p class="page-lede">{addon.description}</p>
 			<div class="header-actions">
-				<Button
-					href={addon.links.curseforge}
-					target="_blank"
-					rel="noopener noreferrer"
-					variant="default"
-				>
-					Download on CurseForge
-				</Button>
-				<Button href={addon.links.wago} target="_blank" rel="noopener noreferrer" variant="outline">
-					Get it on Wago
-				</Button>
+				{#if addon.links.curseforge}
+					<Button
+						href={addon.links.curseforge}
+						target="_blank"
+						rel="noopener noreferrer"
+						variant="default"
+					>
+						Download on CurseForge
+					</Button>
+				{/if}
+				{#if addon.links.wago}
+					<Button
+						href={addon.links.wago}
+						target="_blank"
+						rel="noopener noreferrer"
+						variant="outline"
+					>
+						Get it on Wago
+					</Button>
+				{/if}
+				{#if !addon.links.curseforge && !addon.links.wago}
+					<p class="page-lede">Coming soon to CurseForge and Wago.</p>
+				{/if}
+				{#if addon.id === 'gradient-grinder'}
+					<Button href="/gradient" variant="outline">Open Gradient Grinder</Button>
+				{/if}
 				{#if addon.id === 'dps-predictor'}
 					<Button href="/gearing" variant="outline">Open farm priority</Button>
 				{/if}

@@ -6,7 +6,15 @@
  * who send Do Not Track or Global Privacy Control are not counted at all.
  */
 import { browser } from '$app/environment';
-import { MAX_EVENTS_PER_BATCH, type UsageEventName } from './events';
+import { replaceState } from '$app/navigation';
+import { page } from '$app/state';
+import {
+	ARRIVAL_PARAM,
+	MAX_EVENTS_PER_BATCH,
+	arrivalSource,
+	withoutArrivalParam,
+	type UsageEventName
+} from './events';
 
 const ENDPOINT = '/api/usage';
 const FLUSH_DELAY_MS = 5000;
@@ -60,8 +68,34 @@ function onDocumentClick(e: MouseEvent) {
 	} catch {
 		return;
 	}
-	if (!/^https?:$/.test(url.protocol) || url.host === window.location.host) return;
+	if (!/^https?:$/.test(url.protocol)) return;
+	if (url.host === window.location.host) {
+		// A link to another part of the site counts only when it is tagged.
+		if (anchor.dataset.trackLabel) track('next_step', anchor.dataset.trackLabel);
+		return;
+	}
 	track('outbound', anchor.dataset.trackLabel || url.hostname.replace(/^www\./, ''));
+}
+
+/**
+ * Count a visit that came in through a tagged link (`?src=addon`), then take
+ * the tag out of the address bar so a link copied from there does not carry
+ * it on. Call when the site is first entered.
+ */
+export function trackArrival(): void {
+	if (!browser) return;
+	const { pathname, search, hash } = window.location;
+	if (!new RegExp(`[?&]${ARRIVAL_PARAM}=`).test(search)) return;
+	const source = arrivalSource(search);
+	if (source) track('arrival', source);
+	// The router accepts address changes only once it has started.
+	setTimeout(() => {
+		try {
+			replaceState(pathname + withoutArrivalParam(search) + hash, page.state);
+		} catch {
+			// The tag stays in the address bar; nothing else depends on it.
+		}
+	}, 0);
 }
 
 /** Wire up outbound-link counting and flush-on-hide. Call once from the root layout. */

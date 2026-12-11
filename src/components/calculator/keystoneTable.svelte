@@ -19,6 +19,7 @@
 	import { scoreFormula, computeRunLevelsForScore } from '$lib/calculations/keystoneCalculations';
 	import { logClientError } from '$lib/clientLog';
 	import { characterPath } from '$lib/calculations/characterProfile';
+	import { memberKey } from '$lib/calculations/teamPlan';
 
 	let edit = true;
 	let scoreGoal: number | undefined = $state();
@@ -815,15 +816,16 @@
 					.join(', ')
 			: ''
 	);
-	const characterHref = $derived(
-		$activeCharacter
-			? characterPath(
-					$activeCharacter.region,
-					$activeCharacter.realm,
-					$activeCharacter.characterName
-				)
-			: null
-	);
+	/** Where else on the site the loaded character can be taken. */
+	const characterLinks = $derived.by(() => {
+		if (!$activeCharacter) return null;
+		const { region, realm, characterName: name } = $activeCharacter;
+		return {
+			character: characterPath(region, realm, name),
+			gearing: `/gearing?${new URLSearchParams({ region, realm, name })}`,
+			team: `/team?m=${encodeURIComponent(memberKey({ region, realm, name }))}`
+		};
+	});
 	const activeRunCount = $derived($dungeonData.runs.filter((r) => r.mythic_level > 0).length);
 	const hasAnyRun = $derived(activeRunCount > 0);
 	const keyLevelSummary = $derived.by(() => {
@@ -1095,12 +1097,21 @@
 							<div class="character-sub">
 								{characterPlace}
 							</div>
-							{#if characterHref}
-								<a class="character-link" href={characterHref}>Character page: gear and next keys</a
-								>
-							{/if}
 						</div>
 					</div>
+					{#if characterLinks}
+						<nav class="character-links" aria-label="More for this character">
+							<a class="character-link" href={characterLinks.character} data-track-label="character"
+								>Character page</a
+							>
+							<a class="character-link" href={characterLinks.gearing} data-track-label="gearing"
+								>Gear to farm</a
+							>
+							<a class="character-link" href={characterLinks.team} data-track-label="team"
+								>Plan with my group</a
+							>
+						</nav>
+					{/if}
 				{:else}
 					<RecentCharacters {loadCharacter} />
 				{/if}
@@ -1490,16 +1501,20 @@
 		white-space: nowrap;
 	}
 
+	.character-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 16px;
+		margin-top: 12px;
+	}
+
 	.character-link {
-		margin-top: 2px;
 		font-family: var(--font-body);
 		font-size: 0.8125rem;
 		font-weight: 600;
 		color: hsl(var(--link));
 		text-decoration: underline;
 		text-underline-offset: 3px;
-		overflow: hidden;
-		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 

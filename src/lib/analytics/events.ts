@@ -36,7 +36,11 @@ export const USAGE_EVENTS = [
 	/** A site search result was opened; label is `<type>:<where>`, e.g. `character:header`. */
 	'site_search',
 	/** A player made their profile public or private; label is `public` or `private`. */
-	'profile_visibility'
+	'profile_visibility',
+	/** Click on a tagged link to another part of the site; label is the destination, e.g. `gearing`. */
+	'next_step',
+	/** A visit that came in through a tagged link (`?src=addon`); label is the source. */
+	'arrival'
 ] as const;
 
 export type UsageEventName = (typeof USAGE_EVENTS)[number];
@@ -45,6 +49,42 @@ export interface UsageEvent {
 	event: UsageEventName;
 	path: string;
 	label: string;
+}
+
+/** The link parameter that says where a visit came from: `?src=addon`. */
+export const ARRIVAL_PARAM = 'src';
+/**
+ * The sources counted: `addon` is a link copied in a Mr. Mythical addon,
+ * `grinder` one copied in Gradient Grinder. Anything else is not counted.
+ */
+export const ARRIVAL_SOURCES = ['addon', 'grinder'] as const;
+export type ArrivalSource = (typeof ARRIVAL_SOURCES)[number];
+
+function searchParts(search: string): string[] {
+	return search.replace(/^\?/, '').split('&').filter(Boolean);
+}
+
+/** The source a tagged address names (`?src=addon`), or null when it names none that is counted. */
+export function arrivalSource(search: string): ArrivalSource | null {
+	for (const part of searchParts(search)) {
+		const [name, value = ''] = part.split('=');
+		if (name !== ARRIVAL_PARAM) continue;
+		const source = value.toLowerCase();
+		return (ARRIVAL_SOURCES as readonly string[]).includes(source)
+			? (source as ArrivalSource)
+			: null;
+	}
+	return null;
+}
+
+/**
+ * The same query string without the source tag, every other parameter left
+ * exactly as written (`?gradient&src=addon` gives `?gradient`). Empty when
+ * nothing else is left.
+ */
+export function withoutArrivalParam(search: string): string {
+	const kept = searchParts(search).filter((part) => part.split('=')[0] !== ARRIVAL_PARAM);
+	return kept.length > 0 ? `?${kept.join('&')}` : '';
 }
 
 export const MAX_EVENTS_PER_BATCH = 30;
