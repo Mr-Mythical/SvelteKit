@@ -28,8 +28,12 @@ import {
 import { lookupCharacterSeason, newerCopy } from './characterRuns';
 import { fetchRaiderIoExtras } from './raiderioCharacter';
 
-/** A stored copy younger than this is served without calling the APIs. */
-export const FRESH_FOR_MS = 30 * 60 * 1000;
+/**
+ * A stored copy younger than this is served without calling the APIs. A score
+ * moves a few times a week, and the refresh button is there for the player
+ * who just timed a key.
+ */
+export const FRESH_FOR_MS = 2 * 60 * 60 * 1000;
 /**
  * For a crawler the stored copy does for a day. Every fetch costs several API
  * calls and rewrites the character's rows, and a crawler walking the site
@@ -59,6 +63,11 @@ export interface CharacterProfile {
 	fetchedAt: string;
 	/** True when a refresh failed and an older copy is shown. */
 	stale: boolean;
+	/**
+	 * True when the stored copy is shown though it is due for a fetch, which
+	 * was left to the page (`deferFetch`).
+	 */
+	refreshDue: boolean;
 	/**
 	 * Score change this Mythic+ week; null when there is none yet. `fromReset`
 	 * when it counts from the reset itself, else from `since` (the first check
@@ -164,6 +173,12 @@ export async function loadCharacterProfile(
 		storedOnly?: boolean;
 		/** How old a stored copy may be before it is fetched again; FRESH_FOR_MS when left out. */
 		freshForMs?: number;
+		/**
+		 * Serve a stored copy that is due for a fetch as it is, marked
+		 * `refreshDue`: the page shows it at once and asks for the fetch itself.
+		 * Without a stored copy the fetch happens here, as there is nothing to show.
+		 */
+		deferFetch?: boolean;
 		/** Share one database connection with the caller's other queries. */
 		db?: UserDb;
 		now?: Date;
@@ -179,9 +194,11 @@ export async function loadCharacterProfile(
 	]);
 	let fetched = false;
 	const age = stored ? now.getTime() - stored.fetchedAt.getTime() : Infinity;
-	const wantsFetch =
+	const due =
 		!opts.storedOnly &&
 		(opts.refresh ? age >= REFRESH_AFTER_MS : age >= (opts.freshForMs ?? FRESH_FOR_MS));
+	const refreshDue = due && stored !== null && opts.deferFetch === true;
+	const wantsFetch = due && !refreshDue;
 
 	let data = stored?.data ?? null;
 	let fetchedAt = stored?.fetchedAt ?? now;
@@ -219,6 +236,7 @@ export async function loadCharacterProfile(
 		data,
 		fetchedAt: fetchedAt.toISOString(),
 		stale,
+		refreshDue,
 		week,
 		history: weeks
 			.slice()

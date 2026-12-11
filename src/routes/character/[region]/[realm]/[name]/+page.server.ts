@@ -95,7 +95,9 @@ export const load: PageServerLoad = async (event) => {
 	let profile;
 	let storedOnly = false;
 	try {
-		const options = listing ? await listing : {};
+		// A person gets the stored copy at once; their page asks for a fetch
+		// when that copy is due (the refresh action).
+		const options = listing ? await listing : { deferFetch: true };
 		storedOnly = 'storedOnly' in options;
 		profile = await loadCharacterProfile(key, options);
 	} catch (err) {

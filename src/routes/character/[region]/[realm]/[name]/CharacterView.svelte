@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { onMount, untrack } from 'svelte';
+	import { deserialize, enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Toaster, toast } from 'svelte-sonner';
 	import LinkIcon from '@lucide/svelte/icons/link';
@@ -190,6 +191,45 @@
 	const ageMs = $derived(now - new Date(profile.fetchedAt).getTime());
 	const canRefresh = $derived(ageMs >= data.refreshAfterMs);
 
+	// A stored copy that is due for a fetch comes as it is (`refreshDue`), so
+	// the page is there at once. The page then asks for the fetch itself, once
+	// for each character, and shows what comes back.
+	const characterId = $derived(memberKey(key));
+	let askedFor = '';
+	/** The character whose fetch has ended, and how. */
+	let settled = $state<{ id: string; failed: boolean } | null>(null);
+	const awaitingRefresh = $derived(profile.refreshDue && settled?.id !== characterId);
+	const refreshFailed = $derived(settled?.id === characterId && settled.failed);
+
+	async function refreshInBackground(id: string, path: string) {
+		refreshing = true;
+		let failed = true;
+		try {
+			const response = await fetch(`${path}?/refresh`, {
+				method: 'POST',
+				body: new FormData(),
+				headers: { 'x-sveltekit-action': 'true' }
+			});
+			if (deserialize(await response.text()).type === 'success') {
+				await invalidateAll();
+				failed = false;
+			}
+		} catch (error) {
+			logClientError('characterProfile', 'background refresh failed', error);
+		} finally {
+			refreshing = false;
+			now = Date.now();
+			settled = { id, failed };
+		}
+	}
+
+	$effect(() => {
+		if (!profile.refreshDue || askedFor === characterId) return;
+		askedFor = characterId;
+		const path = characterPath(key.region, key.realm, key.name);
+		untrack(() => void refreshInBackground(characterId, path));
+	});
+
 	function ago(ms: number): string {
 		const minutes = Math.floor(ms / 60000);
 		if (minutes < 1) return 'just now';
@@ -276,12 +316,17 @@
 
 	onMount(() => {
 		const timer = window.setInterval(() => (now = Date.now()), 30000);
-		// Start the heavy gear model once the page has painted.
+		return () => window.clearInterval(timer);
+	});
+
+	// The heavy gear model, once the page has painted: for each copy of each
+	// character, but not for a copy that a fetch is about to replace.
+	$effect(() => {
+		void characterId;
+		void profile.fetchedAt;
+		if (awaitingRefresh) return;
 		const idle = window.setTimeout(() => void loadFarmPicks(), 300);
-		return () => {
-			window.clearInterval(timer);
-			window.clearTimeout(idle);
-		};
+		return () => window.clearTimeout(idle);
 	});
 </script>
 
@@ -349,8 +394,9 @@
 
 	<div class="toolbar">
 		<p class="updated">
-			Updated {ago(ageMs)}{#if profile.stale}
-				· Battle.net did not respond, so this is the last saved copy{/if}
+			Updated {ago(ageMs)}{#if refreshing}
+				{' '}· checking Battle.net for changes{:else if profile.stale || refreshFailed}
+				{' '}· Battle.net did not respond, so this is the last saved copy{/if}
 		</p>
 		<div class="actions">
 			<form

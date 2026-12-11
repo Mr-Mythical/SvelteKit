@@ -87,6 +87,7 @@ beforeEach(() => {
 	viewers.getCharacterViewer.mockResolvedValue(viewer());
 	profileData.loadCharacterProfile.mockResolvedValue({
 		stale: false,
+		refreshDue: false,
 		data: {
 			// Battle.net's own spelling of the name.
 			armory: { name: 'Ünï', characterClass: 'Druid' },
@@ -158,9 +159,9 @@ describe('the character page, loading the account it is on', () => {
 });
 
 describe('the character page, deciding how old a stored copy may be', () => {
-	it('fetches for a person as usual', async () => {
+	it('gives a person the stored copy at once and leaves a due fetch to their page', async () => {
 		await call();
-		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, {});
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { deferFetch: true });
 	});
 
 	it('lets a crawler have a copy up to a day old', async () => {
@@ -233,9 +234,9 @@ describe('the character page, for a crawler and a character off the sitemap list
 		await expect(call(null, CRAWLER)).rejects.toMatchObject({ status: 404 });
 	});
 
-	it('still fetches for a person', async () => {
+	it('still lets a person’s page have it fetched', async () => {
 		await call();
-		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, {});
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { deferFetch: true });
 		expect(collection.sitemapListing).not.toHaveBeenCalled();
 	});
 

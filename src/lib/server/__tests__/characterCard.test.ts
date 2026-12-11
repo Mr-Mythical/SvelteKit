@@ -40,6 +40,7 @@ function profile(overrides: Partial<CharacterProfile['data']['armory']> = {}): C
 		},
 		fetchedAt: '2026-12-07T10:00:00.000Z',
 		stale: false,
+		refreshDue: false,
 		week: { gain: 43, since: '2026-12-02T04:00:00.000Z', fromReset: true },
 		history: []
 	};
