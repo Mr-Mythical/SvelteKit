@@ -84,14 +84,18 @@ export const load: PageServerLoad = async (event) => {
 
 	const { session } = await event.parent();
 	const viewerId = session?.user?.id ?? null;
+	// A crawler's listing is looked up while the viewer is: one wait, not two.
+	const crawler = isBotUserAgent(event.request.headers.get('user-agent'));
+	const listing = crawler ? crawlerOptions(key) : null;
+	// A failure is handled where the listing is awaited, below.
+	listing?.catch(() => {});
 	const viewer = await getCharacterViewer(viewerId, key);
 	if (viewer.hidden && !viewer.owner) error(404, HIDDEN);
 
-	const crawler = isBotUserAgent(event.request.headers.get('user-agent'));
 	let profile;
 	let storedOnly = false;
 	try {
-		const options = crawler ? await crawlerOptions(key) : {};
+		const options = listing ? await listing : {};
 		storedOnly = 'storedOnly' in options;
 		profile = await loadCharacterProfile(key, options);
 	} catch (err) {

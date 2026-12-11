@@ -171,7 +171,7 @@ export const ADDONS: AddonProduct[] = [
 		},
 		seoTitle: 'Mythic+ Leaderboard WoW Addon | Mr. Mythical',
 		seoDescription:
-			'Download Mr. Mythical Leaderboard. See top Raider.IO Mythic+ runs on keystone tooltips in World of Warcraft.',
+			'Download Mr. Mythical Leaderboard. See top Raider.IO Mythic+ runs on keystone tooltips in World of Warcraft, free on CurseForge and Wago.',
 		seoKeywords: 'Mythic+ leaderboard, Raider.IO addon, keystone tooltip, WoW addon, Mr Mythical',
 		ctaLabel: 'View Leaderboard'
 	},

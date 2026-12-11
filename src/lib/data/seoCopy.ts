@@ -1,4 +1,25 @@
-/** Shared titles and descriptions for pages, sitemap, and RSS. Keep titles ≤60 and descriptions ≤160. */
+/**
+ * Shared titles and descriptions for pages, sitemap, and RSS. Keep titles ≤60
+ * and descriptions between 110 and 160: search results cut longer ones, and
+ * site audits report shorter ones as too thin.
+ */
+
+export const TITLE_MAX = 60;
+export const DESCRIPTION_MIN = 110;
+export const DESCRIPTION_MAX = 160;
+
+/**
+ * `base`, then the first of `extras` (given longest first) that still fits in
+ * a description, when `base` alone is too short.
+ */
+export function extendDescription(base: string, extras: string[]): string {
+	if (base.length >= DESCRIPTION_MIN) return base;
+	for (const extra of extras) {
+		const longer = `${base} ${extra}`;
+		if (longer.length <= DESCRIPTION_MAX) return longer;
+	}
+	return base;
+}
 
 export const PAGE_SEO = {
 	home: {
@@ -39,7 +60,7 @@ export const PAGE_SEO = {
 	support: {
 		title: 'Support Mr. Mythical | Go Ad-Free',
 		description:
-			'Every Mr. Mythical tool is free. Support the site on Patreon, connect your account, and browse without ads.'
+			'Every Mr. Mythical tool is free. Support the site on Patreon, connect your Patreon account here, and browse every page without ads.'
 	},
 	gearing: {
 		title: 'Farm Priority | Mr. Mythical',
@@ -59,11 +80,12 @@ export const PAGE_SEO = {
 	raidBoss: {
 		title: 'Venomous Abyss Boss Guides | Mr. Mythical',
 		description:
-			"Heroic and Mythic Venomous Abyss guides plus damage curves, including the live Ula'tek walkthrough."
+			"Heroic and Mythic Venomous Abyss boss guides with damage curves and death timing from public logs, including the live Ula'tek walkthrough."
 	},
 	raidLog: {
 		title: 'Raid Log | Mr. Mythical',
-		description: 'Per-second damage and healing from a Warcraft Logs report, with ability overlays.'
+		description:
+			'Per-second raid damage and healing from a Warcraft Logs report, fight by fight, with ability overlays on the chart.'
 	},
 	about: {
 		title: 'About Mr. Mythical | Mythic+ & Raid Tools',
@@ -72,11 +94,13 @@ export const PAGE_SEO = {
 	},
 	privacy: {
 		title: 'Privacy Policy | Mr. Mythical',
-		description: 'How Mr. Mythical handles data and uses cookies for advertising.'
+		description:
+			'Privacy policy for mrmythical.com: what data the site collects, how it is used and stored, and how cookies are used for advertising.'
 	},
 	cookie: {
 		title: 'Cookie Policy | Mr. Mythical',
-		description: 'How mrmythical.com uses cookies for Google AdSense advertising.'
+		description:
+			'Cookie policy for mrmythical.com: which cookies the site uses, and how Google AdSense uses cookies for the advertising shown on it.'
 	},
 	profile: {
 		title: 'Your profile | Mr. Mythical',
@@ -97,7 +121,7 @@ export const SCORE_LANDINGS = [1500, 2000, 2500, 3000, 3400] as const;
 export function scoreLandingSeo(score: number): { title: string; description: string } {
 	return {
 		title: `${score} Mythic+ Rating | Mr. Mythical`,
-		description: `See the keystones for a ${score} Mythic+ rating. Import a character and share the plan.`
+		description: `See which keystone levels add up to a ${score} Mythic+ rating in every dungeon. Import your character to see what is left, and share the plan.`
 	};
 }
 
@@ -116,9 +140,78 @@ export function bossSeoDescription(
 	const label = difficulty === 'heroic' ? 'Heroic' : 'Mythic';
 	if (teaser) {
 		const withTeaser = `${label} ${name} guide: ${teaser}`;
-		if (withTeaser.length <= 160) return withTeaser;
+		if (withTeaser.length <= DESCRIPTION_MAX) {
+			return extendDescription(withTeaser, [
+				'With damage and death timing from public logs.',
+				'With damage curves from logs.'
+			]);
+		}
 	}
-	return `${label} ${name} guide plus damage and death timing from public logs.`;
+	return `${label} ${name} guide for World of Warcraft: Midnight, with damage and death timing from public Warcraft Logs reports.`;
+}
+
+/** A character page's title: the brand goes when the name and realm leave no room for it. */
+export function characterSeoTitle(name: string, realm: string, region: string): string {
+	const title = `${name} (${realm} ${region.toUpperCase()}) Mythic+ Score`;
+	const branded = `${title} | Mr. Mythical`;
+	return branded.length <= TITLE_MAX ? branded : title;
+}
+
+/** A character page's description, from what the page shows. */
+export function characterSeoDescription(c: {
+	name: string;
+	/** "Holy Paladin" */
+	spec: string;
+	realm: string;
+	region: string;
+	/** Mythic+ score; null for a character without Mythic+ runs this season. */
+	score: number | null;
+	/** The first step of the plan, when there is one. */
+	next?: { dungeon: string; level: number; gain: number } | null;
+}): string {
+	const who = `${c.name}, ${c.spec} on ${c.realm} (${c.region.toUpperCase()})`;
+	if (c.score === null) {
+		return `${who}: Mythic+ plan, gear upgrades to farm, missing enchants and gems, and raid progress on one page.`;
+	}
+	const next = c.next
+		? ` Next: ${c.next.dungeon} +${c.next.level} for +${c.next.gain.toFixed(0)} score.`
+		: '';
+	return extendDescription(`${who}: ${c.score.toFixed(0)} Mythic+ score.${next}`, [
+		'Plus the best gear upgrade to farm, missing enchants and raid progress.',
+		'Plus the best gear upgrade to farm and raid progress.',
+		'Plus gear to farm and raid progress.'
+	]);
+}
+
+/** /character/top and its later pages. */
+export function topCharactersSeo(
+	page: number,
+	range: { from: number; to: number }
+): { title: string; description: string } {
+	return {
+		title:
+			page <= 1
+				? 'Top Mythic+ Characters by Score | Mr. Mythical'
+				: `Top Mythic+ Characters, Ranks ${range.from}-${range.to} | Mr. Mythical`,
+		description: `The highest Mythic+ scores Mr. Mythical has collected across US, EU, KR and TW, ranks ${range.from} to ${range.to}. Open a character for its keys, gear and raid progress.`
+	};
+}
+
+/** /guild/all and its later pages. */
+export function allGuildsSeo(
+	page: number = 1,
+	pages: number = 1
+): { title: string; description: string } {
+	return {
+		title:
+			page <= 1
+				? 'Browse WoW Guild Mythic+ Leaderboards | Mr. Mythical'
+				: `WoW Guild Mythic+ Leaderboards, Page ${page} | Mr. Mythical`,
+		description:
+			page <= 1
+				? "Guilds with a Mythic+ leaderboard on Mr. Mythical, most recently viewed first. Open one for every max-level member's score and this week's gains."
+				: `Guilds with a Mythic+ leaderboard on Mr. Mythical, most recently viewed first (page ${page} of ${pages}). Open one for every member's score and this week's gains.`
+	};
 }
 
 /** Title and description of a character page opened with a gradient link (`?gradient`). */

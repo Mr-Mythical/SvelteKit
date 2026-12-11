@@ -6,6 +6,7 @@
 	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import { ALL_GUILDS_PATH } from '$lib/directory';
 
 	let { data } = $props();
 
@@ -106,6 +107,11 @@
 		The first visit loads the roster from Battle.net and then each member's score, a few at a time,
 		so a large guild takes a minute to fill in. Weekly gains count from the first visit.
 	</p>
+
+	<p class="browse">
+		No guild in mind? <a href={ALL_GUILDS_PATH}>Browse guild leaderboards</a>, most recently viewed
+		first.
+	</p>
 </main>
 <Footer />
 
@@ -198,6 +204,17 @@
 	.chip:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 2px;
+	}
+
+	.browse {
+		margin: 28px 0 0;
+		font-size: 0.9375rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.browse a {
+		color: hsl(var(--foreground));
+		font-weight: 600;
 	}
 
 	.error {

@@ -9,7 +9,8 @@
 	import { refreshWowheadLinks } from '$lib/gearing/wowhead';
 	import { plainGuideText, wowheadSpellDataAttr, wowheadSpellHref } from '$lib/guideText';
 	import { bossSeoDescription, bossSeoTitle } from '$lib/data/seoCopy';
-	import { faqPageJsonLd, howToJsonLd } from '$lib/seo';
+	import { SITE_ROUTES } from '$lib/data/siteRoutes';
+	import { articleJsonLd, faqPageJsonLd, howToJsonLd, SITE_ORIGIN } from '$lib/seo';
 	import {
 		bossGuidePath,
 		bossesForRaid,
@@ -43,8 +44,30 @@
 		const r = currentBoss.resources;
 		return !!(r?.method || r?.wowhead || r?.icyVeins);
 	});
+	/** The guide's address in the sitemap, and when its content last changed. */
+	let guidePath = $derived(bossGuidePath(currentBoss.slug, splitGuides ? difficulty : 'heroic'));
+	let updatedOn = $derived(SITE_ROUTES.find((route) => route.path === guidePath)?.lastmod ?? null);
+	let updatedLabel = $derived(
+		updatedOn &&
+			new Date(`${updatedOn}T00:00:00Z`).toLocaleDateString('en-GB', {
+				day: 'numeric',
+				month: 'short',
+				year: 'numeric',
+				timeZone: 'UTC'
+			})
+	);
 	let seoSchemas = $derived.by(() => {
 		const blocks: Record<string, unknown>[] = [];
+		if (updatedOn) {
+			blocks.push(
+				articleJsonLd({
+					headline: `${difficultyLabel} ${currentBoss.name} guide`,
+					description: bossSeoDescription(currentBoss.name, pageTeaser, difficulty),
+					url: `${SITE_ORIGIN}${guidePath}`,
+					dateModified: updatedOn
+				})
+			);
+		}
 		const faqs = faqPageJsonLd(
 			(currentGuide.faqs ?? []).map((faq) => ({
 				question: faq.question,
@@ -114,6 +137,9 @@
 			<GuideText class="page-lede" text={currentGuide.intro} />
 		{:else if pageTeaser}
 			<p class="page-lede">{pageTeaser}</p>
+		{/if}
+		{#if updatedOn}
+			<p class="updated">Updated <time datetime={updatedOn}>{updatedLabel}</time></p>
 		{/if}
 	</header>
 
@@ -405,6 +431,12 @@
 {/snippet}
 
 <style>
+	.updated {
+		margin: 10px 0 0;
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
+	}
+
 	.page-header {
 		display: flex;
 		flex-direction: column;

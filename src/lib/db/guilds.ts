@@ -474,6 +474,17 @@ export interface SitemapGuild {
 	rosterAt: Date;
 }
 
+/** How many guilds the sitemap lists at most. */
+export const SITEMAP_GUILDS_MAX = 5_000;
+
+/** Most recently viewed first; the rest of the key settles ties, so pages of the list don't overlap. */
+const sitemapGuildOrder = [
+	desc(guilds.lastViewedAt),
+	asc(guilds.region),
+	asc(guilds.realm),
+	asc(guilds.slug)
+];
+
 /** Stored guilds for the sitemap, most recently viewed first. */
 export function sitemapGuilds(limit: number, db: UserDb = getUserDb()): Promise<SitemapGuild[]> {
 	return dbOperation('sitemapGuilds', async () => {
@@ -485,7 +496,56 @@ export function sitemapGuilds(limit: number, db: UserDb = getUserDb()): Promise<
 				rosterAt: guilds.rosterAt
 			})
 			.from(guilds)
-			.orderBy(desc(guilds.lastViewedAt))
+			.orderBy(...sitemapGuildOrder)
 			.limit(limit);
+	});
+}
+
+export interface DirectoryGuild {
+	region: string;
+	realm: string;
+	slug: string;
+	name: string;
+	realmName: string;
+}
+
+/**
+ * The same guilds as `sitemapGuilds`, a page at a time, with what a list shows
+ * of each: the pages of /guild/all, which give every guild in the sitemap a
+ * link from inside the site.
+ */
+export function directoryGuilds(
+	offset: number,
+	limit: number,
+	cap: number = SITEMAP_GUILDS_MAX,
+	db: UserDb = getUserDb()
+): Promise<DirectoryGuild[]> {
+	return dbOperation('directoryGuilds', async () => {
+		if (limit <= 0 || offset >= cap) return [];
+		return db
+			.select({
+				region: guilds.region,
+				realm: guilds.realm,
+				slug: guilds.slug,
+				name: guilds.name,
+				realmName: guilds.realmName
+			})
+			.from(guilds)
+			.orderBy(...sitemapGuildOrder)
+			.offset(offset)
+			.limit(Math.min(limit, cap - offset));
+	});
+}
+
+/** How many guilds the sitemap lists: at most `cap`. */
+export function countSitemapGuilds(
+	cap: number = SITEMAP_GUILDS_MAX,
+	db: UserDb = getUserDb()
+): Promise<number> {
+	return dbOperation('countSitemapGuilds', async () => {
+		// Counted up to the cap and no further.
+		const capped = db.select({ region: guilds.region }).from(guilds).limit(cap).as('capped');
+		const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(capped);
+		return Number(row?.n ?? 0);
 	});
 }

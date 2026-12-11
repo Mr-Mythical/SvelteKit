@@ -1,11 +1,14 @@
 import { ADDONS } from '$lib/data/addons';
 import {
+	allGuildsSeo,
 	bossSeoDescription,
 	bossSeoTitle,
 	PAGE_SEO,
 	SCORE_LANDINGS,
-	scoreLandingSeo
+	scoreLandingSeo,
+	topCharactersSeo
 } from '$lib/data/seoCopy';
+import { ALL_GUILDS_PATH, DIRECTORY_PAGE_SIZE, TOP_CHARACTERS_PATH } from '$lib/directory';
 import { SITE_ORIGIN } from '$lib/seo';
 import { bossGuidePath, bosses, hasSplitGuides, type GuideDifficulty } from '$lib/types/bossData';
 
@@ -117,12 +120,26 @@ export const SITE_ROUTES: SiteRoute[] = [
 		inFeed: true
 	},
 	{
+		path: TOP_CHARACTERS_PATH,
+		lastmod: '2026-12-11',
+		changefreq: 'daily',
+		priority: 0.6,
+		...topCharactersSeo(1, { from: 1, to: DIRECTORY_PAGE_SIZE })
+	},
+	{
 		path: '/guild',
 		lastmod: '2026-12-07',
 		changefreq: 'weekly',
 		priority: 0.8,
 		...PAGE_SEO.guild,
 		inFeed: true
+	},
+	{
+		path: ALL_GUILDS_PATH,
+		lastmod: '2026-12-11',
+		changefreq: 'daily',
+		priority: 0.5,
+		...allGuildsSeo()
 	},
 	{
 		path: '/support',

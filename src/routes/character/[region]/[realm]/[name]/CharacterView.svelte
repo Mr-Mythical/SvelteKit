@@ -30,7 +30,11 @@
 	import OwnerGearPlanner from '../../../../../components/character/ownerGearPlanner.svelte';
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { SITE_ORIGIN } from '$lib/seo';
-	import { characterGradientSeo } from '$lib/data/seoCopy';
+	import {
+		characterGradientSeo,
+		characterSeoDescription,
+		characterSeoTitle
+	} from '$lib/data/seoCopy';
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
 	import AccountGradient from '../../../../../components/character/accountGradient.svelte';
 	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
@@ -160,19 +164,23 @@
 			})
 	);
 	const seoTitle = $derived(
-		gradientSeo
-			? gradientSeo.title
-			: `${armory.name} (${realmName} ${regionLabel}): Mythic+ score and next keys | Mr. Mythical`
+		gradientSeo ? gradientSeo.title : characterSeoTitle(armory.name, realmName, regionLabel)
 	);
 	const seoDescription = $derived(
 		gradientSeo
 			? gradientSeo.description
-			: profile.data.hasMythicPlus
-				? `${armory.name}, ${specLine} on ${realmName} (${regionLabel}): ${score.toFixed(0)} Mythic+ score.` +
-					(firstStep
-						? ` Next: ${firstStep.dungeon} +${firstStep.toLevel} for +${firstStep.gain.toFixed(0)} score.`
-						: '')
-				: `${armory.name}, ${specLine} on ${realmName} (${regionLabel}). Mythic+ plan, gear fixes and what to farm next.`
+			: characterSeoDescription({
+					name: armory.name,
+					spec: specLine,
+					realm: realmName,
+					region: regionLabel,
+					score: profile.data.hasMythicPlus ? score : null,
+					next: firstStep && {
+						dungeon: firstStep.dungeon,
+						level: firstStep.toLevel,
+						gain: firstStep.gain
+					}
+				})
 	);
 
 	// ---- Freshness -----------------------------------------------------------
