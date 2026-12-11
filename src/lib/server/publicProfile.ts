@@ -68,11 +68,12 @@ async function findProfile(
 	if (all.length === 0) return null;
 
 	const keys = all.map(keyOfRow);
-	const hidden = await hiddenAmong(keys, db);
-	const states = new Map<string, LookupState>();
-	for (const chunk of statementChunks(keys)) {
-		for (const [character, state] of await lookupStates(chunk, db)) states.set(character, state);
-	}
+	// Read together: neither waits for the other.
+	const [hidden, looked] = await Promise.all([
+		hiddenAmong(keys, db),
+		Promise.all(statementChunks(keys).map((chunk) => lookupStates(chunk, db)))
+	]);
+	const states = new Map<string, LookupState>(looked.flatMap((chunk) => [...chunk]));
 	const own = lookupKey(key);
 	const profile = buildProfiles(all, { hidden, scores: states }).find((candidate) =>
 		candidate.characters.some((character) => character.key === own)

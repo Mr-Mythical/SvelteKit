@@ -45,12 +45,18 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 		redirect(301, canonical);
 	}
 
-	// One connection for every query of this request: connecting costs more CPU than the queries.
+	const now = new Date();
+	const weekStart = weekStartFor(key.region, now);
+	// The guild and its members are read together: one wait, not two.
 	let db: UserDb;
 	let loaded: LoadedGuild;
+	let storedMembers: ReturnType<typeof getGuildMemberRows>;
 	try {
 		db = getUserDb();
-		loaded = await loadGuild(key, { db });
+		storedMembers = getGuildMemberRows(key, weekStart, db);
+		// A failure is handled where the members are awaited, below.
+		storedMembers.catch(() => {});
+		loaded = await loadGuild(key, { db, now });
 	} catch (err) {
 		logServerError('guild', 'load failed', err);
 		const code = errorCode(err);
@@ -60,17 +66,21 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 	if (loaded.kind === 'missing') error(404, NOT_FOUND);
 	if (loaded.kind === 'moved') redirect(302, guildPath(loaded.key));
 
-	const now = new Date();
 	const { guild } = loaded;
 	// A crawler reading the page is not a view: it would keep every guild it
 	// passes in the scheduled refresh, members looked up every few hours.
 	const crawler = isBotUserAgent(request.headers.get('user-agent'));
-	if (!crawler && now.getTime() - guild.lastViewedAt.getTime() > TOUCH_EVERY_MS) {
-		await touchGuild(key, now, db);
-	}
+	const touched =
+		!crawler && now.getTime() - guild.lastViewedAt.getTime() > TOUCH_EVERY_MS
+			? touchGuild(key, now, db)
+			: null;
 
-	const weekStart = weekStartFor(key.region, now);
-	const members = await getGuildMemberRows(key, weekStart, db);
+	// A roster fetched for this request was saved after the members were read.
+	const fetchedNow = guild.rosterAt.getTime() >= now.getTime();
+	const [members] = await Promise.all([
+		fetchedNow ? getGuildMemberRows(key, weekStart, db) : storedMembers,
+		touched
+	]);
 	const view = buildGuildView(key.region, members, {
 		now,
 		minLevel: GUILD_MIN_LEVEL,

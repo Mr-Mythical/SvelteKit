@@ -42,7 +42,7 @@ One Postgres database (`DATABASE_USER_URL`) holds both domains:
 | **Raid analytics** | Public spec/healer/composition aggregates, encounters | `src/lib/db/schema.ts`     | `getRaidDb()` from `$lib/db`        |
 | **User / auth**    | Auth.js accounts/sessions, recents, linked characters | `src/lib/db/userSchema.ts` | `getUserDb()` from `$lib/db/userDb` |
 
-Both accessors use the shared `createDrizzlePostgres` factory in `src/lib/db/connection.ts`. Drizzle kit config is [`drizzle.config.ts`](drizzle.config.ts) (both schemas); migrations live under `drizzle/user/`.
+Both accessors use the shared `createDrizzlePostgres` factory in `src/lib/db/connection.ts`. Every query of a request goes over that request's client (two connections at most), whichever accessor asked: opening a connection takes about three times as long as a query on an open one. A client is never kept for a later request, which Workers do not allow. Each query is still a round trip from the Worker to the database, so a page should start the lookups that do not depend on each other together. Drizzle kit config is [`drizzle.config.ts`](drizzle.config.ts) (both schemas); migrations live under `drizzle/user/`.
 
 ### Row level security
 

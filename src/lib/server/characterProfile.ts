@@ -171,7 +171,13 @@ export async function loadCharacterProfile(
 ): Promise<CharacterProfile | null> {
 	const now = opts.now ?? new Date();
 	const db = opts.db ?? getUserDb();
-	const stored = await getCharacterSnapshot<CharacterProfileData>(key, db);
+	// Read together: one wait. The weeks are read again after a fetch, which
+	// writes this week's.
+	const [stored, storedWeeks] = await Promise.all([
+		getCharacterSnapshot<CharacterProfileData>(key, db),
+		getCharacterWeeks(key, db)
+	]);
+	let fetched = false;
 	const age = stored ? now.getTime() - stored.fetchedAt.getTime() : Infinity;
 	const wantsFetch =
 		!opts.storedOnly &&
@@ -187,6 +193,7 @@ export async function loadCharacterProfile(
 			if (!fresh) return null;
 			data = fresh;
 			fetchedAt = now;
+			fetched = true;
 		} catch (error) {
 			if (!stored) throw error;
 			console.error('[characterProfile] refresh failed, serving stored copy:', error);
@@ -195,7 +202,7 @@ export async function loadCharacterProfile(
 	}
 	if (!data) return null;
 
-	const weeks = await getCharacterWeeks(key, db);
+	const weeks = fetched ? await getCharacterWeeks(key, db) : storedWeeks;
 	const currentWeek = weekStartFor(key.region, now).getTime();
 	const thisWeek = weeks.find((w) => w.weekStart.getTime() === currentWeek);
 	const week =

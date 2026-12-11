@@ -127,6 +127,22 @@ describe('loadCharacterProfile', () => {
 		);
 	});
 
+	it('reads the weeks with the stored copy, and again only after a fetch', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(10));
+		await loadCharacterProfile(key, { now });
+		expect(db.getCharacterWeeks).toHaveBeenCalledTimes(1);
+
+		// A fetch writes this week's row: what was read before it is out of date.
+		db.getCharacterWeeks.mockClear();
+		db.getCharacterSnapshot.mockResolvedValue(stored(45));
+		const before = { weekStart: new Date(0), baselineScore: 1, endScore: 1, baselineAt: now };
+		const after = { weekStart: new Date(0), baselineScore: 1, endScore: 2, baselineAt: now };
+		db.getCharacterWeeks.mockResolvedValueOnce([before]).mockResolvedValueOnce([after]);
+		const profile = await loadCharacterProfile(key, { now });
+		expect(db.getCharacterWeeks).toHaveBeenCalledTimes(2);
+		expect(profile?.history).toEqual([{ weekStart: new Date(0).toISOString(), score: 2 }]);
+	});
+
 	it('stores the lookup with the newer earlier copy of the runs, for the weekly rows', async () => {
 		db.getCharacterSnapshot.mockResolvedValue(stored(45));
 		const fromGuild = { runs: [], checkedAt: minutesAgo(30) };

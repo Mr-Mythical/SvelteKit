@@ -88,6 +88,7 @@ beforeEach(() => {
 			realmName: 'Tarren Mill',
 			faction: 'HORDE',
 			firstSeenAt: now,
+			rosterAt: new Date(now.getTime() - 60 * 60 * 1000),
 			lastViewedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000)
 		}
 	});
@@ -117,9 +118,40 @@ describe('the guild page, loading its players', () => {
 		expect(opts.viewerId).toBeNull();
 
 		// The guild, its members and the view mark all go over that connection too.
-		expect(service.loadGuild).toHaveBeenCalledWith(key, { db: DB });
+		expect(service.loadGuild).toHaveBeenCalledWith(key, { db: DB, now: expect.any(Date) });
 		expect(guildsDb.getGuildMemberRows.mock.calls[0][2]).toBe(DB);
 		expect(guildsDb.touchGuild.mock.calls[0][2]).toBe(DB);
+	});
+
+	it('reads the members once, while the guild is read', async () => {
+		let membersAsked = false;
+		service.loadGuild.mockImplementationOnce(async () => {
+			membersAsked = guildsDb.getGuildMemberRows.mock.calls.length > 0;
+			return service.loadGuild();
+		});
+		await call();
+		expect(membersAsked).toBe(true);
+		expect(guildsDb.getGuildMemberRows).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads the members again when the roster was fetched for this request', async () => {
+		const fetched = (await service.loadGuild()) as { guild: Record<string, unknown> };
+		service.loadGuild.mockImplementationOnce(async (_key: unknown, opts: { now: Date }) => ({
+			...fetched,
+			guild: { ...fetched.guild, rosterAt: opts.now }
+		}));
+		guildsDb.getGuildMemberRows
+			.mockResolvedValueOnce([member('gone', 'Gone')])
+			.mockResolvedValueOnce([member('thrall', 'Thrall')]);
+		await call();
+		expect(guildsDb.getGuildMemberRows).toHaveBeenCalledTimes(2);
+		const roster = players.loadGuildPlayers.mock.calls[0][1];
+		expect([...roster]).toEqual(['eu:tarren-mill:thrall']);
+	});
+
+	it('fails as before when the members cannot be read', async () => {
+		guildsDb.getGuildMemberRows.mockRejectedValueOnce(new Error('down'));
+		await expect(call()).rejects.toThrow('down');
 	});
 
 	it('says who is looking, so their own row can be marked', async () => {
@@ -166,6 +198,7 @@ describe('the guild page, counting a view', () => {
 				realmName: 'Tarren Mill',
 				faction: 'HORDE',
 				firstSeenAt: now,
+				rosterAt: new Date(now.getTime() - 60 * 60 * 1000),
 				lastViewedAt: new Date(Date.now() - ms)
 			}
 		});

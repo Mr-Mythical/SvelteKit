@@ -46,11 +46,12 @@ export async function loadGuildPlayers(
 		realm: row.realmSlug,
 		name: row.characterName.toLowerCase()
 	}));
-	const hidden = await hiddenAmong(keys, db);
-	const scores = new Map<string, KnownScore>();
-	for (const chunk of statementChunks(keys)) {
-		for (const [character, known] of await knownScores(chunk, db)) scores.set(character, known);
-	}
+	// Read together: neither waits for the other.
+	const [hidden, known] = await Promise.all([
+		hiddenAmong(keys, db),
+		Promise.all(statementChunks(keys).map((chunk) => knownScores(chunk, db)))
+	]);
+	const scores = new Map<string, KnownScore>(known.flatMap((chunk) => [...chunk]));
 	const profiles = buildProfiles(rows, { hidden, scores });
 	// Badges are looked up for the characters that can be shown only.
 	const supporters = await supporterBadges(
