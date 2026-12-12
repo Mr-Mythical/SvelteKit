@@ -4,3 +4,11 @@ compatibility_flags = ["nodejs_compat"]
 
 # Required for Cloudflare Pages - must match the adapter config
 pages_build_output_dir = "build"
+
+# Run the server function near the database (Frankfurt) when that is faster
+# than running it near the visitor: a character or guild page makes about ten
+# round trips to the database, and from another continent each takes 100 ms or
+# more. Cloudflare measures both and keeps the function near the visitor when
+# moving it does not help. Static files are not affected.
+[placement]
+mode = "smart"

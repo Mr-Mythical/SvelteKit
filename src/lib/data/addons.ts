@@ -3,8 +3,9 @@
 export const DISCORD_URL = 'https://discord.gg/hvREYuvJ6w';
 
 export type AddonLinks = {
-	curseforge: string;
-	wago: string;
+	/** Left out until the CurseForge and Wago projects exist: pages say it is coming. */
+	curseforge?: string;
+	wago?: string;
 	github?: string;
 };
 
@@ -80,6 +81,38 @@ export const ADDONS: AddonProduct[] = [
 		seoKeywords:
 			'Mythic+ addon, WoW addon, customizable keystone tooltips, Mythic+ score, crest rewards, Mr Mythical, CurseForge',
 		ctaLabel: 'View Mythic+ Dashboard'
+	},
+	{
+		id: 'gradient-grinder',
+		name: 'Gradient Grinder',
+		title: 'Mr. Mythical: Gradient Grinder',
+		tagline:
+			"Your alts' Mythic+ scores as one colour gradient: the score out of 100, the bar and the push worth the most.",
+		headline: 'Your gradient, in game.',
+		blurb:
+			'Every alt you log in to lights its stretch of the score colours. See the gradient out of 100, which push adds the most, and the gradients of other players with a public profile.',
+		description:
+			"Mr. Mythical Gradient Grinder is the in-game version of the site's Gradient Grinder. It records each of your max-level characters' Mythic+ score as you log in to them and scores the gradient they make with the same rules as the site: the bar, the score out of 100 and the push that adds the most. Players with a public profile on mrmythical.com show their gradient in your tooltips, and a share link opens your gradient on the site.",
+		features: [
+			'Gradient score out of 100 with the same rules as the site',
+			'The bar, with the stretch each character lights',
+			'The push that adds the most, in points',
+			'Gradients of players with a public mrmythical.com profile in tooltips',
+			'Share link to your gradient on the site'
+		],
+		limitations: [
+			'A character counts once you log in to it with the addon on; scores update as you play',
+			"Other players' gradients come from the site and are updated once a day"
+		],
+		links: {
+			github: 'https://github.com/Mr-Mythical/MrMythicalGradientGrinder'
+		},
+		seoTitle: 'Gradient Grinder WoW Addon | Mr. Mythical',
+		seoDescription:
+			"Mr. Mythical Gradient Grinder: your alts' Mythic+ scores as one colour gradient in World of Warcraft, with the push that adds the most.",
+		seoKeywords:
+			'Gradient Grinder, Mythic+ score colours, Raider.IO colours, alts, WoW addon, Mr Mythical',
+		ctaLabel: 'View Gradient Grinder'
 	},
 	{
 		id: 'dps-predictor',
@@ -171,7 +204,7 @@ export const ADDONS: AddonProduct[] = [
 		},
 		seoTitle: 'Mythic+ Leaderboard WoW Addon | Mr. Mythical',
 		seoDescription:
-			'Download Mr. Mythical Leaderboard. See top Raider.IO Mythic+ runs on keystone tooltips in World of Warcraft.',
+			'Download Mr. Mythical Leaderboard. See top Raider.IO Mythic+ runs on keystone tooltips in World of Warcraft, free on CurseForge and Wago.',
 		seoKeywords: 'Mythic+ leaderboard, Raider.IO addon, keystone tooltip, WoW addon, Mr Mythical',
 		ctaLabel: 'View Leaderboard'
 	},

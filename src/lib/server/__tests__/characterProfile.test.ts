@@ -80,6 +80,20 @@ describe('characterKeyFrom', () => {
 		});
 	});
 
+	it('turns realm names as the game spells them into slugs', () => {
+		expect(characterKeyFrom('eu', 'tarrenmill', 'Braunerr')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'TarrenMill', 'Braunerr')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'Tarren Mill', 'Braunerr')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'aggraportugues', 'Ëlf')).toEqual({
+			region: 'eu',
+			realm: 'aggra-português',
+			name: 'ëlf'
+		});
+		expect(characterKeyFrom('us', 'area52', 'x')?.realm).toBe('area-52');
+		// A realm the list doesn't know stays as given.
+		expect(characterKeyFrom('eu', 'nowhere-realm', 'x')?.realm).toBe('nowhere-realm');
+	});
+
 	it('rejects unknown regions and empty names', () => {
 		expect(characterKeyFrom('xx', 'realm', 'name')).toBeNull();
 		expect(characterKeyFrom('eu', 'realm', ' ')).toBeNull();
@@ -96,7 +110,7 @@ describe('loadCharacterProfile', () => {
 	});
 
 	it('fetches score and runs from Battle.net and only ranks and this week’s keys from Raider.IO', async () => {
-		db.getCharacterSnapshot.mockResolvedValue(stored(45));
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
 		const overall = { world: 900, region: 300, realm: 12 };
 		const weekRuns = [
 			{ dungeon: 'Murder Row', shortName: 'MR', level: 12, upgrades: 1, completedAt: timedAt }
@@ -127,8 +141,58 @@ describe('loadCharacterProfile', () => {
 		);
 	});
 
+	it('leaves a due fetch to the page when asked to, and serves the stored copy at once', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
+		const profile = await loadCharacterProfile(key, { now, deferFetch: true });
+		expect(apis.fetchArmoryProfile).not.toHaveBeenCalled();
+		expect(profile).toMatchObject({ refreshDue: true, stale: false, data: { score: 2500 } });
+		expect(profile?.fetchedAt).toBe(minutesAgo(150).toISOString());
+
+		// A copy that is not due is not marked.
+		db.getCharacterSnapshot.mockResolvedValue(stored(10));
+		expect((await loadCharacterProfile(key, { now, deferFetch: true }))?.refreshDue).toBe(false);
+		expect(apis.fetchArmoryProfile).not.toHaveBeenCalled();
+	});
+
+	it('fetches at once with nothing stored, even when asked to leave it to the page', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(null);
+		const profile = await loadCharacterProfile(key, { now, deferFetch: true });
+		expect(apis.fetchArmoryProfile).toHaveBeenCalledTimes(1);
+		expect(profile?.refreshDue).toBe(false);
+	});
+
+	it('fetches for the refresh button whatever the page was told', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
+		const profile = await loadCharacterProfile(key, { now, refresh: true });
+		expect(apis.fetchArmoryProfile).toHaveBeenCalledTimes(1);
+		expect(profile?.refreshDue).toBe(false);
+	});
+
+	it('serves a copy under two hours old without a fetch', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(119));
+		const profile = await loadCharacterProfile(key, { now });
+		expect(apis.fetchArmoryProfile).not.toHaveBeenCalled();
+		expect(profile?.refreshDue).toBe(false);
+	});
+
+	it('reads the weeks with the stored copy, and again only after a fetch', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(10));
+		await loadCharacterProfile(key, { now });
+		expect(db.getCharacterWeeks).toHaveBeenCalledTimes(1);
+
+		// A fetch writes this week's row: what was read before it is out of date.
+		db.getCharacterWeeks.mockClear();
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
+		const before = { weekStart: new Date(0), baselineScore: 1, endScore: 1, baselineAt: now };
+		const after = { weekStart: new Date(0), baselineScore: 1, endScore: 2, baselineAt: now };
+		db.getCharacterWeeks.mockResolvedValueOnce([before]).mockResolvedValueOnce([after]);
+		const profile = await loadCharacterProfile(key, { now });
+		expect(db.getCharacterWeeks).toHaveBeenCalledTimes(2);
+		expect(profile?.history).toEqual([{ weekStart: new Date(0).toISOString(), score: 2 }]);
+	});
+
 	it('stores the lookup with the newer earlier copy of the runs, for the weekly rows', async () => {
-		db.getCharacterSnapshot.mockResolvedValue(stored(45));
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
 		const fromGuild = { runs: [], checkedAt: minutesAgo(30) };
 		lookups.getStoredRuns.mockResolvedValue(fromGuild);
 		await loadCharacterProfile(key, { now });
@@ -146,16 +210,16 @@ describe('loadCharacterProfile', () => {
 
 		// The page's own copy wins when it is newer.
 		lookups.saveCharacterLookups.mockClear();
-		lookups.getStoredRuns.mockResolvedValue({ runs: [], checkedAt: minutesAgo(60) });
+		lookups.getStoredRuns.mockResolvedValue({ runs: [], checkedAt: minutesAgo(180) });
 		await loadCharacterProfile(key, { now });
 		expect(lookups.saveCharacterLookups.mock.calls[0][0][0].previous).toEqual({
 			runs: [],
-			checkedAt: minutesAgo(45)
+			checkedAt: minutesAgo(150)
 		});
 	});
 
 	it('keeps the stored copy when only the Mythic+ lookup fails', async () => {
-		db.getCharacterSnapshot.mockResolvedValue(stored(45));
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
 		apis.lookupCharacterSeason.mockResolvedValue({ season, result: { status: 'error' } });
 		const profile = await loadCharacterProfile(key, { now });
 		expect(profile).toMatchObject({ stale: true, data: { score: 2500 } });
@@ -164,7 +228,7 @@ describe('loadCharacterProfile', () => {
 	});
 
 	it('keeps Raider.IO’s last ranks and keys when it doesn’t answer', async () => {
-		const old = stored(45);
+		const old = stored(150);
 		const ranks = { overall: { world: 1, region: 1, realm: 1 }, spec: null };
 		db.getCharacterSnapshot.mockResolvedValue({
 			...old,
@@ -176,7 +240,7 @@ describe('loadCharacterProfile', () => {
 	});
 
 	it('serves an older stored copy when the caller allows one, as for a crawler', async () => {
-		db.getCharacterSnapshot.mockResolvedValue(stored(45));
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
 		const profile = await loadCharacterProfile(key, { now, freshForMs: CRAWLER_FRESH_FOR_MS });
 		expect(apis.fetchArmoryProfile).not.toHaveBeenCalled();
 		expect(db.saveCharacterSnapshot).not.toHaveBeenCalled();
@@ -208,7 +272,7 @@ describe('loadCharacterProfile', () => {
 	});
 
 	it('serves the stored copy marked stale when the APIs fail', async () => {
-		db.getCharacterSnapshot.mockResolvedValue(stored(45));
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
 		apis.fetchArmoryProfile.mockRejectedValue(new Error('down'));
 		const profile = await loadCharacterProfile(key, { now });
 		expect(profile?.stale).toBe(true);

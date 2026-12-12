@@ -87,6 +87,7 @@ beforeEach(() => {
 	viewers.getCharacterViewer.mockResolvedValue(viewer());
 	profileData.loadCharacterProfile.mockResolvedValue({
 		stale: false,
+		refreshDue: false,
 		data: {
 			// Battle.net's own spelling of the name.
 			armory: { name: 'Ünï', characterClass: 'Druid' },
@@ -101,6 +102,25 @@ beforeEach(() => {
 	accounts.loadCharacterAccount.mockResolvedValue(ACCOUNT);
 	collection.sitemapListing.mockResolvedValue('listed');
 	collection.getKnownCharacter.mockResolvedValue(null);
+});
+
+describe('the character page address', () => {
+	it('redirects another spelling to its usual address, keeping the query', async () => {
+		const url = new URL('https://mrmythical.com/character/EU/Tarren-Mill/%C3%BCn%C3%AF?gradient');
+		const redirect = await Promise.resolve(
+			load({
+				params: { region: 'EU', realm: 'Tarren-Mill', name: 'ünï' },
+				url,
+				request: new Request(url, { headers: { 'user-agent': BROWSER } }),
+				platform: undefined,
+				parent: async () => ({ session: null })
+			} as unknown as Event)
+		).catch((thrown: unknown) => thrown);
+		expect(redirect).toMatchObject({
+			status: 301,
+			location: '/character/eu/tarren-mill/%C3%BCn%C3%AF?gradient'
+		});
+	});
 });
 
 describe('the character page, loading the account it is on', () => {
@@ -158,9 +178,9 @@ describe('the character page, loading the account it is on', () => {
 });
 
 describe('the character page, deciding how old a stored copy may be', () => {
-	it('fetches for a person as usual', async () => {
+	it('gives a person the stored copy at once and leaves a due fetch to their page', async () => {
 		await call();
-		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, {});
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { deferFetch: true });
 	});
 
 	it('lets a crawler have a copy up to a day old', async () => {
@@ -233,9 +253,9 @@ describe('the character page, for a crawler and a character off the sitemap list
 		await expect(call(null, CRAWLER)).rejects.toMatchObject({ status: 404 });
 	});
 
-	it('still fetches for a person', async () => {
+	it('still lets a person’s page have it fetched', async () => {
 		await call();
-		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, {});
+		expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { deferFetch: true });
 		expect(collection.sitemapListing).not.toHaveBeenCalled();
 	});
 

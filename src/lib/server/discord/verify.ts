@@ -12,13 +12,21 @@ function hexToBytes(hex: string): Uint8Array<ArrayBuffer> | null {
 	return bytes;
 }
 
+/**
+ * How far a request's timestamp may be from now. A signed request captured
+ * and sent again later would otherwise run its command again.
+ */
+export const MAX_SIGNATURE_AGE_MS = 5 * 60 * 1000;
+
 export async function verifyDiscordSignature(
 	publicKeyHex: string,
 	signatureHex: string | null,
 	timestamp: string | null,
-	body: string
+	body: string,
+	now: number = Date.now()
 ): Promise<boolean> {
-	if (!signatureHex || !timestamp) return false;
+	if (!signatureHex || !timestamp || !/^\d{1,12}$/.test(timestamp)) return false;
+	if (Math.abs(now - Number(timestamp) * 1000) > MAX_SIGNATURE_AGE_MS) return false;
 	const key = hexToBytes(publicKeyHex);
 	const signature = hexToBytes(signatureHex);
 	if (!key || key.length !== 32 || !signature || signature.length !== 64) return false;

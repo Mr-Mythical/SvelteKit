@@ -26,6 +26,12 @@ try {
 	const outbound = await sql`
 		SELECT label AS destination, path AS from_page, sum(count)::int AS clicks FROM analytics_daily
 		WHERE ${since} AND event = 'outbound' GROUP BY label, path ORDER BY clicks DESC LIMIT 30`;
+	const nextSteps = await sql`
+		SELECT label AS destination, path AS from_page, sum(count)::int AS clicks FROM analytics_daily
+		WHERE ${since} AND event = 'next_step' GROUP BY label, path ORDER BY clicks DESC LIMIT 30`;
+	const arrivals = await sql`
+		SELECT label AS source, path AS landing_page, sum(count)::int AS visits FROM analytics_daily
+		WHERE ${since} AND event = 'arrival' GROUP BY label, path ORDER BY visits DESC LIMIT 30`;
 	const signIns = await sql`
 		SELECT label AS button, path AS from_page, sum(count)::int AS clicks FROM analytics_daily
 		WHERE ${since} AND event = 'sign_in_click' GROUP BY label, path ORDER BY clicks DESC`;
@@ -39,6 +45,10 @@ try {
 	console.table(pages);
 	console.log('Outbound clicks (destination, page clicked from)');
 	console.table(outbound);
+	console.log('Clicks between parts of the site (destination, page clicked from)');
+	console.table(nextSteps);
+	console.log('Visits from addon links (source, landing page)');
+	console.table(arrivals);
 	console.log('Sign-in button clicks');
 	console.table(signIns);
 	console.log('Score goals (all time)');

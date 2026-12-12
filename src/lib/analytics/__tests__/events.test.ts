@@ -1,5 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { aggregateEvents, normalizeLabel, normalizePath, parseUsageBatch } from '../events';
+import {
+	aggregateEvents,
+	arrivalSource,
+	normalizeLabel,
+	normalizePath,
+	parseUsageBatch,
+	withoutArrivalParam
+} from '../events';
+
+describe('arrivalSource', () => {
+	it('reads the source of a tagged link', () => {
+		expect(arrivalSource('?src=addon')).toBe('addon');
+		expect(arrivalSource('?scores=3250,2900&src=grinder')).toBe('grinder');
+		expect(arrivalSource('?gradient&src=ADDON')).toBe('addon');
+	});
+
+	it('counts no source it does not know', () => {
+		expect(arrivalSource('')).toBeNull();
+		expect(arrivalSource('?score=3000')).toBeNull();
+		expect(arrivalSource('?src=')).toBeNull();
+		expect(arrivalSource('?src=newsletter')).toBeNull();
+		expect(arrivalSource('?mysrc=addon')).toBeNull();
+	});
+});
+
+describe('withoutArrivalParam', () => {
+	it('takes the tag out and leaves the rest as written', () => {
+		expect(withoutArrivalParam('?src=addon')).toBe('');
+		expect(withoutArrivalParam('?gradient&src=addon')).toBe('?gradient');
+		expect(withoutArrivalParam('?src=grinder&scores=3250,2900')).toBe('?scores=3250,2900');
+		expect(withoutArrivalParam('?char=%C3%ABlf&src=unknown&region=eu')).toBe(
+			'?char=%C3%ABlf&region=eu'
+		);
+	});
+
+	it('leaves an untagged query string alone', () => {
+		expect(withoutArrivalParam('')).toBe('');
+		expect(withoutArrivalParam('?score=3000')).toBe('?score=3000');
+	});
+});
 
 describe('normalizePath', () => {
 	it('drops query strings and trailing slashes', () => {

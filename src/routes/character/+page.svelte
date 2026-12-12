@@ -10,6 +10,7 @@
 	import { classColorVar } from '$lib/ui/classColors';
 	import { characterPath } from '$lib/calculations/characterProfile';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import { TOP_CHARACTERS_PATH } from '$lib/directory';
 
 	let region = $state<Region>('us');
 	let realm = $state('');
@@ -109,6 +110,11 @@
 			</ul>
 		</section>
 	{/if}
+
+	<p class="browse">
+		No name in mind? <a href={TOP_CHARACTERS_PATH}>Browse the top Mythic+ characters</a>, highest
+		score first.
+	</p>
 </main>
 <Footer />
 
@@ -201,6 +207,17 @@
 	.chip:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 2px;
+	}
+
+	.browse {
+		margin: 28px 0 0;
+		font-size: 0.9375rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.browse a {
+		color: hsl(var(--foreground));
+		font-weight: 600;
 	}
 
 	.error {

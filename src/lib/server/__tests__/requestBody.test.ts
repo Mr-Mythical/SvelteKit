@@ -137,6 +137,15 @@ describe('parseScoreGoalBody', () => {
 		});
 	});
 
+	it('stores the realm slug whatever spelling was typed', async () => {
+		const { parseScoreGoalBody } = await import('../requestBody');
+		const realmOf = (realm: string) =>
+			parseScoreGoalBody({ characterName: 'a', realm, region: 'eu', targetScore: 3000 })?.realm;
+		expect(realmOf('TarrenMill')).toBe('tarren-mill');
+		expect(realmOf('tarren-mill')).toBe('tarren-mill');
+		expect(realmOf('Aggra (Português)')).toBe('aggra-português');
+	});
+
 	it('rejects bad regions and out-of-range targets', async () => {
 		const { parseScoreGoalBody } = await import('../requestBody');
 		const base = { characterName: 'a', realm: 'b', region: 'us' };

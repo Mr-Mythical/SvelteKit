@@ -624,6 +624,80 @@ export function sitemapCharacters(
 	});
 }
 
+export interface DirectoryCharacter {
+	region: string;
+	realm: string;
+	name: string;
+	displayName: string;
+	className: string | null;
+	specName: string | null;
+	score: number;
+}
+
+/**
+ * The same characters as `sitemapCharacters`, with what a list shows of each:
+ * the pages of /character/top, which give every character in the sitemap a
+ * link from inside the site.
+ */
+export function directoryCharacters(
+	offset: number,
+	limit: number,
+	cap: number,
+	now: Date = new Date()
+): Promise<DirectoryCharacter[]> {
+	return dbOperation('directoryCharacters', async () => {
+		if (limit <= 0 || offset >= cap) return [];
+		const last = Math.min(cap, offset + limit);
+		const columns = {
+			region: knownCharacters.region,
+			realm: knownCharacters.realm,
+			name: knownCharacters.name,
+			displayName: knownCharacters.displayName,
+			className: knownCharacters.className,
+			specName: knownCharacters.specName,
+			score: sql<number>`coalesce(${knownCharacters.score}, 0)`
+		};
+		const rows = await fromSitemapList(
+			cap,
+			now,
+			(db) =>
+				db
+					.select(columns)
+					.from(sitemapList)
+					.innerJoin(
+						knownCharacters,
+						and(
+							eq(knownCharacters.region, sitemapList.region),
+							eq(knownCharacters.realm, sitemapList.realm),
+							eq(knownCharacters.name, sitemapList.name)
+						)
+					)
+					.where(
+						and(
+							gt(sitemapList.position, offset),
+							lte(sitemapList.position, last),
+							hiddenFilter(sitemapList.region, sitemapList.realm, sitemapList.name)
+						)
+					)
+					.orderBy(asc(sitemapList.position)),
+			(db) =>
+				db
+					.select(columns)
+					.from(knownCharacters)
+					.where(sitemapWhere())
+					.orderBy(
+						sql`${knownCharacters.score} desc`,
+						asc(knownCharacters.region),
+						asc(knownCharacters.realm),
+						asc(knownCharacters.name)
+					)
+					.offset(offset)
+					.limit(last - offset)
+		);
+		return rows.map((row) => ({ ...row, score: Number(row.score) }));
+	});
+}
+
 /**
  * Whether a character is on the sitemap's stored list, as it was last built.
  * 'unknown' when there is no list to go by: it was never built, or the table

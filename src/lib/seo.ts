@@ -1,4 +1,4 @@
-import { ADDONS } from '$lib/data/addons';
+import { ADDONS, DISCORD_URL } from '$lib/data/addons';
 import { bosses } from '$lib/types/bossData';
 
 export const SITE_ORIGIN = 'https://mrmythical.com';
@@ -17,8 +17,19 @@ const SEGMENT_LABELS: Record<string, string> = {
 	mythic: 'Mythic',
 	heroic: 'Heroic',
 	week: 'This week in Mythic+',
-	gradient: 'Gradient Grinder'
+	gradient: 'Gradient Grinder',
+	top: 'Top characters',
+	all: 'All guilds'
 };
+
+/** Where the site's maker is found elsewhere, for search engines to tie the profiles together. */
+const SITE_PROFILES = [
+	DISCORD_URL,
+	'https://www.patreon.com/MrMythical',
+	'https://github.com/Mr-Mythical'
+];
+const SITE_DESCRIPTION =
+	'Free World of Warcraft tools: Mythic+ score planning, character and guild lookups, farm priority, raid log charts and in-game addons.';
 
 export type BreadcrumbItem = {
 	name: string;
@@ -45,6 +56,7 @@ function labelForSegment(segment: string): string {
 	const boss = bosses.find((entry) => entry.slug === segment);
 	if (boss) return boss.name;
 	if (segment.startsWith('logs=')) return 'Log';
+	if (/^\d+$/.test(segment)) return `Page ${segment}`;
 	return segment.replace(/[-_]/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
@@ -76,10 +88,33 @@ export function organizationJsonLd(): Record<string, unknown> {
 		'@type': 'Organization',
 		name: SITE_NAME,
 		url: SITE_ORIGIN,
+		description: SITE_DESCRIPTION,
 		logo: {
 			'@type': 'ImageObject',
 			url: SITE_LOGO
-		}
+		},
+		sameAs: SITE_PROFILES
+	};
+}
+
+/** A guide as an article, with the date its content last changed (YYYY-MM-DD). */
+export function articleJsonLd(article: {
+	headline: string;
+	description: string;
+	url: string;
+	dateModified: string;
+}): Record<string, unknown> {
+	const site = { '@type': 'Organization', name: SITE_NAME, url: SITE_ORIGIN };
+	return {
+		'@context': 'https://schema.org',
+		'@type': 'Article',
+		headline: article.headline,
+		description: article.description,
+		image: SITE_LOGO,
+		dateModified: article.dateModified,
+		mainEntityOfPage: article.url,
+		author: site,
+		publisher: { ...site, logo: { '@type': 'ImageObject', url: SITE_LOGO } }
 	};
 }
 

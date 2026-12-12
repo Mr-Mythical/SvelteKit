@@ -27,9 +27,14 @@ import {
 } from './armory';
 import { lookupCharacterSeason, newerCopy } from './characterRuns';
 import { fetchRaiderIoExtras } from './raiderioCharacter';
+import { canonicalRealmSlug } from './realmSlug';
 
-/** A stored copy younger than this is served without calling the APIs. */
-export const FRESH_FOR_MS = 30 * 60 * 1000;
+/**
+ * A stored copy younger than this is served without calling the APIs. A score
+ * moves a few times a week, and the refresh button is there for the player
+ * who just timed a key.
+ */
+export const FRESH_FOR_MS = 2 * 60 * 60 * 1000;
 /**
  * For a crawler the stored copy does for a day. Every fetch costs several API
  * calls and rewrites the character's rows, and a crawler walking the site
@@ -60,6 +65,11 @@ export interface CharacterProfile {
 	/** True when a refresh failed and an older copy is shown. */
 	stale: boolean;
 	/**
+	 * True when the stored copy is shown though it is due for a fetch, which
+	 * was left to the page (`deferFetch`).
+	 */
+	refreshDue: boolean;
+	/**
 	 * Score change this Mythic+ week; null when there is none yet. `fromReset`
 	 * when it counts from the reset itself, else from `since` (the first check
 	 * that could tell).
@@ -77,7 +87,10 @@ function round1(n: number): number {
 export function characterKeyFrom(region: string, realm: string, name: string): CharacterKey | null {
 	const r = region.toLowerCase();
 	if (!['us', 'eu', 'kr', 'tw'].includes(r)) return null;
-	const realmSlug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	const realmSlug = canonicalRealmSlug(
+		r,
+		realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '')
+	);
 	const nameLc = name.trim().toLowerCase();
 	if (!realmSlug || realmSlug.length > 64 || !nameLc || nameLc.length > 24) return null;
 	return { region: r, realm: realmSlug, name: nameLc };
@@ -164,6 +177,12 @@ export async function loadCharacterProfile(
 		storedOnly?: boolean;
 		/** How old a stored copy may be before it is fetched again; FRESH_FOR_MS when left out. */
 		freshForMs?: number;
+		/**
+		 * Serve a stored copy that is due for a fetch as it is, marked
+		 * `refreshDue`: the page shows it at once and asks for the fetch itself.
+		 * Without a stored copy the fetch happens here, as there is nothing to show.
+		 */
+		deferFetch?: boolean;
 		/** Share one database connection with the caller's other queries. */
 		db?: UserDb;
 		now?: Date;
@@ -171,11 +190,19 @@ export async function loadCharacterProfile(
 ): Promise<CharacterProfile | null> {
 	const now = opts.now ?? new Date();
 	const db = opts.db ?? getUserDb();
-	const stored = await getCharacterSnapshot<CharacterProfileData>(key, db);
+	// Read together: one wait. The weeks are read again after a fetch, which
+	// writes this week's.
+	const [stored, storedWeeks] = await Promise.all([
+		getCharacterSnapshot<CharacterProfileData>(key, db),
+		getCharacterWeeks(key, db)
+	]);
+	let fetched = false;
 	const age = stored ? now.getTime() - stored.fetchedAt.getTime() : Infinity;
-	const wantsFetch =
+	const due =
 		!opts.storedOnly &&
 		(opts.refresh ? age >= REFRESH_AFTER_MS : age >= (opts.freshForMs ?? FRESH_FOR_MS));
+	const refreshDue = due && stored !== null && opts.deferFetch === true;
+	const wantsFetch = due && !refreshDue;
 
 	let data = stored?.data ?? null;
 	let fetchedAt = stored?.fetchedAt ?? now;
@@ -187,6 +214,7 @@ export async function loadCharacterProfile(
 			if (!fresh) return null;
 			data = fresh;
 			fetchedAt = now;
+			fetched = true;
 		} catch (error) {
 			if (!stored) throw error;
 			console.error('[characterProfile] refresh failed, serving stored copy:', error);
@@ -195,7 +223,7 @@ export async function loadCharacterProfile(
 	}
 	if (!data) return null;
 
-	const weeks = await getCharacterWeeks(key, db);
+	const weeks = fetched ? await getCharacterWeeks(key, db) : storedWeeks;
 	const currentWeek = weekStartFor(key.region, now).getTime();
 	const thisWeek = weeks.find((w) => w.weekStart.getTime() === currentWeek);
 	const week =
@@ -212,6 +240,7 @@ export async function loadCharacterProfile(
 		data,
 		fetchedAt: fetchedAt.toISOString(),
 		stale,
+		refreshDue,
 		week,
 		history: weeks
 			.slice()

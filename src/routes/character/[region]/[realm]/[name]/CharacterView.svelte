@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { onMount, untrack } from 'svelte';
+	import { deserialize, enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Toaster, toast } from 'svelte-sonner';
 	import LinkIcon from '@lucide/svelte/icons/link';
@@ -30,7 +31,11 @@
 	import OwnerGearPlanner from '../../../../../components/character/ownerGearPlanner.svelte';
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { SITE_ORIGIN } from '$lib/seo';
-	import { characterGradientSeo } from '$lib/data/seoCopy';
+	import {
+		characterGradientSeo,
+		characterSeoDescription,
+		characterSeoTitle
+	} from '$lib/data/seoCopy';
 	import ScoreHistoryChart from '../../../../../components/character/scoreHistoryChart.svelte';
 	import AccountGradient from '../../../../../components/character/accountGradient.svelte';
 	import SupporterBadge from '../../../../../components/supporterBadge.svelte';
@@ -160,19 +165,23 @@
 			})
 	);
 	const seoTitle = $derived(
-		gradientSeo
-			? gradientSeo.title
-			: `${armory.name} (${realmName} ${regionLabel}): Mythic+ score and next keys | Mr. Mythical`
+		gradientSeo ? gradientSeo.title : characterSeoTitle(armory.name, realmName, regionLabel)
 	);
 	const seoDescription = $derived(
 		gradientSeo
 			? gradientSeo.description
-			: profile.data.hasMythicPlus
-				? `${armory.name}, ${specLine} on ${realmName} (${regionLabel}): ${score.toFixed(0)} Mythic+ score.` +
-					(firstStep
-						? ` Next: ${firstStep.dungeon} +${firstStep.toLevel} for +${firstStep.gain.toFixed(0)} score.`
-						: '')
-				: `${armory.name}, ${specLine} on ${realmName} (${regionLabel}). Mythic+ plan, gear fixes and what to farm next.`
+			: characterSeoDescription({
+					name: armory.name,
+					spec: specLine,
+					realm: realmName,
+					region: regionLabel,
+					score: profile.data.hasMythicPlus ? score : null,
+					next: firstStep && {
+						dungeon: firstStep.dungeon,
+						level: firstStep.toLevel,
+						gain: firstStep.gain
+					}
+				})
 	);
 
 	// ---- Freshness -----------------------------------------------------------
@@ -181,6 +190,45 @@
 	let refreshing = $state(false);
 	const ageMs = $derived(now - new Date(profile.fetchedAt).getTime());
 	const canRefresh = $derived(ageMs >= data.refreshAfterMs);
+
+	// A stored copy that is due for a fetch comes as it is (`refreshDue`), so
+	// the page is there at once. The page then asks for the fetch itself, once
+	// for each character, and shows what comes back.
+	const characterId = $derived(memberKey(key));
+	let askedFor = '';
+	/** The character whose fetch has ended, and how. */
+	let settled = $state<{ id: string; failed: boolean } | null>(null);
+	const awaitingRefresh = $derived(profile.refreshDue && settled?.id !== characterId);
+	const refreshFailed = $derived(settled?.id === characterId && settled.failed);
+
+	async function refreshInBackground(id: string, path: string) {
+		refreshing = true;
+		let failed = true;
+		try {
+			const response = await fetch(`${path}?/refresh`, {
+				method: 'POST',
+				body: new FormData(),
+				headers: { 'x-sveltekit-action': 'true' }
+			});
+			if (deserialize(await response.text()).type === 'success') {
+				await invalidateAll();
+				failed = false;
+			}
+		} catch (error) {
+			logClientError('characterProfile', 'background refresh failed', error);
+		} finally {
+			refreshing = false;
+			now = Date.now();
+			settled = { id, failed };
+		}
+	}
+
+	$effect(() => {
+		if (!profile.refreshDue || askedFor === characterId) return;
+		askedFor = characterId;
+		const path = characterPath(key.region, key.realm, key.name);
+		untrack(() => void refreshInBackground(characterId, path));
+	});
 
 	function ago(ms: number): string {
 		const minutes = Math.floor(ms / 60000);
@@ -268,12 +316,17 @@
 
 	onMount(() => {
 		const timer = window.setInterval(() => (now = Date.now()), 30000);
-		// Start the heavy gear model once the page has painted.
+		return () => window.clearInterval(timer);
+	});
+
+	// The heavy gear model, once the page has painted: for each copy of each
+	// character, but not for a copy that a fetch is about to replace.
+	$effect(() => {
+		void characterId;
+		void profile.fetchedAt;
+		if (awaitingRefresh) return;
 		const idle = window.setTimeout(() => void loadFarmPicks(), 300);
-		return () => {
-			window.clearInterval(timer);
-			window.clearTimeout(idle);
-		};
+		return () => window.clearTimeout(idle);
 	});
 </script>
 
@@ -341,8 +394,9 @@
 
 	<div class="toolbar">
 		<p class="updated">
-			Updated {ago(ageMs)}{#if profile.stale}
-				· Battle.net did not respond, so this is the last saved copy{/if}
+			Updated {ago(ageMs)}{#if refreshing}
+				{' '}· checking Battle.net for changes{:else if profile.stale || refreshFailed}
+				{' '}· Battle.net did not respond, so this is the last saved copy{/if}
 		</p>
 		<div class="actions">
 			<form
@@ -375,8 +429,10 @@
 					{refreshing ? 'Refreshing…' : 'Refresh'}
 				</button>
 			</form>
-			<a class="btn btn-ghost" href={teamLink}>Plan with my group</a>
-			<a class="btn btn-ghost" href={calculatorLink}>Open in calculator</a>
+			<a class="btn btn-ghost" href={teamLink} data-track-label="team">Plan with my group</a>
+			<a class="btn btn-ghost" href={calculatorLink} data-track-label="calculator"
+				>Open in calculator</a
+			>
 			<button type="button" class="btn btn-ghost" onclick={copyLink}>
 				<LinkIcon class="h-4 w-4" />
 				Copy link
@@ -573,7 +629,9 @@
 									>{Math.round(data.title.projectedGap).toLocaleString('en-US')}</span
 								> below where it is heading{/if}.
 						{/if}
-						<a class="next-link" href={`/week?region=${key.region}`}>Title cutoff this week</a>
+						<a class="next-link" href={`/week?region=${key.region}`} data-track-label="week"
+							>Title cutoff this week</a
+						>
 					</p>
 				</li>
 			{/if}
@@ -661,7 +719,7 @@
 	<section class="section" aria-labelledby="gear-heading">
 		<div class="section-head">
 			<h2 id="gear-heading" class="section-title">Gear</h2>
-			<a class="text-link" href={gearingLink}>Open full farm priority</a>
+			<a class="text-link" href={gearingLink} data-track-label="gearing">Open full farm priority</a>
 		</div>
 
 		<div class="gear-grid">
@@ -794,7 +852,9 @@
 		<section class="section" aria-labelledby="mates-heading">
 			<div class="section-head">
 				<h2 id="mates-heading" class="section-title">Played with</h2>
-				<a class="section-link" href={groupLink}>Plan keys with this group</a>
+				<a class="section-link" href={groupLink} data-track-label="team_group"
+					>Plan keys with this group</a
+				>
 			</div>
 			<ul class="alts">
 				{#each mates as mate (mate.href)}

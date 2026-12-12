@@ -2,7 +2,7 @@
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import { initUsageTracking, track } from '$lib/analytics/client';
+	import { initUsageTracking, track, trackArrival } from '$lib/analytics/client';
 	import { loadMissingScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { ModeWatcher } from 'mode-watcher';
 	import Header from '../components/layout/header.svelte';
@@ -14,7 +14,10 @@
 		initUsageTracking();
 		void loadMissingScoreTiers();
 	});
-	afterNavigate(() => track('pageview'));
+	afterNavigate((navigation) => {
+		track('pageview');
+		if (navigation.type === 'enter') trackArrival();
+	});
 </script>
 
 <svelte:head>

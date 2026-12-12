@@ -76,22 +76,29 @@ export const load: PageServerLoad = async (event) => {
 	const { params, url } = event;
 	const key = keyFor(params);
 
-	// One URL per character: lowercase realm slug and name.
+	// One URL per character: lowercase realm slug and name. The query (a
+	// gradient share link's `?gradient`) goes along.
 	const canonical = characterPath(key.region, key.realm, key.name);
 	if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical)) {
-		redirect(301, canonical);
+		redirect(301, canonical + url.search);
 	}
 
 	const { session } = await event.parent();
 	const viewerId = session?.user?.id ?? null;
+	// A crawler's listing is looked up while the viewer is: one wait, not two.
+	const crawler = isBotUserAgent(event.request.headers.get('user-agent'));
+	const listing = crawler ? crawlerOptions(key) : null;
+	// A failure is handled where the listing is awaited, below.
+	listing?.catch(() => {});
 	const viewer = await getCharacterViewer(viewerId, key);
 	if (viewer.hidden && !viewer.owner) error(404, HIDDEN);
 
-	const crawler = isBotUserAgent(event.request.headers.get('user-agent'));
 	let profile;
 	let storedOnly = false;
 	try {
-		const options = crawler ? await crawlerOptions(key) : {};
+		// A person gets the stored copy at once; their page asks for a fetch
+		// when that copy is due (the refresh action).
+		const options = listing ? await listing : { deferFetch: true };
 		storedOnly = 'storedOnly' in options;
 		profile = await loadCharacterProfile(key, options);
 	} catch (err) {
