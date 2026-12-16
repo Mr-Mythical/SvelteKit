@@ -57,7 +57,11 @@ function deferredFetch() {
 		const keys = requestedKeys([input]);
 		return new Promise<Response>((resolve) => pending.push({ keys, resolve }));
 	});
-	function answer(index: number, body: { members: TeamMember[]; missing: string[] }, ok = true) {
+	function answer(
+		index: number,
+		body: { members: TeamMember[]; missing: string[]; failed?: string[] },
+		ok = true
+	) {
 		pending[index].resolve(
 			new Response(JSON.stringify(body), { status: ok ? 200 : 500 }) as Response
 		);
@@ -133,5 +137,44 @@ describe('TeamPlanner', () => {
 		f.answer(1, { members: [member('alphatest')], missing: [] });
 		await screen.findByRole('link', { name: 'Alphatest' });
 		expect(screen.queryByText('could not load')).not.toBeInTheDocument();
+	});
+
+	it('offers a retry for a lookup the server says failed, not "not found"', async () => {
+		const f = deferredFetch();
+		vi.stubGlobal('fetch', f.fn);
+		render(TeamPlanner, { props: { standalone: true } });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Add Alphatest/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Add Betatest/ }));
+		// The server lists a failed key in `missing` too, for older readers.
+		f.answer(0, { members: [], missing: [A], failed: [A] });
+		f.answer(1, { members: [], missing: [B], failed: [] });
+
+		await screen.findByText('could not load');
+		expect(screen.getAllByText('not found')).toHaveLength(1);
+		expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		expect(f.pending[2].keys).toEqual([A]);
+		f.answer(2, { members: [member('alphatest')], missing: [], failed: [] });
+		await screen.findByRole('link', { name: 'Alphatest' });
+		expect(screen.queryByText('could not load')).not.toBeInTheDocument();
+	});
+
+	it('moves a key that failed before and is now not found to "not found"', async () => {
+		const f = deferredFetch();
+		vi.stubGlobal('fetch', f.fn);
+		render(TeamPlanner, { props: { standalone: true } });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Add Alphatest/ }));
+		f.answer(0, { members: [], missing: [A], failed: [A] });
+		await screen.findByText('could not load');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		// An answer cached before `failed` existed has no such field.
+		f.answer(1, { members: [], missing: [A] });
+		await screen.findByText('not found');
+		expect(screen.queryByText('could not load')).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
 	});
 });

@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 2,
-	"generatedAt": "2026-04-24T00:00:00.000Z",
+	"generatedAt": "2026-12-16T00:00:00.000Z",
 	"title": "Design System: Mr. Mythical",
 	"extensions": {
 		"colorMeta": {
@@ -15,7 +15,7 @@
 					"#9c3050",
 					"#c96478",
 					"#e89aaa",
-					"#f2afbe",
+					"#f3aab9",
 					"#fbe0e6"
 				]
 			},
@@ -34,9 +34,9 @@
 					"#eea6b6"
 				]
 			},
-			"tyrande-rose": {
+			"rose-anchor": {
 				"role": "primary-light",
-				"displayName": "Tyrande Rose (Anchor)",
+				"displayName": "Rose Anchor",
 				"canonical": "#ec7990",
 				"tonalRamp": [
 					"#2e0a14",
@@ -61,7 +61,7 @@
 					"#a26969",
 					"#d9bcbc",
 					"#f4e2e2",
-					"#fefafa"
+					"#fefbfb"
 				]
 			},
 			"foreground": {
@@ -91,7 +91,7 @@
 					"#c16167",
 					"#e09a9f",
 					"#f0c8cb",
-					"#fbe7e7"
+					"#faebeb"
 				]
 			},
 			"muted": {
@@ -105,7 +105,7 @@
 					"#735959",
 					"#967a7a",
 					"#b7a0a0",
-					"#d6cccc",
+					"#d6c2c2",
 					"#f0e8e8"
 				]
 			},
@@ -133,7 +133,7 @@
 					"#331c10",
 					"#5c341e",
 					"#7f472a",
-					"#985939",
+					"#985434",
 					"#ba7c5a",
 					"#d4a487",
 					"#eecfbb"
@@ -148,7 +148,7 @@
 					"#3d0917",
 					"#600e24",
 					"#83132f",
-					"#a01231",
+					"#a1122e",
 					"#c43a58",
 					"#dd6c82",
 					"#f3b6c4"
@@ -165,7 +165,7 @@
 					"#8f2e2e",
 					"#c14a4a",
 					"#dc6f6f",
-					"#e48a8a",
+					"#e28383",
 					"#f3c5c5"
 				]
 			},
@@ -180,7 +180,7 @@
 					"#1e853a",
 					"#2db154",
 					"#6fd087",
-					"#aeeebf",
+					"#aaf3b1",
 					"#dff7e6"
 				]
 			}
@@ -253,7 +253,7 @@
 			"refersTo": "button-primary",
 			"description": "The default action. Tyrande Rose background, Ink Umber foreground, rounded-lg.",
 			"html": "<button class=\"ds-btn-primary\">Calculate score</button>",
-			"css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border-radius: 8px; background: #f2afbe; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; border: 1px solid transparent; cursor: pointer; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1), transform 150ms cubic-bezier(0.25, 1, 0.5, 1); outline: none; } .ds-btn-primary:hover { background: #e89aaa; } .ds-btn-primary:focus-visible { border-color: #985939; box-shadow: 0 0 0 3px rgba(152, 89, 57, 0.5); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+			"css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border-radius: 8px; background: #f3aab9; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; border: 1px solid transparent; cursor: pointer; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1), transform 150ms cubic-bezier(0.25, 1, 0.5, 1); outline: none; } .ds-btn-primary:hover { background: rgba(243, 170, 185, 0.8); } .ds-btn-primary:focus-visible { border-color: #985434; box-shadow: 0 0 0 3px rgba(152, 84, 52, 0.5); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
 		},
 		{
 			"name": "Outline Button",
@@ -261,7 +261,7 @@
 			"refersTo": "button-outline",
 			"description": "Secondary action. Border-only, no fill at rest.",
 			"html": "<button class=\"ds-btn-outline\">Import character</button>",
-			"css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border-radius: 8px; background: #fefafa; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; border: 1px solid #f6d8d8; cursor: pointer; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); outline: none; } .ds-btn-outline:hover { background: #d6cccc; } .ds-btn-outline:focus-visible { border-color: #985939; box-shadow: 0 0 0 3px rgba(152, 89, 57, 0.5); }"
+			"css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border-radius: 8px; background: #fefbfb; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; border: 1px solid #f5d6d6; cursor: pointer; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); outline: none; } .ds-btn-outline:hover { background: #d6c2c2; } .ds-btn-outline:focus-visible { border-color: #985434; box-shadow: 0 0 0 3px rgba(152, 84, 52, 0.5); }"
 		},
 		{
 			"name": "Ghost Button",
@@ -269,7 +269,7 @@
 			"refersTo": "button-ghost",
 			"description": "Tertiary action. No border, no fill at rest.",
 			"html": "<button class=\"ds-btn-ghost\">Cancel</button>",
-			"css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border-radius: 8px; background: transparent; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; border: 1px solid transparent; cursor: pointer; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); outline: none; } .ds-btn-ghost:hover { background: #d6cccc; } .ds-btn-ghost:focus-visible { border-color: #985939; box-shadow: 0 0 0 3px rgba(152, 89, 57, 0.5); }"
+			"css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border-radius: 8px; background: transparent; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; border: 1px solid transparent; cursor: pointer; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); outline: none; } .ds-btn-ghost:hover { background: #d6c2c2; } .ds-btn-ghost:focus-visible { border-color: #985434; box-shadow: 0 0 0 3px rgba(152, 84, 52, 0.5); }"
 		},
 		{
 			"name": "Input",
@@ -277,15 +277,15 @@
 			"refersTo": "input",
 			"description": "Text field with warm focus ring.",
 			"html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Target score\" />",
-			"css": ".ds-input { display: block; width: 100%; height: 36px; padding: 0 12px; border-radius: 6px; background: #fefafa; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 1rem; border: 1px solid #edb3b3; outline: none; transition: border-color 150ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-input::placeholder { color: #5c3d3d; } .ds-input:focus-visible { border-color: #985939; box-shadow: 0 0 0 3px rgba(152, 89, 57, 0.35); } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
+			"css": ".ds-input { display: block; width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; background: transparent; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 1rem; border: 1px solid #ebadad; outline: none; transition: border-color 150ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-input::placeholder { color: #5c3d3d; } .ds-input:focus-visible { border-color: #985434; box-shadow: 0 0 0 3px rgba(152, 84, 52, 0.5); } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
 		},
 		{
 			"name": "Card",
 			"kind": "card",
 			"refersTo": "card",
-			"description": "Flat content container using tonal separation, not shadow.",
+			"description": "Flat content container: tonal separation and a 1px ring at 10% foreground, no drop shadow.",
 			"html": "<div class=\"ds-card\"><h3 class=\"ds-card-title\">Mythic+ Score Calculator</h3><p class=\"ds-card-body\">Plan the keys you need to hit your target score.</p></div>",
-			"css": ".ds-card { background: #fbe7e7; color: #0a0400; border-radius: 8px; padding: 24px; border: none; } .ds-card-title { font-family: 'League Spartan', ui-sans-serif, system-ui, sans-serif; font-size: 2.369rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; margin: 0 0 8px 0; } .ds-card-body { font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 1rem; line-height: 1.6; margin: 0; color: #5c3d3d; }"
+			"css": ".ds-card { background: #faebeb; color: #0a0400; border-radius: 12px; padding: 16px; border: none; box-shadow: 0 0 0 1px rgba(10, 4, 0, 0.1); } .ds-card-title { font-family: 'League Spartan', ui-sans-serif, system-ui, sans-serif; font-size: 2.369rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; margin: 0 0 8px 0; } .ds-card-body { font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 1rem; line-height: 1.6; margin: 0; color: #5c3d3d; }"
 		},
 		{
 			"name": "Badge",
@@ -293,7 +293,7 @@
 			"refersTo": "badge",
 			"description": "Tag or status marker.",
 			"html": "<span class=\"ds-badge\">Mythic</span>",
-			"css": ".ds-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: #f6d8d8; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 500; line-height: 1.3; }"
+			"css": ".ds-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: #f5d6d6; color: #0a0400; font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 500; line-height: 1.3; }"
 		},
 		{
 			"name": "Header Nav Link",
@@ -301,7 +301,7 @@
 			"refersTo": null,
 			"description": "Top-bar navigation link with Link Crimson active state.",
 			"html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link ds-nav-link-active\" href=\"#\">Calculator</a><a class=\"ds-nav-link\" href=\"#\">Raid logs</a><a class=\"ds-nav-link\" href=\"#\">Addon</a></nav>",
-			"css": ".ds-nav { display: inline-flex; gap: 24px; align-items: center; } .ds-nav-link { font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; font-weight: 400; color: #0a0400; text-decoration: none; padding: 4px 0; transition: color 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-nav-link:hover { color: #a01231; } .ds-nav-link-active { font-weight: 700; color: #a01231; border-bottom: 2px solid #a01231; }"
+			"css": ".ds-nav { display: inline-flex; gap: 24px; align-items: center; } .ds-nav-link { font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; font-weight: 400; color: #0a0400; text-decoration: none; padding: 4px 0; transition: color 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-nav-link:hover { color: #a1122e; } .ds-nav-link-active { font-weight: 700; color: #a1122e; border-bottom: 2px solid #a1122e; }"
 		}
 	],
 	"narrative": {

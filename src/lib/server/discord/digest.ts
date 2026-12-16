@@ -3,15 +3,17 @@
  * progress and the keys to time next. Shared by `/goals` and the weekly message.
  */
 import { planKeysForGoal, weekStartFor } from '$lib/calculations/goalPlan';
+import { WEEK_MS } from '$lib/calculations/titleCutoff';
+import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { getCharacterWeeks } from '$lib/db/characterSnapshots';
+import { hiddenAmong } from '$lib/db/publicProfiles';
 import { getGoalWeek, getScoreGoalRows, recordGoalScore } from '$lib/db/scoreGoals';
 import { checkCharacter, planTargetFor, runsFromProfile } from '$lib/server/characterRuns';
 import { characterKeyFrom } from '$lib/server/characterProfile';
+import { ownsCharacter } from '$lib/server/characterViewer';
 import { logServerWarn } from '$lib/server/logger';
 import { realmName } from '$lib/server/siteSearch';
 import type { GoalLine } from './format';
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Goals looked up per digest. Each is one or two Battle.net requests (more
@@ -36,6 +38,12 @@ export interface DigestOptions {
 	 * send a shortened message.
 	 */
 	maxLookups?: number;
+	/**
+	 * Caps Battle.net's retries after a 429 or 503 for each lookup. A caller
+	 * that counts its subrequests passes 0, so a lookup costs at most its
+	 * plain requests, and a failed goal shows as unavailable this time.
+	 */
+	maxRetries?: number;
 	now?: Date;
 }
 
@@ -65,11 +73,36 @@ function byClosestToTarget(a: GoalRow, b: GoalRow): number {
 	return a.targetScore - a.currentScore - (b.targetScore - b.currentScore);
 }
 
+/**
+ * The goals the user may see: a goal on a character whose owner hid its page
+ * is left out unless the user owns that character, as a hidden page is never
+ * shown to anyone else. Both checks fail closed (they throw), before any
+ * lookup, so nothing of a hidden character is shown when they can't be made.
+ */
+async function visibleGoals(userId: string, rows: GoalRow[]): Promise<GoalRow[]> {
+	const keyed = rows.map((row) => ({
+		row,
+		key: characterKeyFrom(row.region, row.realm, row.characterName)
+	}));
+	const keys = keyed.flatMap(({ key }) => (key ? [key] : []));
+	if (keys.length === 0) return rows;
+	const hidden = await hiddenAmong(keys);
+	const isHidden = (key: (typeof keyed)[number]['key']) =>
+		key !== null && hidden.has(`${key.region}:${key.realm}:${key.name}`);
+	if (!keyed.some(({ key }) => isHidden(key))) return rows;
+	// Only read the roster when a goal is on a hidden character.
+	const stored = await getStoredCharacters(userId);
+	return keyed
+		.filter(({ key }) => !isHidden(key) || ownsCharacter(stored, key!))
+		.map(({ row }) => row);
+}
+
 export async function buildGoalDigest(userId: string, options: DigestOptions): Promise<GoalDigest> {
 	const now = options.now ?? new Date();
 	let rows = await getScoreGoalRows(userId);
 	if (options.region) rows = rows.filter((row) => row.region === options.region);
 	if (options.unreachedOnly) rows = rows.filter((row) => row.achievedAt === null);
+	rows = await visibleGoals(userId, rows);
 	const total = rows.length;
 	// A stable sort, so goals equally close keep the order they were made in.
 	rows = rows
@@ -109,7 +142,7 @@ export async function buildGoalDigest(userId: string, options: DigestOptions): P
 
 		// The lookup is stored, which closes last week's row on the first check after a reset.
 		if (key) lookups += 1;
-		const check = key ? await checkCharacter(key, { now }) : null;
+		const check = key ? await checkCharacter(key, { now, maxRetries: options.maxRetries }) : null;
 		const character =
 			check?.status === 'ok' ? runsFromProfile(check.profile, row.characterName) : null;
 		if (!key || !character) {
@@ -158,8 +191,8 @@ export async function buildGoalDigest(userId: string, options: DigestOptions): P
 	};
 
 	// A goal's failure stays on its own line, so the digest only throws when the
-	// goals themselves can't be read, before any lookup: the weekly message
-	// counts its subrequests on that.
+	// goals themselves, or which of them are hidden, can't be read, before any
+	// lookup: the weekly message counts its subrequests on that.
 	const lineFor = async (row: GoalRow, skip = false): Promise<GoalLine> => {
 		try {
 			return await readLine(row, skip);

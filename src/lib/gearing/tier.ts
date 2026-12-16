@@ -44,9 +44,7 @@ export type TierSetsJson = ArtifactMeta & {
 };
 
 let pieceById = new Map<number, TierPieceInfo>();
-let allPieceIds = new Set<number>();
 let installedMinPieces = MIN_TIER_SET_PIECES;
-let installed: TierSetsJson | null = null;
 
 function rebuildIndexes(data: TierSetsJson) {
 	const map = new Map<number, TierPieceInfo>();
@@ -75,12 +73,10 @@ function rebuildIndexes(data: TierSetsJson) {
 		}
 	}
 	pieceById = map;
-	allPieceIds = new Set(map.keys());
 	installedMinPieces =
 		typeof data.minTierSetPieces === 'number' && data.minTierSetPieces > 0
 			? data.minTierSetPieces
 			: MIN_TIER_SET_PIECES;
-	installed = data;
 }
 
 /** Install / replace the live tier index (call after fetch or in tests). */
@@ -104,10 +100,6 @@ export async function fetchTierSets(url: string = tierSetsFetchUrl()): Promise<T
 	return loadTierSetsFromJson((await res.json()) as TierSetsJson);
 }
 
-export function getInstalledTierSets(): TierSetsJson | null {
-	return installed;
-}
-
 export function getMinTierSetPieces(): number {
 	return installedMinPieces;
 }
@@ -115,10 +107,6 @@ export function getMinTierSetPieces(): number {
 /** piece itemId → tier info (empty until installTierSets). */
 export function getTierPieceMap(): ReadonlyMap<number, TierPieceInfo> {
 	return pieceById;
-}
-
-export function getAllTierPieceIds(): ReadonlySet<number> {
-	return allPieceIds;
 }
 
 export function getTierPieceInfo(itemId: number | undefined | null): TierPieceInfo | null {

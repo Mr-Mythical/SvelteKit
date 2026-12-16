@@ -6,11 +6,7 @@ import type { Player, Series } from '$lib/types/apiTypes';
 import { classSpecAbilities } from '$lib/types/classData';
 import { classColors } from '$lib/ui/classColors';
 import { RaidDifficulty, type ChartDifficulty } from '$lib/raidDifficulty';
-
-type SpecAbilityList = {
-	Major: { id: number; name: string }[];
-	Minor: { id: number; name: string }[];
-};
+import type { BossAbilityGroup } from '$lib/ui/abilityMetadata';
 
 /**
  * Healer cooldown ids to names, built once. The chart looks a name up for
@@ -20,7 +16,7 @@ type SpecAbilityList = {
 export const specAbilityNames: ReadonlyMap<number, string> = (() => {
 	const names = new Map<number, string>();
 	for (const specs of Object.values(classSpecAbilities)) {
-		for (const spec of Object.values(specs) as SpecAbilityList[]) {
+		for (const spec of Object.values(specs)) {
 			for (const ability of [...spec.Major, ...spec.Minor]) {
 				if (!names.has(ability.id)) names.set(ability.id, ability.name);
 			}
@@ -139,6 +135,58 @@ export function toggleHiddenHealer(
 	if (hide) next.add(sourceId);
 	else next.delete(sourceId);
 	return next;
+}
+
+/**
+ * The non-healer line labels that are hidden after a legend click. Like
+ * toggleHiddenHealer this is chart state kept outside Chart.js: svelte-chartjs
+ * hands the chart fresh dataset objects whenever data or options change, and
+ * Chart.js forgets a line's legend visibility when its dataset object changes.
+ */
+export function toggleHiddenLabel(hidden: ReadonlySet<string>, label: string): ReadonlySet<string> {
+	const next = new Set(hidden);
+	if (next.has(label)) next.delete(label);
+	else next.add(label);
+	return next;
+}
+
+/** Groups events by the chart point they fall on. */
+export function bucketByIndex<T extends { timestamp: number }>(
+	events: readonly T[],
+	toIndex: (timestamp: number) => number
+): Map<number, T[]> {
+	const buckets = new Map<number, T[]>();
+	for (const event of events) {
+		const index = toIndex(event.timestamp);
+		const current = buckets.get(index);
+		if (current) current.push(event);
+		else buckets.set(index, [event]);
+	}
+	return buckets;
+}
+
+/** Each boss ability id to its group; the first group that lists an id wins. */
+export function indexBossAbilityGroups(
+	groups: readonly BossAbilityGroup[]
+): Map<number, BossAbilityGroup> {
+	const byId = new Map<number, BossAbilityGroup>();
+	for (const group of groups) {
+		for (const id of group.ids) if (!byId.has(id)) byId.set(id, group);
+	}
+	return byId;
+}
+
+/** The ability ids of every group whose checkbox is ticked. */
+export function enabledBossAbilityIds(
+	groups: readonly BossAbilityGroup[],
+	filters: Readonly<Record<string, boolean>>
+): Set<number> {
+	const ids = new Set<number>();
+	for (const group of groups) {
+		if (!filters[group.key]) continue;
+		for (const id of group.ids) ids.add(id);
+	}
+	return ids;
 }
 
 /** Vertical offset per healer, so each healer's cooldown icons sit on their own row. */

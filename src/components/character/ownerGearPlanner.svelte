@@ -15,7 +15,7 @@
 		vaultPlan,
 		type VaultPlan
 	} from '$lib/gearing/characterPlans';
-	import type { CrestPlanResult } from '$lib/gearing/crests';
+	import { slotLabel, type CrestPlanResult } from '$lib/gearing/crests';
 	import { formatDelta } from '$lib/gearing/model';
 	import { logClientError } from '$lib/clientLog';
 
@@ -34,10 +34,16 @@
 	let balances = $state<Record<number, number>>({});
 	let crests = $state<CrestPlanResult | null>(null);
 
-	/** One row per item: consecutive rank upgrades on the same piece are merged. */
+	/**
+	 * One row per worn piece: consecutive rank upgrades on the same piece are
+	 * merged. Rows go by equipped slot, not item id, so two worn copies of one
+	 * item (two identical rings) are planned and shown separately.
+	 */
 	const crestRows = $derived.by(() => {
 		if (!crests) return [];
+		const steps = crests.steps;
 		const rows: {
+			equippedIndex: number;
 			itemId: number;
 			name: string;
 			fromLevel: number;
@@ -45,12 +51,23 @@
 			cost: Map<number, number>;
 			dps: number;
 		}[] = [];
-		for (const step of crests.steps) {
-			let row = rows.find((r) => r.itemId === step.itemId);
+		for (const step of steps) {
+			let row = rows.find((r) => r.equippedIndex === step.equippedIndex);
 			if (!row) {
+				// When another worn copy of this item is in the plan too, number the
+				// copies in equipped order ('Finger 1', 'Finger 2'): both share a slot
+				// type, so the slot name alone would not tell them apart.
+				const copies = [
+					...new Set(steps.filter((s) => s.itemId === step.itemId).map((s) => s.equippedIndex))
+				].sort((a, b) => a - b);
+				const name =
+					copies.length > 1
+						? `${step.name} (${slotLabel(step.equipLoc)} ${copies.indexOf(step.equippedIndex) + 1})`
+						: step.name;
 				row = {
+					equippedIndex: step.equippedIndex,
 					itemId: step.itemId,
-					name: step.name,
+					name,
 					fromLevel: step.fromLevel,
 					toLevel: step.toLevel,
 					cost: new Map(),
@@ -177,7 +194,7 @@
 						</p>
 					{:else}
 						<ol class="plan-list">
-							{#each crestRows as row (row.itemId)}
+							{#each crestRows as row (row.equippedIndex)}
 								<li class="plan-row">
 									<span class="plan-name">{row.name}</span>
 									<span class="muted small tabular">
@@ -219,7 +236,7 @@
 							<li class="plan-row">
 								<span class="plan-name">{row.piece.name ?? `Item ${row.piece.itemId}`}</span>
 								<span class="muted small">
-									{row.slotLabel}{#if row.skipped}{` · ${row.skipped}`}{/if}
+									{row.slotLabel}
 								</span>
 								<span class="plan-gain tabular">{formatDelta(row.delta)}</span>
 							</li>

@@ -5,6 +5,7 @@ vi.mock('$lib/auth/blizzardTokenCache', () => ({
 }));
 
 const {
+	ARMORY_REGIONS,
 	combatStatsFromBlizzard,
 	fetchArmoryProfile,
 	fetchRaidProgress,
@@ -264,5 +265,13 @@ describe('fetchRaidProgress', () => {
 			})
 		);
 		expect(await fetchRaidProgress('eu', 'test-realm', 'Testchar')).toBeNull();
+	});
+});
+
+describe('ARMORY_REGIONS', () => {
+	it('is the site region list, lower case only', () => {
+		expect([...ARMORY_REGIONS].sort()).toEqual(['eu', 'kr', 'tw', 'us']);
+		expect(ARMORY_REGIONS.has('cn')).toBe(false);
+		expect(ARMORY_REGIONS.has('EU')).toBe(false);
 	});
 });

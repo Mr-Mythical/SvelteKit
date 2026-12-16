@@ -27,8 +27,17 @@
 	let switchFailed = $state(false);
 	let loadingRoster = $state(false);
 	let rosterFailed = $state(false);
-	/** The reset the data was last reloaded for, so a failed reload is not retried every tick. */
-	let reloadedFor = '';
+	/** Spread the first reload over this long after the reset, so open tabs don't all ask at once. */
+	const RELOAD_SPREAD_MS = 30_000;
+	/** Wait this long between reloads that still bring back the old week. */
+	const RELOAD_RETRY_MS = 60_000;
+	/** Give up after this many reloads for one reset; the page still works, just with last week's numbers. */
+	const MAX_RELOADS = 3;
+	/**
+	 * Reloads asked for the reset in `reset`. Plain (not $state): the effect
+	 * below reads and writes it, and must not re-run because of that.
+	 */
+	let reload = { reset: '', tries: 0, lastAt: 0, spread: 0 };
 
 	onMount(() => {
 		now = Date.now();
@@ -42,11 +51,45 @@
 	);
 
 	// Keys, vault slots and the weekly gain all start again at the reset, so
-	// fetch the new week instead of showing last week's numbers.
+	// fetch the new week instead of showing last week's numbers. The reset time
+	// comes from the server's clock; if this browser's clock runs ahead, the
+	// first reload can reach the server just before the reset and bring back
+	// the same week, so try again a minute later, a few times at most. Each
+	// reload is a full dashboard load, so the first one waits a random few
+	// seconds to keep every open tab from asking in the same second.
 	$effect(() => {
-		if (!weekOver || !summary || reloadedFor === summary.week.nextReset) return;
-		reloadedFor = summary.week.nextReset;
-		void invalidate('app:dashboard');
+		if (!weekOver || !summary) return;
+		const reset = summary.week.nextReset;
+		if (reload.reset !== reset) {
+			reload = { reset, tries: 0, lastAt: 0, spread: Math.random() * RELOAD_SPREAD_MS };
+		}
+		let cancelled = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const schedule = () => {
+			if (cancelled || reload.reset !== reset || reload.tries >= MAX_RELOADS) return;
+			const due =
+				reload.tries === 0 ? Date.parse(reset) + reload.spread : reload.lastAt + RELOAD_RETRY_MS;
+			timer = setTimeout(
+				async () => {
+					reload.tries += 1;
+					reload.lastAt = Date.now();
+					try {
+						await invalidate('app:dashboard');
+					} catch (error) {
+						logClientError('home', 'week reload failed', error);
+					}
+					// New data re-runs this effect, which plans the next try itself.
+					// If nothing changed (the load failed), plan it from here.
+					schedule();
+				},
+				Math.max(0, due - Date.now())
+			);
+		};
+		schedule();
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
 	});
 
 	async function chooseMain(key: string, select?: HTMLSelectElement) {

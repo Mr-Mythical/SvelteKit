@@ -11,9 +11,7 @@ function collectHealerAbilityIds(): number[] {
 	return Object.values(classSpecAbilities)
 		.flatMap((classSpecs) =>
 			Object.values(classSpecs).flatMap((spec) =>
-				(spec.Major as { name: string; id: number }[])
-					.concat(spec.Minor as { name: string; id: number }[])
-					.map((ability) => ability.id)
+				[...spec.Major, ...spec.Minor].map((ability) => ability.id)
 			)
 		)
 		.filter((id): id is number => id !== undefined && id !== null);

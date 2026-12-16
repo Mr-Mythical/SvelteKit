@@ -145,7 +145,7 @@
 		<h1 class="tool-title">WoW Raid Log Visualizer.</h1>
 		<p class="tool-sub">
 			Paste a Warcraft Logs report, browse comparable public kills, or study aggregate boss damage
-			profiles and death hotspots from Mythic progression kills.
+			profiles and death hotspots from public Heroic and Mythic kills.
 		</p>
 		<div class="tool-input">
 			<label for="reportCodeTop" class="sr-only">Warcraft Logs link or code</label>
@@ -260,7 +260,7 @@
 					<dt>Aggregate boss damage profiles</dt>
 					<dd>
 						Per-second damage-taken averages with standard deviation bands and 95% confidence
-						intervals, computed from public Mythic progression kills. Death hotspots group deaths
+						intervals, computed from public Heroic and Mythic kills. Death hotspots group deaths
 						into five-second review windows, so raid leaders can separate one-off deaths from
 						repeatable mechanic failures.
 					</dd>

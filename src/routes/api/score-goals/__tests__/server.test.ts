@@ -6,7 +6,13 @@ const mocks = vi.hoisted(() => ({
 	listScoreGoals: vi.fn(),
 	recordGoalScore: vi.fn(),
 	saveScoreGoal: vi.fn(),
-	deleteScoreGoal: vi.fn()
+	deleteScoreGoal: vi.fn(),
+	isCharacterHidden: vi.fn(),
+	getStoredCharacters: vi.fn()
+}));
+vi.mock('$lib/db/characterSnapshots', () => ({ isCharacterHidden: mocks.isCharacterHidden }));
+vi.mock('$lib/data/myWow/userCharacters', () => ({
+	getStoredCharacters: mocks.getStoredCharacters
 }));
 vi.mock('$lib/server/characterRuns', () => ({ checkCharacter: mocks.checkCharacter }));
 vi.mock('$lib/db/scoreGoals', () => ({
@@ -62,6 +68,8 @@ beforeEach(() => {
 	mocks.getScoreGoalRows.mockResolvedValue([]);
 	mocks.saveScoreGoal.mockResolvedValue('saved');
 	mocks.checkCharacter.mockResolvedValue({ status: 'ok', profile: { score: 2600 } });
+	mocks.isCharacterHidden.mockResolvedValue(false);
+	mocks.getStoredCharacters.mockResolvedValue([]);
 });
 
 describe('GET /api/score-goals', () => {
@@ -197,5 +205,57 @@ describe('POST /api/score-goals', () => {
 	it('answers 409 when the save finds the limit reached after all', async () => {
 		mocks.saveScoreGoal.mockResolvedValue('limit-reached');
 		expect((await post(GOAL)).status).toBe(409);
+	});
+});
+
+describe('score goals on a hidden character', () => {
+	const OWNED = {
+		region: 'eu',
+		realmSlug: 'tarren-mill',
+		realmName: 'Tarren Mill',
+		characterName: 'Testchar',
+		level: 90,
+		className: 'Mage',
+		raceName: null,
+		faction: null,
+		fetchedAt: new Date()
+	};
+
+	it('refuses a goal from anyone but the owner, before asking Battle.net', async () => {
+		mocks.isCharacterHidden.mockResolvedValue(true);
+		const response = await post(GOAL);
+		expect(response.status).toBe(404);
+		expect(await response.json()).toEqual({
+			error: "This character's owner has hidden their page."
+		});
+		expect(mocks.isCharacterHidden).toHaveBeenCalledWith({
+			region: 'eu',
+			realm: 'tarren-mill',
+			name: 'testchar'
+		});
+		expect(mocks.checkCharacter).not.toHaveBeenCalled();
+		expect(mocks.saveScoreGoal).not.toHaveBeenCalled();
+	});
+
+	it('takes a goal from the owner', async () => {
+		mocks.isCharacterHidden.mockResolvedValue(true);
+		mocks.getStoredCharacters.mockResolvedValue([OWNED]);
+		expect((await post(GOAL)).status).toBe(200);
+		expect(mocks.getStoredCharacters).toHaveBeenCalledWith('user-1');
+		expect(mocks.saveScoreGoal).toHaveBeenCalled();
+	});
+
+	it('reads the roster only for a hidden character', async () => {
+		expect((await post(GOAL)).status).toBe(200);
+		expect(mocks.getStoredCharacters).not.toHaveBeenCalled();
+	});
+
+	it('keeps the stored score of a goal whose character was hidden since', async () => {
+		mocks.isCharacterHidden.mockResolvedValue(true);
+		mocks.getScoreGoalRows.mockResolvedValue([goalRow(1, 5)]);
+		const response = (await GET({ locals } as unknown as GetEvent)) as Response;
+		expect(response.status).toBe(200);
+		expect(mocks.checkCharacter).not.toHaveBeenCalled();
+		expect(mocks.recordGoalScore).not.toHaveBeenCalled();
 	});
 });

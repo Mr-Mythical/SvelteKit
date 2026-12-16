@@ -17,6 +17,8 @@
 		forgetAccount,
 		loadAccount
 	} from '$lib/account/accountStore.svelte';
+	import { recentCharacters } from '$lib/stores/recentCharacters';
+	import { recentReports } from '$lib/stores/recentReports';
 
 	interface Props {
 		battletag: string;
@@ -66,6 +68,10 @@
 		signingOut = true;
 		try {
 			forgetAccount();
+			// The recent lists can hold an offline copy in localStorage. Drop it
+			// now so the next person on a shared computer never sees it.
+			recentCharacters.clear();
+			recentReports.clear();
 			await signOut();
 		} catch (error) {
 			logClientError('accountPanel', 'sign out failed', error);

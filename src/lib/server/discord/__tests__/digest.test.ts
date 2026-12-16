@@ -8,9 +8,18 @@ const goalsDb = vi.hoisted(() => ({
 }));
 const snapshots = vi.hoisted(() => ({ getCharacterWeeks: vi.fn() }));
 const runs = vi.hoisted(() => ({ checkCharacter: vi.fn() }));
+const privacy = vi.hoisted(() => ({
+	hiddenAmong: vi.fn(),
+	getStoredCharacters: vi.fn()
+}));
 
 vi.mock('$lib/db/scoreGoals', () => goalsDb);
 vi.mock('$lib/db/characterSnapshots', () => snapshots);
+vi.mock('$lib/db/publicProfiles', () => ({ hiddenAmong: privacy.hiddenAmong }));
+vi.mock('$lib/data/myWow/userCharacters', () => ({
+	getStoredCharacters: privacy.getStoredCharacters
+}));
+vi.mock('$lib/db/discordLinks', () => ({ getLinkByUser: vi.fn() }));
 vi.mock('$lib/server/characterRuns', async (original) => ({
 	...(await original<typeof import('$lib/server/characterRuns')>()),
 	checkCharacter: runs.checkCharacter
@@ -57,6 +66,8 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	nextId = 1;
 	runs.checkCharacter.mockResolvedValue(found(2850));
+	privacy.hiddenAmong.mockResolvedValue(new Set());
+	privacy.getStoredCharacters.mockResolvedValue([]);
 	snapshots.getCharacterWeeks.mockResolvedValue([]);
 	goalsDb.getGoalWeek.mockResolvedValue(null);
 	goalsDb.recordGoalScore.mockResolvedValue(undefined);
@@ -95,6 +106,47 @@ describe('buildGoalDigest', () => {
 				.slice(0, DIGEST_MAX_GOALS)
 				.map((r) => r.characterName)
 		);
+	});
+
+	it("leaves out a goal on someone else's hidden character, without looking it up", async () => {
+		const visible = row();
+		const hidden = row();
+		goalsDb.getScoreGoalRows.mockResolvedValue([visible, hidden]);
+		privacy.hiddenAmong.mockResolvedValue(new Set([`eu:tarren-mill:${hidden.characterName}`]));
+		const digest = await buildGoalDigest('u1', { compare: 'this-week', now });
+		expect(digest.total).toBe(1);
+		expect(digest.goals.map((g) => g.characterName)).toEqual([visible.characterName]);
+		expect(runs.checkCharacter).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps a goal on the user's own hidden character", async () => {
+		const own = row();
+		goalsDb.getScoreGoalRows.mockResolvedValue([own]);
+		privacy.hiddenAmong.mockResolvedValue(new Set([`eu:tarren-mill:${own.characterName}`]));
+		privacy.getStoredCharacters.mockResolvedValue([
+			{ region: 'eu', realmSlug: 'tarren-mill', characterName: own.characterName }
+		]);
+		const digest = await buildGoalDigest('u1', { compare: 'this-week', now });
+		expect(digest.goals.map((g) => g.characterName)).toEqual([own.characterName]);
+	});
+
+	it('reads no roster when no goal is hidden, and fails closed when the check fails', async () => {
+		goalsDb.getScoreGoalRows.mockResolvedValue([row()]);
+		await buildGoalDigest('u1', { compare: 'this-week', now });
+		expect(privacy.getStoredCharacters).not.toHaveBeenCalled();
+
+		privacy.hiddenAmong.mockRejectedValue(new Error('db down'));
+		await expect(buildGoalDigest('u1', { compare: 'this-week', now })).rejects.toThrow();
+		expect(runs.checkCharacter).toHaveBeenCalledTimes(1);
+	});
+
+	it('passes maxRetries to each lookup', async () => {
+		goalsDb.getScoreGoalRows.mockResolvedValue([row(), row()]);
+		await buildGoalDigest('u1', { compare: 'this-week', maxRetries: 0, now });
+		expect(runs.checkCharacter).toHaveBeenCalledTimes(2);
+		for (const call of runs.checkCharacter.mock.calls) {
+			expect(call[1]).toEqual({ now, maxRetries: 0 });
+		}
 	});
 
 	it('lists reached goals after the unreached ones', async () => {

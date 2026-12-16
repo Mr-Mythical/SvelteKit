@@ -171,8 +171,15 @@
 		}
 		// Keep the order the user added characters in.
 		members = keys.map((key) => byKey[key]).filter((m): m is TeamMember => !!m);
-		const notFound = data.missing.filter((k) => keys.includes(k) && !missing.includes(k));
-		missing = [...missing.filter((k) => keys.includes(k)), ...notFound];
+		// A failed lookup is also listed in `missing` (for readers that predate
+		// `failed`), so take it out of missing here: it gets "could not load"
+		// and a Retry, not "not found". A cached answer may have no `failed`.
+		const failedNow = (data.failed ?? []).filter((k) => keys.includes(k));
+		const notFound = data.missing.filter(
+			(k) => keys.includes(k) && !failedNow.includes(k) && !missing.includes(k)
+		);
+		missing = [...missing.filter((k) => keys.includes(k) && !failedNow.includes(k)), ...notFound];
+		failed = [...failed.filter((k) => keys.includes(k) && !failedNow.includes(k)), ...failedNow];
 		if (!levelChosen && members.length > 0) level = suggestTeamLevel(members);
 		track('team_plan', String(members.length));
 		syncUrl();

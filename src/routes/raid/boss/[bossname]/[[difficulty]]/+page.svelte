@@ -377,7 +377,7 @@
 		</div>
 
 		<div class="block">
-			<h3 class="block-title">Deaths per pull</h3>
+			<h3 class="block-title">Deaths per kill</h3>
 			<p class="block-body">
 				The death bars on the right axis show the average number of player deaths logged at each
 				second. They usually trail the damage spike by a few seconds, since deaths follow whatever
@@ -388,8 +388,8 @@
 		<div class="block">
 			<h3 class="block-title">Hotspot windows</h3>
 			<p class="block-body">
-				The table under the chart picks the top death seconds and groups them into windows. Useful
-				for matching cooldowns to the moments where pulls actually fall apart.
+				The list under the chart ranks the five-second windows with the most deaths. Useful for
+				matching cooldowns to the moments where pulls actually fall apart.
 			</p>
 		</div>
 

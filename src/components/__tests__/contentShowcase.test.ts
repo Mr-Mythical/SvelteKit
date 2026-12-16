@@ -33,11 +33,13 @@ describe('ContentShowcase', () => {
 
 	it('names the advertiser and says it is an ad that opens a new tab', () => {
 		render(ContentShowcase);
-		expect(
-			screen.getByRole('link', {
-				name: 'Ad: RestedXP levelling guides, 10% off (affiliate link, opens in a new tab)'
-			})
-		).toBeInTheDocument();
+		const link = screen.getByRole('link', {
+			name: 'Ad: RXP premium guides: level ultra-fast. Claim 10% off now! (RestedXP affiliate link, opens in a new tab)'
+		});
+		// The words on the banner are part of the name (label in name), so a
+		// voice-control user can say what they see.
+		expect(link).not.toHaveAttribute('aria-label');
+		expect(link).toBeInTheDocument();
 		expect(screen.getByText('Ad')).toBeInTheDocument();
 	});
 

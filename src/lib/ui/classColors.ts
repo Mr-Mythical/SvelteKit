@@ -53,7 +53,7 @@ Object.entries(classSpecAbilities).forEach(([className, specs]) => {
 	Object.values(specs).forEach((spec) => {
 		const { Major, Minor } = spec;
 
-		[...Major, ...Minor].forEach((ability: { name: string; id: number }) => {
+		[...Major, ...Minor].forEach((ability) => {
 			if (ability.id) {
 				abilityColors[ability.id] = classColors[className];
 			}

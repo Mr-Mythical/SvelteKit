@@ -62,6 +62,9 @@ export const PAGE_SEO = {
 		description:
 			'Every Mr. Mythical tool is free. Support the site on Patreon, connect your Patreon account here, and browse every page without ads.'
 	},
+	// Names the current season (Midnight Season 2). Update it each season: this
+	// is rendered on the server before the season loot JSON loads, so it cannot
+	// come from seasonLoot.season like the /gearing page copy does.
 	gearing: {
 		title: 'Gearing: Farm Priority | Mr. Mythical',
 		description:
@@ -78,9 +81,10 @@ export const PAGE_SEO = {
 			'Paste a Warcraft Logs report for per-second damage and healing. Browse public Mythic logs and boss damage profiles.'
 	},
 	raidBoss: {
-		title: 'Venomous Abyss Boss Guides | Mr. Mythical',
+		// The page lists every Midnight raid, so the copy names none of them.
+		title: 'Raid Boss Guides | Mr. Mythical',
 		description:
-			"Heroic and Mythic Venomous Abyss boss guides, from Nek'zali to Ula'tek, with damage curves and death timing from public Warcraft Logs reports."
+			'Heroic and Mythic raid boss guides for every Midnight raid, with phase walkthroughs, damage curves and death timing from public Warcraft Logs reports.'
 	},
 	raidLog: {
 		title: 'Raid Log | Mr. Mythical',

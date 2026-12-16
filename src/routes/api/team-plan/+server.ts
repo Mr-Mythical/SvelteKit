@@ -10,6 +10,12 @@ export type TeamPlanResponse = LoadedTeam;
  *
  * Current score and best run per dungeon for up to five characters. The
  * client turns this into a ranking with `teamGainsAtLevel`.
+ *
+ * A full answer is kept for five minutes. The adapter's worker stores any
+ * public response in Cloudflare's edge cache under the request URL (s-maxage
+ * sets how long), so a repeat of the same team costs no Battle.net or
+ * Raider.IO lookups. An answer where a lookup failed is not kept anywhere:
+ * Retry has to ask again rather than get the same failure back.
  */
 export const GET: RequestHandler = async ({ url, setHeaders }) => {
 	const raw = url.searchParams.getAll('m');
@@ -23,6 +29,8 @@ export const GET: RequestHandler = async ({ url, setHeaders }) => {
 	const unique = Array.from(new Map(parsed.map((p) => [memberKey(p!), p!])).values());
 
 	const team = await loadTeamMembers(unique);
-	setHeaders({ 'cache-control': 'public, max-age=300, s-maxage=300' });
+	setHeaders({
+		'cache-control': team.failed.length > 0 ? 'no-store' : 'public, max-age=300, s-maxage=300'
+	});
 	return apiOk<TeamPlanResponse>(team);
 };

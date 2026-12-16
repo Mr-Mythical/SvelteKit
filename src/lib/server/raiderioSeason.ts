@@ -175,7 +175,7 @@ function writeSharedTiers(platform: App.Platform | undefined, tiers: ScoreTier[]
 			})
 		)
 		.catch(() => {});
-	platform?.context?.waitUntil?.(put);
+	platform?.ctx?.waitUntil?.(put);
 }
 
 /** Raider.IO's colour for each score this season (see $lib/calculations/scoreColor). */
@@ -203,7 +203,7 @@ export function getScoreTiersWithin(
 	platform?: App.Platform
 ): Promise<ScoreTier[] | null> {
 	const load = getScoreTiers(platform);
-	platform?.context?.waitUntil?.(load);
+	platform?.ctx?.waitUntil?.(load);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const gaveUp = new Promise<null>((resolve) => {
 		timer = setTimeout(() => resolve(null), waitMs);

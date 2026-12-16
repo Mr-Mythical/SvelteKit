@@ -3,30 +3,35 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { signIn } from '@auth/sveltekit/client';
-	import {
-		usRealmOptions,
-		euRealmOptions,
-		krRealmOptions,
-		twRealmOptions
-	} from '$lib/types/realms';
+	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { Card } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { toast } from 'svelte-sonner';
-	import { myWowCharacters, type MyWowCharacter } from '$lib/data/myWowCharacters';
+	import {
+		myWowCharacters,
+		RosterRefreshError,
+		type MyWowCharacter
+	} from '$lib/data/myWowCharacters';
 	import { classColorVar } from '$lib/ui/classColors';
 	import ScoreColor from '../scoreColor.svelte';
 	import { track } from '$lib/analytics/client';
 
 	let characters: RecentCharacter[] = $state([]);
-	let isLoading = $state(true);
 	let bnetCharacters: MyWowCharacter[] = $state([]);
 	let bnetLoading = $state(false);
 	let bnetLoaded = $state(false);
 	let bnetHasAccount = $state(false);
 	let bnetHasScope = $state(false);
+	/** Battle.net wants a fresh sign-in (expired, or no WoW profile scope). */
+	let bnetNeedsReauth = $state(false);
+	/** The last roster load failed, so `bnetHasAccount` cannot be trusted. */
+	let bnetLoadFailed = $state(false);
+	// Signed in, but the roster could not be read or needs a new sign-in: the
+	// Battle.net section still shows, to say so instead of vanishing.
+	let showBnetSection = $derived(bnetHasAccount || bnetLoadFailed || bnetNeedsReauth);
 	let isSigningIn = $state(false);
 
 	// Minimum level for Battle.net characters to show
@@ -97,8 +102,11 @@
 		characters = value;
 	});
 
-	const unsubscribeLoading = recentCharacters.loading.subscribe((value) => {
-		isLoading = value;
+	// Which backend the recents came from; 'local-storage' is the offline copy
+	// kept while the API was down.
+	let recentsOffline = $state(false);
+	const unsubscribeSource = recentCharacters.source.subscribe((value) => {
+		recentsOffline = value === 'local-storage';
 	});
 
 	const unsubscribeBnet = myWowCharacters.subscribe((state) => {
@@ -106,6 +114,8 @@
 		bnetLoaded = state.loaded;
 		bnetHasAccount = state.hasAccount;
 		bnetHasScope = state.hasScope;
+		bnetNeedsReauth = state.needsReauth;
+		bnetLoadFailed = state.error;
 	});
 
 	const unsubscribeBnetLoading = myWowCharacters.loading.subscribe((value) => {
@@ -122,7 +132,7 @@
 
 	onDestroy(() => {
 		unsubscribe();
-		unsubscribeLoading();
+		unsubscribeSource();
 		unsubscribeBnet();
 		unsubscribeBnetLoading();
 	});
@@ -139,7 +149,7 @@
 			// refresh() rejects with a message fit for a toast when the roster
 			// could not be refreshed; anything else gets the generic one.
 			const message =
-				error instanceof Error && error.name === 'RosterRefreshError'
+				error instanceof RosterRefreshError
 					? error.message
 					: 'Failed to refresh Battle.net roster.';
 			console.error('recentCharacters: bnet sync failed', error);
@@ -186,15 +196,8 @@
 	}
 
 	function getRealmLabel(region: string, realmValue: string): string {
-		const realmOptions =
-			region === 'us'
-				? usRealmOptions
-				: region === 'eu'
-					? euRealmOptions
-					: region === 'kr'
-						? krRealmOptions
-						: twRealmOptions;
-
+		// A region outside the four lists (an old stored recent) has no options.
+		const realmOptions = realmsForRegion(region.toLowerCase() as Region) ?? [];
 		const realm = realmOptions.find((r) => r.value === realmValue);
 		return realm ? realm.label : realmValue;
 	}
@@ -206,7 +209,7 @@
 	let { loadCharacter }: Props = $props();
 </script>
 
-{#if !session || (session && bnetHasAccount) || visibleRecentCharacters.length > 0}
+{#if !session || (session && showBnetSection) || visibleRecentCharacters.length > 0}
 	<Card class="recent-characters space-y-4 p-4">
 		{#if !session}
 			<section class="space-y-3">
@@ -231,7 +234,7 @@
 			</section>
 		{/if}
 
-		{#if session && bnetHasAccount}
+		{#if session && showBnetSection}
 			<section class="space-y-2">
 				<header class="flex items-center justify-between">
 					<h3 class="text-lg font-semibold">Battle.net characters</h3>
@@ -252,15 +255,42 @@
 						<Loader2 class="text-muted-foreground mx-auto h-6 w-6 animate-spin" />
 						<p class="text-muted-foreground mt-2 text-sm">Loading Battle.net characters…</p>
 					</div>
+				{:else if bnetLoadFailed && bnetCharacters.length === 0}
+					<!-- A failed load is not "no account": say so; the sync button retries. -->
+					<p class="text-muted-foreground text-sm" role="alert">
+						Could not load your Battle.net characters. Use the sync button to try again.
+					</p>
 				{:else if !bnetHasScope}
+					<!-- Checked before the expired wording: this sign-in never had the scope. -->
 					<p class="text-muted-foreground text-sm">
 						Re-link Battle.net with the WoW profile scope to see your characters here.
 					</p>
+					{#if bnetNeedsReauth}
+						<Button variant="outline" size="sm" onclick={loginWithBattleNet} disabled={isSigningIn}>
+							Re-link Battle.net
+						</Button>
+					{/if}
+				{:else if bnetNeedsReauth && bnetCharacters.length === 0}
+					<p class="text-muted-foreground text-sm">
+						Your Battle.net sign-in has expired. Sign in again to load your characters.
+					</p>
+					<Button variant="outline" size="sm" onclick={loginWithBattleNet} disabled={isSigningIn}>
+						Sign in with Battle.net
+					</Button>
 				{:else if visibleBnetCharacters.length === 0}
 					<p class="text-muted-foreground text-sm">
 						No Battle.net characters are synced yet. Use the sync button to refresh your roster.
 					</p>
 				{:else}
+					{#if bnetNeedsReauth}
+						<!-- The saved roster still lists; only a refresh needs the new sign-in. -->
+						<p class="text-muted-foreground text-sm">
+							Sign in to Battle.net again to refresh your characters.
+						</p>
+						<Button variant="outline" size="sm" onclick={loginWithBattleNet} disabled={isSigningIn}>
+							Sign in with Battle.net
+						</Button>
+					{/if}
 					<div class="space-y-2">
 						{#each visibleBnetCharacters as char (characterKey(char.region, char.realm, char.characterName))}
 							<div class="animate-in fade-in-0 slide-in-from-top-2 duration-300">
@@ -297,7 +327,16 @@
 		{#if visibleRecentCharacters.length > 0}
 			<section class="space-y-2">
 				<header class="flex items-center justify-between">
-					<h3 class="text-lg font-semibold">Recent imports</h3>
+					<h3 class="text-lg font-semibold">
+						Recent imports
+						{#if recentsOffline}
+							<span
+								class="text-muted-foreground text-xs font-normal"
+								title="The server could not be reached, so this is the copy saved in this browser."
+								>(offline copy)</span
+							>
+						{/if}
+					</h3>
 				</header>
 				<div class="space-y-2">
 					{#each visibleRecentCharacters as char (char.characterName + char.realm + char.region)}

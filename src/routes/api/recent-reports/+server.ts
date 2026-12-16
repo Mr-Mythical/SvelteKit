@@ -4,6 +4,7 @@ import { apiOk } from '$lib/server/apiResponses';
 import { requireSession } from '$lib/server/requireSession';
 import { handleApiError } from '$lib/server/logger';
 import { parseJsonBody, parseRecentReportBody } from '$lib/server/requestBody';
+import { RECENT_REPORTS_MAX } from '$lib/recentLimits';
 
 // GET: Fetch user's recent reports
 export const GET: RequestHandler = async ({ locals }) => {
@@ -11,7 +12,11 @@ export const GET: RequestHandler = async ({ locals }) => {
 	if ('response' in auth) return auth.response;
 
 	try {
-		const recentReports = await getUserRecents<ReportRecentData>(auth.session.user.id, 'report', 6);
+		const recentReports = await getUserRecents<ReportRecentData>(
+			auth.session.user.id,
+			'report',
+			RECENT_REPORTS_MAX
+		);
 
 		// Transform to match the expected RecentReport format
 		const reports = recentReports.map((recent) => ({

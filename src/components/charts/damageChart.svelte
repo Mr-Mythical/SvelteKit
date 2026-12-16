@@ -20,7 +20,6 @@
 		ChartData,
 		ChartDataset,
 		ChartOptions,
-		LegendElement,
 		LegendItem,
 		Plugin
 	} from 'chart.js';
@@ -28,19 +27,24 @@
 	import type { CastEvent, Series, Player, DeathEvent, BossAbility } from '$lib/types/apiTypes';
 	import { backgroundColorPlugin } from '$lib/ui/chartCanvasPlugin';
 	import { abilityColors } from '$lib/ui/classColors';
-	import { buildBossAbilityGroups, type BossAbilityGroup } from '$lib/ui/abilityMetadata';
+	import { buildBossAbilityGroups } from '$lib/ui/abilityMetadata';
 	import { createChartZoom, loadZoomPlugin } from '$lib/ui/chartZoom';
+	import { chartAnimation } from '$lib/ui/reducedMotion';
 	import { plural } from '$lib/ui/plural';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { bosses } from '$lib/types/bossData';
 	import { RaidDifficulty, type AveragePoint, type ChartDifficulty } from '$lib/raidDifficulty';
 	import { keepSampledPoints, loadDamageAverage } from '$lib/raid/chartDataCache';
 	import {
+		bucketByIndex,
 		buildChartSeries,
+		enabledBossAbilityIds as pickEnabledAbilityIds,
 		getSpecAbilityName,
 		healerIconOffsets,
+		indexBossAbilityGroups,
 		pickTimelineSeries,
 		toggleHiddenHealer,
+		toggleHiddenLabel,
 		type ChartSeries
 	} from '$lib/raid/damageChartSeries';
 
@@ -52,6 +56,11 @@
 		deathEvents?: DeathEvent[];
 		bossAbilities?: BossAbility[];
 		averageDamageLine?: AveragePoint[];
+		/**
+		 * The pull's difficulty. Left out (Normal and Raid Finder pulls, which
+		 * have no world average), no difficulty is emphasised and no average
+		 * line is drawn or fetched.
+		 */
 		difficulty?: ChartDifficulty | number;
 		encounterId: number;
 		allHealers?: Player[];
@@ -70,7 +79,7 @@
 		deathEvents = [],
 		bossAbilities = [],
 		averageDamageLine = [],
-		difficulty = 'heroic',
+		difficulty,
 		encounterId,
 		allHealers = []
 	}: Props = $props();
@@ -95,7 +104,7 @@
 		annotationPlugin
 	);
 
-	let zoomLabelElement = $state<HTMLSpanElement>();
+	let zoomLabel = $state('Zoom 100%');
 	let zoomAnnouncement = $state('');
 	let chartInstance = $state<ChartInstance<'line'> | null>(null);
 	let zoomStatus = $state<'loading' | 'ready' | 'failed'>('loading');
@@ -104,7 +113,7 @@
 		// The visible label follows every frame; screen readers hear the
 		// level once the gesture ends.
 		onLevel: (label) => {
-			if (zoomLabelElement) zoomLabelElement.textContent = label;
+			zoomLabel = label;
 		},
 		onSettled: (label) => {
 			zoomAnnouncement = label;
@@ -123,7 +132,14 @@
 	});
 
 	let showDeathEvents = $state(true);
+	// Which lines the visitor hid from the legend. This lives here, not in
+	// Chart.js's dataset meta: svelte-chartjs gives the chart fresh dataset
+	// objects whenever data or options change, Chart.js keys a line's legend
+	// visibility by dataset object, and so a hidden line came back on the next
+	// redraw. Each rebuilt dataset carries `hidden` from these sets instead.
+	// Healer lines are keyed by actor id so their cooldown markers hide too.
 	let hiddenHealerSourceIds = $state<ReadonlySet<number>>(new Set());
+	let hiddenLineLabels = $state<ReadonlySet<string>>(new Set());
 	/** Healer actor id for each dataset index, so a legend click can find the healer. */
 	let datasetHealerIds: (number | undefined)[] = [];
 
@@ -149,22 +165,11 @@
 		})
 	);
 
-	let bossAbilityGroupById = $derived.by(() => {
-		const byId = new Map<number, BossAbilityGroup>();
-		for (const group of bossAbilityGroups) {
-			for (const id of group.ids) if (!byId.has(id)) byId.set(id, group);
-		}
-		return byId;
-	});
+	let bossAbilityGroupById = $derived(indexBossAbilityGroups(bossAbilityGroups));
 
-	let enabledBossAbilityIds = $derived.by(() => {
-		const ids = new Set<number>();
-		for (const group of bossAbilityGroups) {
-			if (!bossAbilityFilters[group.key]) continue;
-			for (const id of group.ids) ids.add(id);
-		}
-		return ids;
-	});
+	let enabledBossAbilityIds = $derived(
+		pickEnabledAbilityIds(bossAbilityGroups, bossAbilityFilters)
+	);
 
 	// The x axis follows the damage series, or the healing series when a pull
 	// has no damage data.
@@ -176,27 +181,21 @@
 		return Math.round((timestamp - timelineStart) / pointInterval);
 	}
 
-	function bucketByIndex<T extends { timestamp: number }>(events: T[]): Map<number, T[]> {
-		const buckets = new Map<number, T[]>();
-		if (!timelineSeries) return buckets;
-		for (const event of events) {
-			const index = toTimelineIndex(event.timestamp);
-			const current = buckets.get(index) ?? [];
-			current.push(event);
-			buckets.set(index, current);
-		}
-		return buckets;
+	function bucketOnTimeline<T extends { timestamp: number }>(events: T[]) {
+		return bucketByIndex(timelineSeries ? events : [], toTimelineIndex);
 	}
 
-	let specCastEventsByIndex = $derived(bucketByIndex(castEvents));
-	let bossCastEventsByIndex = $derived(bucketByIndex(bossEvents));
-	let deathEventsByIndex = $derived(bucketByIndex(deathEvents));
+	let specCastEventsByIndex = $derived(bucketOnTimeline(castEvents));
+	let bossCastEventsByIndex = $derived(bucketOnTimeline(bossEvents));
+	let deathEventsByIndex = $derived(bucketOnTimeline(deathEvents));
 
 	let sortedDeathEvents = $derived(
 		[...deathEvents].sort((left, right) => left.timestamp - right.timestamp)
 	);
 
-	let fightDifficulty = $derived(RaidDifficulty.resolve(difficulty).name);
+	let fightDifficulty = $derived<ChartDifficulty | null>(
+		difficulty === undefined ? null : RaidDifficulty.resolve(difficulty).name
+	);
 	let comparisonAverageLine = $state<AveragePoint[]>([]);
 
 	let averageDamageByDifficulty = $derived.by(() => {
@@ -204,6 +203,7 @@
 			heroic: new Map(),
 			mythic: new Map()
 		};
+		if (!fightDifficulty) return mapped;
 		for (const point of averageDamageLine) {
 			mapped[fightDifficulty].set(point.time_seconds, point.avg);
 		}
@@ -237,7 +237,14 @@
 	}
 
 	$effect(() => {
-		void loadComparisonAverage(encounterId, RaidDifficulty.other(fightDifficulty));
+		if (fightDifficulty) {
+			void loadComparisonAverage(encounterId, RaidDifficulty.other(fightDifficulty));
+		} else {
+			// No world average to compare a Normal or Raid Finder pull with;
+			// the request id bump drops any answer still on its way.
+			comparisonRequestId += 1;
+			comparisonAverageLine = [];
+		}
 	});
 
 	// Start each boss with its default ability filters. This keys on the
@@ -315,10 +322,13 @@
 		// Fill the fixed-height box. With the default 2:1 ratio the canvas is
 		// about 170px tall on a phone inside a 512px box.
 		maintainAspectRatio: false,
+		// Chart.js animates the canvas itself, which the site's reduced-motion
+		// CSS cannot reach.
+		animation: chartAnimation(),
 		plugins: {
 			title: {
 				display: true,
-				text: 'Damage Taken and Healing Done Over Time',
+				text: 'Damage taken and healing done over time',
 				color: '#FFF9F5'
 			},
 			tooltip: {
@@ -339,7 +349,7 @@
 						const lines: string[] = [];
 						const specEvents = specCastEventsByIndex.get(index) ?? [];
 						if (specEvents.length > 0) {
-							lines.push('Spec Abilities:');
+							lines.push('Spec abilities:');
 							for (const e of specEvents) {
 								lines.push(
 									`- ${getSpecAbilityName(e.abilityGameID) || `Ability ${e.abilityGameID}`}`
@@ -348,7 +358,7 @@
 						}
 						const bossEvt = bossCastEventsByIndex.get(index) ?? [];
 						if (bossEvt.length > 0) {
-							lines.push('Boss Abilities:');
+							lines.push('Boss abilities:');
 							for (const e of bossEvt) {
 								lines.push(
 									`- ${getBossAbilityName(e.abilityGameID) || `Ability ${e.abilityGameID}`}`
@@ -387,23 +397,26 @@
 						return [...baseLabels, deathLegendItem];
 					}
 				},
-				onClick: function (this: LegendElement<'line'>, event, legendItem) {
+				// Only flips Svelte state. The rebuilt datasets carry `hidden`, and
+				// svelte-chartjs redraws the chart when they change.
+				onClick: function (_event, legendItem) {
 					if (legendItem.text === DEATH_LEGEND_TEXT) {
 						showDeathEvents = !showDeathEvents;
 						return;
 					}
 					const datasetIndex = legendItem.datasetIndex;
 					if (datasetIndex === undefined) return;
-					const meta = this.chart.getDatasetMeta(datasetIndex);
-					meta.hidden =
-						meta.hidden === null ? !this.chart.data.datasets[datasetIndex].hidden : !meta.hidden;
-					// Hiding a healer's line also hides their cooldown markers.
-					hiddenHealerSourceIds = toggleHiddenHealer(
-						hiddenHealerSourceIds,
-						datasetHealerIds[datasetIndex],
-						Boolean(meta.hidden)
-					);
-					this.chart.update();
+					const healerId = datasetHealerIds[datasetIndex];
+					if (healerId !== undefined) {
+						// Hiding a healer's line also hides their cooldown markers.
+						hiddenHealerSourceIds = toggleHiddenHealer(
+							hiddenHealerSourceIds,
+							healerId,
+							!hiddenHealerSourceIds.has(healerId)
+						);
+					} else if (legendItem.text) {
+						hiddenLineLabels = toggleHiddenLabel(hiddenLineLabels, legendItem.text);
+					}
 				}
 			},
 			annotation: {
@@ -471,10 +484,14 @@
 		}
 	});
 
-	function updateChartData(processedData: ChartSeries) {
+	function updateChartData(
+		processedData: ChartSeries,
+		hiddenLabels: ReadonlySet<string>,
+		hiddenHealers: ReadonlySet<number>
+	) {
 		const datasets: ChartDataset<'line', number[]>[] = [
 			{
-				label: 'Damage Taken',
+				label: 'Damage taken',
 				data: processedData.damageTakenData,
 				backgroundColor: 'rgba(255, 99, 132, 0.2)',
 				borderColor: 'rgba(255, 99, 132, 1)',
@@ -482,7 +499,9 @@
 				pointRadius: 0,
 				tension: 0.2
 			},
-			...RaidDifficulty.covered.map((diff) => {
+			// Normal and Raid Finder pulls have no world average, so their chart
+			// leaves both average lines out of the legend.
+			...(fightDifficulty ? RaidDifficulty.covered : []).map((diff) => {
 				const style = RaidDifficulty.seriesStyle(diff);
 				return {
 					label: `${RaidDifficulty.label(diff)} world average`,
@@ -499,7 +518,7 @@
 				};
 			}),
 			{
-				label: 'Effective Healing',
+				label: 'Effective healing',
 				data: processedData.effectiveHealingData,
 				backgroundColor: 'rgba(54, 162, 235, 0.2)',
 				borderColor: 'rgba(54, 162, 235, 1)',
@@ -519,8 +538,16 @@
 				borderColor: healing.color,
 				fill: false,
 				pointRadius: 0,
-				tension: 0.2
+				tension: 0.2,
+				hidden: healing.sourceId !== undefined && hiddenHealers.has(healing.sourceId)
 			});
+		}
+
+		// Non-healer lines keep their legend state by label.
+		for (const [index, dataset] of datasets.entries()) {
+			if (healerIds[index] === undefined) {
+				dataset.hidden = hiddenLabels.has(dataset.label ?? '');
+			}
 		}
 
 		datasetHealerIds = healerIds;
@@ -530,18 +557,23 @@
 		};
 	}
 
+	// Built apart from the datasets so a legend click does not rebuild the series.
+	let chartSeries = $derived(
+		buildChartSeries({
+			damageEvents,
+			healingEvents,
+			allHealers,
+			averageBySecond: averageDamageByDifficulty
+		})
+	);
+
 	$effect(() => {
-		updateChartData(
-			buildChartSeries({
-				damageEvents,
-				healingEvents,
-				allHealers,
-				averageBySecond: averageDamageByDifficulty
-			})
-		);
+		updateChartData(chartSeries, hiddenLineLabels, hiddenHealerSourceIds);
 	});
 
-	// Icons are reused across redraws instead of a new Image per marker per toggle.
+	// Icons are reused across redraws instead of a new Image per marker per
+	// toggle. A plain memo: nothing reads it reactively, so it needs no SvelteMap.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const iconCache = new Map<string, HTMLImageElement>();
 	function getAbilityIcon(src: string) {
 		let icon = iconCache.get(src);
@@ -720,7 +752,7 @@
 				title="Zoom out"
 				aria-label="Zoom out">−</button
 			>
-			<span bind:this={zoomLabelElement} class="zoom-label">Zoom 100%</span>
+			<span class="zoom-label">{zoomLabel}</span>
 			<button
 				class="zoom-btn"
 				onclick={() => chartZoom.zoomIn(chartInstance)}

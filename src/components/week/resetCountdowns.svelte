@@ -33,7 +33,7 @@
 	});
 
 	const utc = (iso: string) =>
-		`${new Date(iso).toLocaleString('en-US', {
+		`${new Date(iso).toLocaleString('en-GB', {
 			weekday: 'short',
 			hour: '2-digit',
 			minute: '2-digit',

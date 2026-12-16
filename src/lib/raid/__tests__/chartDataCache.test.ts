@@ -72,6 +72,17 @@ describe('raid chart data cache', () => {
 		expect(stored.ttl).toBe(RAID_CHART_CACHE_TTL_MS);
 	});
 
+	it('expires an entry stored with a longer ttl after one day', () => {
+		const key = damageAverageCacheKey(9, 5);
+		const now = 1_000_000_000_000;
+		const day = 24 * 60 * 60 * 1000;
+		// What the old boss preview wrote: a week-long ttl under the same key.
+		localStorage.setItem(key, JSON.stringify({ ts: now - 2 * day, ttl: 7 * day, value: [point] }));
+
+		expect(readCachedArray(key, now)).toBeNull();
+		expect(localStorage.getItem(key)).toBeNull();
+	});
+
 	it('shares one request between callers that ask at the same time', async () => {
 		let resolve!: (response: Response) => void;
 		vi.mocked(fetch).mockReturnValue(new Promise<Response>((r) => (resolve = r)));

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { page } from '$app/state';
+import { SCORE_CALCULATOR } from '$lib/data/siteNav';
 import SEO from '../seo.svelte';
 
 function jsonLdText(): string {
@@ -47,7 +48,8 @@ describe('SEO component', () => {
 			'https://mrmythical.com/rating-calculator?score=1500'
 		);
 		expect(jsonLdText()).toContain('BreadcrumbList');
-		expect(jsonLdText()).toContain('Mythic+ calculator');
+		// The breadcrumb follows the nav label, so read it from the same place.
+		expect(jsonLdText()).toContain(`"name":"${SCORE_CALCULATOR.label}"`);
 	});
 
 	it('keeps a title holding </script> inside its JSON-LD block', () => {

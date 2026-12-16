@@ -207,6 +207,62 @@ describe('Dashboard', () => {
 		expect(invalidate).toHaveBeenCalledTimes(1);
 	});
 
+	describe('reloading after the reset', () => {
+		const reset = Date.parse('2026-12-09T04:00:00.000Z');
+
+		beforeEach(() => {
+			vi.mocked(Date.now).mockRestore();
+			vi.useFakeTimers({ now: reset + 1_000 });
+			// The first reload waits a random part of 30 s; pin it to 15 s.
+			vi.spyOn(Math, 'random').mockReturnValue(0.5);
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('spreads the first reload over the seconds after the reset', async () => {
+			render(Dashboard, { dashboard: dashboard() });
+			await vi.advanceTimersByTimeAsync(13_000);
+			expect(invalidate).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(2_000);
+			expect(invalidate).toHaveBeenCalledTimes(1);
+		});
+
+		it('tries again when the reload brings back the same week, a few times at most', async () => {
+			const { rerender } = render(Dashboard, { dashboard: dashboard() });
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(invalidate).toHaveBeenCalledTimes(1);
+			// The server had not reset yet: the same week comes back.
+			await rerender({ dashboard: dashboard() });
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(invalidate).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(59_000);
+			expect(invalidate).toHaveBeenCalledTimes(2);
+			// A reload that changes nothing still leads to the next try.
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(invalidate).toHaveBeenCalledTimes(3);
+			await vi.advanceTimersByTimeAsync(10 * 60_000);
+			expect(invalidate).toHaveBeenCalledTimes(3);
+		});
+
+		it('stops once the new week has arrived', async () => {
+			const { rerender, container } = render(Dashboard, { dashboard: dashboard() });
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(invalidate).toHaveBeenCalledTimes(1);
+			await rerender({
+				dashboard: withSummary((summary) => ({
+					...summary,
+					week: { ...summary.week, nextReset: '2026-12-16T04:00:00.000Z' }
+				}))
+			});
+			await vi.advanceTimersByTimeAsync(10 * 60_000);
+			expect(invalidate).toHaveBeenCalledTimes(1);
+			const notes = [...container.querySelectorAll('.tile-note')].map(text);
+			expect(notes.some((note) => note?.startsWith('Resets in'))).toBe(true);
+		});
+	});
+
 	it('never reads "0 to go" for a player just under the cutoff', () => {
 		render(Dashboard, {
 			dashboard: withSummary((summary) => ({
@@ -275,6 +331,47 @@ describe('Dashboard', () => {
 					code: 'ABCDEF',
 					name: 'Tuesday group',
 					members: ['eu:tarren-mill:thrall', 'eu:draenor:velen'],
+					level: 12,
+					path: '/t/ABCDEF'
+				}
+			})
+		});
+		await waitFor(() =>
+			expect(screen.getByText(/score across 1 of 2 characters/)).toBeInTheDocument()
+		);
+		expect(screen.getByText("1 character couldn't be loaded.")).toBeInTheDocument();
+	});
+
+	it.each([
+		['only in failed', { missing: [], failed: ['eu:some-realm:madeupname'] }],
+		[
+			'in both missing and failed',
+			{ missing: ['eu:some-realm:madeupname'], failed: ['eu:some-realm:madeupname'] }
+		]
+	])('counts a member whose lookup failed once (%s)', async (_label, lists) => {
+		vi.mocked(fetch).mockResolvedValue(
+			new Response(
+				JSON.stringify({
+					members: [
+						{
+							region: 'eu',
+							realm: 'tarren-mill',
+							name: 'Testerella',
+							className: 'Shaman',
+							score: 2533,
+							runs: []
+						}
+					],
+					...lists
+				})
+			)
+		);
+		render(Dashboard, {
+			dashboard: dashboard({
+				team: {
+					code: 'ABCDEF',
+					name: 'Tuesday group',
+					members: ['eu:tarren-mill:testerella', 'eu:some-realm:madeupname'],
 					level: 12,
 					path: '/t/ABCDEF'
 				}

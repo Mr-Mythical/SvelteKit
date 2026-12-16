@@ -73,3 +73,11 @@ export function buildHotspotWindows(
 
 	return selected;
 }
+
+/**
+ * Deaths per logged kill for each second. A row without a sample count is
+ * read as one kill, so a rate is never divided by zero.
+ */
+export function deathRateBySecond(rows: readonly DeathHotspotRow[]): Map<number, number> {
+	return new Map(rows.map((row) => [row.time_seconds, row.death_count / (row.sample_count || 1)]));
+}

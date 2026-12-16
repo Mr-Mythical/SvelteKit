@@ -8,7 +8,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { PLAYER_SCHEDULE, runScheduledJobs, summarizeResults } from './run-scheduled-jobs.mjs';
+import {
+	PLAYER_SCHEDULE,
+	pauseAfter,
+	runScheduledJobs,
+	summarizeResults
+} from './run-scheduled-jobs.mjs';
 
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('./run-scheduled-jobs.mjs', import.meta.url));
@@ -20,7 +25,12 @@ const workflow = await readFile(
 const workflowCrons = [...workflow.matchAll(/^\s*- cron: '([^']+)'\s*$/gm)].map((m) => m[1]);
 const playerCron = PLAYER_SCHEDULE;
 const guildCron = workflowCrons.find((cron) => cron !== PLAYER_SCHEDULE);
-const options = { log() {}, budgets: { guilds: 5000, discord: 5000, players: 5000 }, pauseMs: 0 };
+const options = {
+	log() {},
+	budgets: { guilds: 5000, discord: 5000, players: 5000 },
+	pauseMs: 0,
+	leaderboardPauseMs: 0
+};
 
 async function fixture(t, respond) {
 	const seen = [];
@@ -33,7 +43,8 @@ async function fixture(t, respond) {
 			region: url.searchParams.get('region'),
 			method: req.method,
 			auth: req.headers.authorization,
-			limit: url.searchParams.get('limit')
+			limit: url.searchParams.get('limit'),
+			boards: url.searchParams.get('boards')
 		};
 		const count =
 			seen.filter((previous) => previous.path === hit.path && previous.region === hit.region)
@@ -122,6 +133,44 @@ test('round-robin makes all regions progress and uses the cron that triggered th
 	assert.equal(f.seen.filter((x) => x.path.endsWith('/scores')).length, 4);
 });
 
+test('leaderboard queues ask for 2 boards a call and only their own higher cap stops them', async (t) => {
+	const f = await fixture(t, (res, { path }, count) => {
+		if (path.endsWith('/scores')) {
+			return json(res, { status: 'drained', remaining: false, checked: 1, found: 1, failed: 0 });
+		}
+		if (path.endsWith('/leaderboards')) return json(res, { remaining: count < 4, boards: 2 });
+		json(res, { remaining: path.endsWith('/guilds') });
+	});
+	const results = await runScheduledJobs(f.env, { ...options, callCap: 2 });
+	const leaderboards = f.seen.filter((x) => x.path.endsWith('/leaderboards'));
+	assert.ok(leaderboards.length > 0);
+	assert.ok(leaderboards.every((x) => x.boards === '2'));
+	// The general cap ends the guild queues but not the leaderboard ones.
+	assert.equal(
+		results.find((x) => x.path?.endsWith('/guilds?region=us')).status,
+		'deferred (call cap)'
+	);
+	const us = results.find((x) => x.path === '/api/collect/leaderboards?region=us&boards=2');
+	assert.equal(us.status, 'drained');
+	assert.equal(us.calls, 4);
+
+	f.seen.length = 0;
+	const capped = await runScheduledJobs(f.env, { ...options, callCap: 2, leaderboardCallCap: 3 });
+	const usCapped = capped.find((x) => x.path === '/api/collect/leaderboards?region=us&boards=2');
+	assert.equal(usCapped.status, 'deferred (call cap)');
+	assert.equal(usCapped.calls, 3);
+});
+
+test('only a leaderboard call that left work gets the shorter pause', () => {
+	const pauses = { pauseMs: 1000, leaderboardPauseMs: 200 };
+	const board = '/api/collect/leaderboards?region=us&boards=2';
+	assert.equal(pauseAfter(board, 'pending', pauses), 200);
+	assert.equal(pauseAfter(board, 'drained', pauses), 1000);
+	assert.equal(pauseAfter(board, 'HTTP 503', pauses), 1000);
+	assert.equal(pauseAfter('/api/collect/scores?region=us&limit=5', 'pending', pauses), 1000);
+	assert.equal(pauseAfter('/api/collect/guilds?region=us', 'pending', pauses), 1000);
+});
+
 test('a stalled, invalid, timed-out, legacy, or failed queue is never reported as drained', async (t) => {
 	const f = await fixture(t, (res, { path, region }) => {
 		if (path.endsWith('/guilds') && region === 'us') return; // Force this request to time out.
@@ -152,7 +201,7 @@ test('a stalled, invalid, timed-out, legacy, or failed queue is never reported a
 	assert.equal(status('/guilds?region=tw'), 'drained');
 	assert.equal(status('/scores?region=us&limit=5'), 'stalled');
 	assert.equal(status('/scores?region=eu&limit=5'), 'unverified score response');
-	assert.equal(status('/leaderboards?region=kr&boards=16'), 'partial');
+	assert.equal(status('/leaderboards?region=kr&boards=2'), 'partial');
 	assert.equal(status('/scores?region=tw&limit=5'), 'drained');
 	assert.equal(f.seen.filter((x) => x.path.endsWith('/scores') && x.region === 'us').length, 1);
 	assert.ok(
@@ -227,10 +276,10 @@ test('a call cut off once is tried again and the queue goes on', async (t) => {
 		requestTimeoutMs: 300
 	});
 	const queue = (path) => results.find((x) => x.path?.endsWith(path));
-	assert.equal(queue('/leaderboards?region=kr&boards=16').status, 'drained');
-	assert.equal(queue('/leaderboards?region=kr&boards=16').transient, 1);
-	assert.equal(queue('/leaderboards?region=tw&boards=16').status, 'drained');
-	assert.equal(queue('/leaderboards?region=tw&boards=16').calls, 3);
+	assert.equal(queue('/leaderboards?region=kr&boards=2').status, 'drained');
+	assert.equal(queue('/leaderboards?region=kr&boards=2').transient, 1);
+	assert.equal(queue('/leaderboards?region=tw&boards=2').status, 'drained');
+	assert.equal(queue('/leaderboards?region=tw&boards=2').calls, 3);
 	assert.ok(logs.some((x) => x.includes('timed out (will retry)')));
 });
 

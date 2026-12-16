@@ -18,10 +18,18 @@ const QUERY = `
 	}
 `;
 
+/**
+ * Warcraft Logs answers a null report (and can leave out the graph) for a
+ * report it will not show, so every level is read as optional.
+ */
 interface HealingGraphData {
 	reportData: {
-		report: { graph: { data: { series: Series[] } } };
-	};
+		report: { graph: { data?: { series?: Series[] } | null } | null } | null;
+	} | null;
+}
+
+function seriesOf(data: HealingGraphData): Series[] {
+	return data.reportData?.report?.graph?.data?.series ?? [];
 }
 
 export const POST: RequestHandler = ({ request }) =>
@@ -29,5 +37,5 @@ export const POST: RequestHandler = ({ request }) =>
 		query: QUERY,
 		operation: 'api/healing-events',
 		fetchErrorMessage: 'Failed to fetch healing data from API.',
-		transform: (data) => ({ seriesData: data.reportData.report.graph.data.series })
+		transform: (data) => ({ seriesData: seriesOf(data) })
 	});

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import AverageChart from '../charts/averageChart.svelte';
 import { resetChartDataRequests } from '$lib/raid/chartDataCache';
+import { lastChart, resetLastChart } from './stubs/chartStubState';
 
 vi.mock('svelte-chartjs', async () => ({
 	Chart: (await import('./stubs/chartStub.svelte')).default
@@ -24,6 +25,7 @@ describe('AverageChart', () => {
 		vi.mocked(fetch).mockReset();
 		localStorage.clear();
 		resetChartDataRequests();
+		resetLastChart();
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 	});
 
@@ -110,5 +112,81 @@ describe('AverageChart', () => {
 		// The dark card is passed to this chart only, not registered globally.
 		expect(chart).toHaveAttribute('data-plugins', 'customBackgroundColor');
 		expect(chart).toHaveAttribute('data-label-count', '2');
+	});
+
+	it('reads times from the labels and prints a real 0 in the tooltip', async () => {
+		// Starts at 0:30 and skips a second, so the point index is not the time.
+		// A spread wider than the average puts the lower band at exactly 0.
+		const lateStart = [
+			{ time_seconds: 30, avg: 100, std: 150, n: 8, ci: 5, encounter_id: 1 },
+			{ time_seconds: 32, avg: 100, std: 150, n: 8, ci: 5, encounter_id: 1 }
+		];
+		vi.mocked(fetch).mockImplementation((input) =>
+			String(input).includes('damage-average') ? okJson(lateStart) : okJson([])
+		);
+		render(AverageChart, { props: { encounterId: 5 } });
+		await screen.findByRole('img');
+
+		type Dataset = { label?: string; data: number[] };
+		const data = lastChart.data as { labels: string[]; datasets: Dataset[] };
+		const options = lastChart.options as {
+			scales: {
+				x: {
+					ticks: {
+						callback: (this: { getLabelForValue(i: number): string }, value: number) => string;
+					};
+				};
+				y: { title: { text: string } };
+			};
+			plugins: {
+				tooltip: {
+					callbacks: {
+						title(context: { label: string }[]): string;
+						label(context: unknown): string;
+					};
+				};
+			};
+		};
+
+		const axis = { getLabelForValue: (index: number) => data.labels[index] };
+		expect(options.scales.x.ticks.callback.call(axis, 0)).toBe('0:30');
+		expect(options.scales.x.ticks.callback.call(axis, 1)).toBe('0:32');
+		expect(options.plugins.tooltip.callbacks.title([{ label: '32' }])).toBe('0:32');
+
+		const upper = data.datasets[1].data[0];
+		expect(data.datasets[2].data[0]).toBe(0);
+		const label = options.plugins.tooltip.callbacks.label({
+			parsed: { y: upper },
+			chart: { data },
+			dataset: data.datasets[1],
+			datasetIndex: 1,
+			dataIndex: 0
+		});
+		expect(label).toBe(`Standard deviation range: 0 - ${Math.round(upper).toLocaleString()}`);
+		// Labels are in sentence case, as everywhere else on the site.
+		expect(data.datasets.map((d) => d.label)).toEqual(
+			expect.arrayContaining(['Average damage', 'Standard deviation', 'Confidence interval'])
+		);
+		expect(options.scales.y.title.text).toBe('Damage taken');
+	});
+
+	it('turns off the draw-in animation when reduced motion is set', async () => {
+		const spy = vi.spyOn(window, 'matchMedia').mockImplementation(
+			(query: string) =>
+				({
+					matches: query === '(prefers-reduced-motion: reduce)',
+					media: query
+				}) as MediaQueryList
+		);
+		try {
+			vi.mocked(fetch).mockImplementation((input) =>
+				String(input).includes('damage-average') ? okJson(averages) : okJson([])
+			);
+			render(AverageChart, { props: { encounterId: 1 } });
+			await screen.findByRole('img');
+			expect((lastChart.options as { animation?: unknown }).animation).toBe(false);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 });

@@ -193,7 +193,9 @@ describe('season loot snapshot', () => {
 			rank: 6,
 			maxCombinations: 50_000
 		});
-		expect(result.warnings.some((w) => w.includes('4-piece tier set'))).toBe(true);
+		// The warning is for players: it names no internal tier match key.
+		const enforceWarning = result.warnings.find((w) => w.includes('4-piece tier set'));
+		expect(enforceWarning).toBe('Keeping your 4-piece tier set bonus.');
 		const tierSlots = [1, 3, 5, 7, 10];
 		const setCounts = new Map<string, number>();
 		for (const row of result.slotRows) {

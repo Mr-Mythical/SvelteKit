@@ -27,6 +27,10 @@ describe('hasCronSecret', () => {
 		expect(hasCronSecret(requestWith('s3cret'), 's3cret')).toBe(false);
 	});
 
+	it('refuses a wrong secret of the same length', () => {
+		expect(hasCronSecret(requestWith('Bearer s3creT'), 's3cret')).toBe(false);
+	});
+
 	it('refuses a secret that is one character short or long', () => {
 		expect(hasCronSecret(requestWith('Bearer s3cre'), 's3cret')).toBe(false);
 		expect(hasCronSecret(requestWith('Bearer s3cretX'), 's3cret')).toBe(false);

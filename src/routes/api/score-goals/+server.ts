@@ -5,6 +5,9 @@ import { handleApiError, logServerWarn } from '$lib/server/logger';
 import { parseJsonBody, parseScoreGoalBody } from '$lib/server/requestBody';
 import { checkCharacter } from '$lib/server/characterRuns';
 import { characterKeyFrom } from '$lib/server/characterProfile';
+import { ownsCharacter } from '$lib/server/characterViewer';
+import { isCharacterHidden, type CharacterKey } from '$lib/db/characterSnapshots';
+import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import {
 	deleteScoreGoal,
 	getScoreGoalRows,
@@ -42,15 +45,35 @@ function pickRefreshBatch<T>(stale: readonly T[], count: number): T[] {
 	return pool.slice(0, picked);
 }
 
-type ScoreLookup = { status: 'ok'; score: number } | { status: 'none' } | { status: 'error' };
+type ScoreLookup =
+	| { status: 'ok'; score: number }
+	| { status: 'none' }
+	| { status: 'hidden' }
+	| { status: 'error' };
+
+/** Shown, with a 404, for a hidden character to anyone but its owner, as its page does. */
+const HIDDEN = "This character's owner has hidden their page.";
+
+/**
+ * True when the character's page is hidden and the user does not own it.
+ * Such a character is not there for anyone but its owner: a goal would show
+ * its class and score on the calculator and in Discord. The roster is read
+ * only for a hidden character.
+ */
+async function hiddenFromUser(key: CharacterKey, userId: string): Promise<boolean> {
+	if (!(await isCharacterHidden(key))) return false;
+	return !ownsCharacter(await getStoredCharacters(userId), key);
+}
 
 /**
  * A character's score from its Battle.net season profile, which is stored
  * too and so also keeps the character's weekly rows. A character with no
  * runs this season is 'ok' with a score of 0; 'none' means Battle.net has
- * no such character, 'error' that it did not answer.
+ * no such character, 'hidden' that its owner hid it from this user (checked
+ * before any Battle.net request), 'error' that Battle.net did not answer.
  */
 async function lookUpScore(
+	userId: string,
 	region: string,
 	realm: string,
 	characterName: string,
@@ -58,6 +81,7 @@ async function lookUpScore(
 ): Promise<ScoreLookup> {
 	const key = characterKeyFrom(region, realm, characterName);
 	if (!key) return { status: 'none' };
+	if (await hiddenFromUser(key, userId)) return { status: 'hidden' };
 	const check = await checkCharacter(key, { now });
 	if (check.status === 'ok') return { status: 'ok', score: check.profile.score };
 	return { status: check.status === 'none' ? 'none' : 'error' };
@@ -87,7 +111,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 		await Promise.all(
 			stale.map(async (row) => {
 				try {
-					const lookup = await lookUpScore(row.region, row.realm, row.characterName, now);
+					// A character hidden since keeps its stored score: no new data is read for it.
+					const lookup = await lookUpScore(userId, row.region, row.realm, row.characterName, now);
 					if (lookup.status !== 'ok') return;
 					await recordGoalScore(row, lookup.score, now);
 				} catch (error) {
@@ -130,7 +155,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			return apiError(`You can track up to ${MAX_GOALS_PER_USER} goals`, 409);
 		}
 
-		const lookup = await lookUpScore(parsed.region, parsed.realm, parsed.characterName, new Date());
+		const lookup = await lookUpScore(
+			userId,
+			parsed.region,
+			parsed.realm,
+			parsed.characterName,
+			new Date()
+		);
+		if (lookup.status === 'hidden') return apiError(HIDDEN, 404);
 		if (lookup.status === 'none') {
 			return apiError('Could not find that character on Battle.net', 422);
 		}

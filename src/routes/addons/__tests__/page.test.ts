@@ -20,7 +20,7 @@ const indexData = {
 		headline,
 		blurb,
 		features: features.slice(0, 4),
-		links: { curseforge: links.curseforge, wago: links.wago },
+		links: { curseforge: links.curseforge, wago: links.wago, github: links.github },
 		hasValidation: !!hasValidation,
 		ctaLabel,
 		screenshots: []
@@ -78,6 +78,24 @@ describe('/addons page', () => {
 		}
 	});
 
+	it('links the GitHub download for an addon not on the stores yet', () => {
+		const unlisted = ADDONS.filter((a) => !a.links.curseforge && !a.links.wago && a.links.github);
+		expect(unlisted.length).toBeGreaterThan(0);
+		renderIndex();
+		for (const addon of unlisted) {
+			const link = document.querySelector(`a[href="${addon.links.github}"]`);
+			expect(link?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+				`Get it on GitHub (${addon.name})`
+			);
+			// Still says it is coming to the stores, next to the download.
+			expect(link?.parentElement).toHaveTextContent('Coming soon to CurseForge and Wago');
+		}
+		// Addons on a store keep their store links only.
+		for (const addon of ADDONS.filter((a) => a.links.curseforge || a.links.wago)) {
+			expect(document.querySelector(`a[href="${addon.links.github}"]`)).toBeNull();
+		}
+	});
+
 	it('mentions Gradient Grinder in the lede', () => {
 		renderIndex();
 		expect(screen.getByText(/colour gradient for your alts' scores/)).toBeInTheDocument();
@@ -110,6 +128,20 @@ describe('/addons/[id] page', () => {
 			expect(screen.queryByText(/close upgrade call/)).toBeNull();
 			unmount();
 		}
+	});
+
+	it('says when the SimulationCraft checks cannot be loaded', () => {
+		const validated = ADDONS.find((a) => a.hasValidation)!;
+		const { unmount } = renderDetail(validated.id);
+		expect(
+			screen.getByText('Checks against SimulationCraft are not available right now.')
+		).toBeInTheDocument();
+		unmount();
+
+		// Addons without validation have no such section at all.
+		const other = ADDONS.find((a) => !a.hasValidation)!;
+		renderDetail(other.id);
+		expect(screen.queryByText(/Checks against SimulationCraft/)).toBeNull();
 	});
 
 	it('links each other addon once', () => {

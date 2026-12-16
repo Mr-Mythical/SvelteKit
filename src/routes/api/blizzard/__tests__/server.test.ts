@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/auth/blizzardTokenCache', () => ({
-	getOrRefreshBlizzardAccessToken: vi.fn(async () => 'token')
-}));
+const token = vi.hoisted(() => {
+	const state = { current: 'token' };
+	return Object.assign(
+		vi.fn(async () => state.current),
+		{
+			state,
+			invalidate: vi.fn(() => {
+				state.current = 'new-token';
+			})
+		}
+	);
+});
+vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: token }));
 const logger = vi.hoisted(() => ({
 	logServerWarn: vi.fn(),
 	handleApiError: vi.fn(
@@ -11,6 +21,12 @@ const logger = vi.hoisted(() => ({
 	)
 }));
 vi.mock('$lib/server/logger', () => logger);
+// The hidden-page rule has its own tests; here it only says yes or no.
+const hidden = vi.hoisted(() => ({
+	hiddenFromVisitor: vi.fn(),
+	sessionUserId: vi.fn(async () => null as string | null)
+}));
+vi.mock('$lib/server/hiddenCharacter', () => hidden);
 
 import { GET } from '../+server';
 
@@ -24,7 +40,7 @@ function call(query: string, userAgent: string | null = BROWSER): Promise<Respon
 	const headers: Record<string, string> = {};
 	if (userAgent) headers['user-agent'] = userAgent;
 	const request = new Request(url, { headers });
-	return GET({ url, request } as unknown as Event) as Promise<Response>;
+	return GET({ url, request, locals: {} } as unknown as Event) as Promise<Response>;
 }
 
 const SUMMARY = {
@@ -49,6 +65,8 @@ function answer(summary: Response, media: Response | Error) {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	hidden.hiddenFromVisitor.mockResolvedValue(false);
+	token.state.current = 'token';
 	vi.stubGlobal('fetch', fetchMock);
 	answer(Response.json(SUMMARY), Response.json(MEDIA));
 });
@@ -97,6 +115,19 @@ describe('GET /api/blizzard', () => {
 		expect((await call('name=Testchar&region=eu&realm=tarren-mill')).status).toBe(502);
 	});
 
+	it('gets a new app token and tries again once when Battle.net answers 401', async () => {
+		fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+			const auth = (init.headers as Record<string, string>).Authorization;
+			if (auth !== 'Bearer new-token') return new Response('', { status: 401 });
+			return url.includes('/character-media') ? Response.json(MEDIA) : Response.json(SUMMARY);
+		});
+		const response = await call('name=Testchar&region=eu&realm=tarren-mill');
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ ...SUMMARY, media: MEDIA });
+		expect(token.invalidate).toHaveBeenCalled();
+		expect(fetchMock).toHaveBeenCalledTimes(4);
+	});
+
 	it('keeps the summary when only the media fails', async () => {
 		for (const media of [new Response('{}', { status: 404 }), new TypeError('network down')]) {
 			answer(Response.json(SUMMARY), media);
@@ -106,5 +137,29 @@ describe('GET /api/blizzard', () => {
 			expect(body.name).toBe('Testchar');
 			expect(body.media.assets).toEqual([]);
 		}
+	});
+	it('looks up the hidden page under the key the character page uses', async () => {
+		await call('name=%20Testchar%20&region=EU&realm=Tarren%20Mill');
+		expect(hidden.hiddenFromVisitor).toHaveBeenCalledWith(
+			{ region: 'eu', realm: 'tarren-mill', name: 'testchar' },
+			expect.any(Function)
+		);
+		// The name is trimmed for Battle.net too.
+		expect(String(fetchMock.mock.calls[0][0])).toContain('/tarren-mill/testchar?');
+	});
+
+	it('answers 404 for a hidden character, without calling Battle.net', async () => {
+		hidden.hiddenFromVisitor.mockResolvedValue(true);
+		const response = await call('name=Testchar&region=eu&realm=tarren-mill');
+		expect(response.status).toBe(404);
+		expect(await response.json()).toEqual({ error: 'Character not found' });
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('fails closed when the hidden check cannot be made', async () => {
+		hidden.hiddenFromVisitor.mockRejectedValue(new Error('database down'));
+		const response = await call('name=Testchar&region=eu&realm=tarren-mill');
+		expect(response.status).toBe(503);
+		expect(fetchMock).not.toHaveBeenCalled();
 	});
 });

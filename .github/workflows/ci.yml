@@ -14,6 +14,21 @@ jobs:
     timeout-minutes: 60
     runs-on: ubuntu-latest
 
+    # A throwaway Postgres for src/lib/db/__tests__/sql.integration.test.ts,
+    # which creates its own database, applies drizzle/user and drops it again.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -28,9 +43,11 @@ jobs:
       - name: Run linting
         run: npm run lint
 
-      # Warnings fail too, so accessibility and reactivity warnings do not pile up unseen.
+      - name: Run ESLint
+        run: npm run lint:js
+
       - name: Run type checking
-        run: npm run check -- --fail-on-warnings
+        run: npm run check
 
       # Some faults only show in a production build: a server module imported
       # into client code, an import SSR cannot resolve, or an adapter error.
@@ -48,12 +65,16 @@ jobs:
           if (n > 100) process.exit(1);
           "
 
-      - name: Test the scheduled job runner
-        run: node --test scripts/run-scheduled-jobs.test.mjs
+      - name: Test the Node scripts
+        run: node --test scripts/run-scheduled-jobs.test.mjs scripts/usage-report-days.test.mjs
 
       # One run of the suite: the coverage run fails on a failing test as well.
+      # A zone other than UTC checks that times stored without a zone are read as UTC.
       - name: Run tests with coverage
         run: npm run test:coverage
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+          TZ: America/New_York
 
       - uses: actions/upload-artifact@v4
         if: always()

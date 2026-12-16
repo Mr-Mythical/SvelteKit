@@ -125,6 +125,13 @@ describe('LogBrowserResult', () => {
 		expect(screen.getByText(/No logs found matching your criteria/)).toBeInTheDocument();
 	});
 
+	it('writes a large bare count with separators and the plural noun', () => {
+		render(LogBrowserResult, {
+			props: { bare: true, title: 'Similar healer comps', totalLogs: 1234 }
+		});
+		expect(screen.getByText('1,234 logs in total')).toBeInTheDocument();
+	});
+
 	it('hides the bare count while loading', () => {
 		render(LogBrowserResult, { props: { bare: true, loading: true, totalLogs: 0 } });
 		expect(screen.queryByText(/in total/)).not.toBeInTheDocument();
@@ -135,5 +142,17 @@ describe('LogBrowserResult', () => {
 		expect(screen.getByText('Found logs (0)')).toBeInTheDocument();
 		await rerender({ totalLogs: 12 });
 		expect(screen.getByText('Found logs (12)')).toBeInTheDocument();
+	});
+
+	it('shows no "Found logs" count before a search, while searching or after a failure', async () => {
+		const { rerender } = render(LogBrowserResult, { props: { searched: false, totalLogs: 0 } });
+		expect(screen.queryByText(/Found logs/)).not.toBeInTheDocument();
+		expect(screen.getByText('Search results')).toBeInTheDocument();
+		await rerender({ searched: true, loading: true });
+		expect(screen.queryByText(/Found logs/)).not.toBeInTheDocument();
+		await rerender({ loading: false, error: 'Logs could not be loaded.' });
+		expect(screen.queryByText(/Found logs/)).not.toBeInTheDocument();
+		await rerender({ error: '', totalLogs: 3 });
+		expect(screen.getByText('Found logs (3)')).toBeInTheDocument();
 	});
 });

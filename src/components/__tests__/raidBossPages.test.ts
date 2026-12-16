@@ -60,6 +60,22 @@ describe('boss guide page', () => {
 		expect(screen.getAllByText('Same note.')).toHaveLength(2);
 	});
 
+	it('describes the deaths per kill and the ranked hotspot windows', () => {
+		const boss = guideBoss();
+		render(GuidePage, {
+			props: { data: { bossId: boss.id, boss, difficulty: 'heroic' } as never }
+		});
+		// The chart's axis and legend say "Deaths per kill"; the data is per logged kill.
+		expect(screen.getByRole('heading', { name: 'Deaths per kill' })).toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Deaths per pull' })).not.toBeInTheDocument();
+		expect(
+			screen.getByText(
+				/The list under the chart ranks the five-second windows with the most deaths/
+			)
+		).toBeInTheDocument();
+		expect(screen.queryByText(/The table under the chart/)).not.toBeInTheDocument();
+	});
+
 	it('has no prerender entries and no nested layout', () => {
 		expect('entries' in guideServer).toBe(false);
 		expect(

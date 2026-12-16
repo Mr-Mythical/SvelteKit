@@ -101,6 +101,14 @@
 			<article class="tool-row tool-row--validation">
 				<ValidationSection data={validation} specs={data.validationSpecs} />
 			</article>
+		{:else if addon.hasValidation}
+			<!-- The validation file could not be read: say so instead of leaving the section out. -->
+			<article class="tool-row tool-row--validation">
+				<div class="tool-copy">
+					<p class="tool-eyebrow">SimulationCraft validation</p>
+					<p class="tool-body">Checks against SimulationCraft are not available right now.</p>
+				</div>
+			</article>
 		{/if}
 
 		<article class="tool-row">

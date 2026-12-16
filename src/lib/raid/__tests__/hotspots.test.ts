@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHotspotWindows } from '../hotspots';
+import { buildHotspotWindows, deathRateBySecond } from '../hotspots';
 
 function row(time_seconds: number, death_count: number, sample_count = 10) {
 	return { time_seconds, death_count, sample_count };
@@ -49,5 +49,17 @@ describe('buildHotspotWindows', () => {
 	it('falls back to the largest sample count when a window has none', () => {
 		const windows = buildHotspotWindows([row(5, 0, 12), row(20, 2, 0)]);
 		expect(windows[0].sample_count).toBe(12);
+	});
+});
+
+describe('deathRateBySecond', () => {
+	it('divides deaths by kills and treats a missing sample count as one kill', () => {
+		const rates = deathRateBySecond([
+			{ time_seconds: 10, death_count: 3, sample_count: 6 },
+			{ time_seconds: 11, death_count: 2, sample_count: 0 }
+		]);
+		expect(rates.get(10)).toBe(0.5);
+		expect(rates.get(11)).toBe(2);
+		expect(rates.has(12)).toBe(false);
 	});
 });

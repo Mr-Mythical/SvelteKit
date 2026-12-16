@@ -28,12 +28,24 @@ import {
 	getUserProfile,
 	setUserPreference
 } from '../users';
-import { createLinkCode, getLinkByDiscordUser, getLinkCode, redeemLinkCode } from '../discordLinks';
+import {
+	claimReminder,
+	createLinkCode,
+	getLinkByDiscordUser,
+	getLinkCode,
+	redeemLinkCode,
+	releaseReminder
+} from '../discordLinks';
+import { claimGuildPost, MAX_POSTS_PER_SERVER, setGuildPost } from '../discordGuildPosts';
+import { lookupStates } from '../accountLookups';
+import { sitemapGuildPage } from '../guilds';
 import { listScoreGoals, MAX_GOALS_PER_USER, saveScoreGoal } from '../scoreGoals';
 import { createSavedTeam } from '../savedTeams';
 import {
 	charactersDueScore,
 	countSitemapCharacters,
+	getCollectorState,
+	saveCollectorState,
 	deferKnownScore,
 	directoryCharacters,
 	knownScores,
@@ -143,6 +155,145 @@ describe.skipIf(!TEST_URL)('database queries against Postgres', () => {
 			expect(await redeemLinkCode('discord-new', code)).toBe(true);
 			expect((await getLinkByDiscordUser('d-1'))?.userId).toBe('discord-new');
 			expect(await getLinkCode(code)).toBeNull();
+		});
+	});
+
+	describe('Discord weekly claims', () => {
+		const weekStart = new Date('2026-12-16T04:00:00Z');
+		const claimAt = new Date('2026-12-16T05:00:00.123Z');
+
+		it("lets only one of two runs claim a user's reminder", async () => {
+			await addUser('remind-a');
+			await client`insert into discord_links ("userId", discord_user_id) values ('remind-a', 'd-remind-a')`;
+			const results = await Promise.all([
+				claimReminder('remind-a', weekStart, claimAt),
+				claimReminder('remind-a', weekStart, new Date(claimAt.getTime() + 1))
+			]);
+			expect(results.sort()).toEqual([false, true]);
+			expect(await claimReminder('remind-a', weekStart, claimAt)).toBe(false);
+		});
+
+		it('gives back only its own claim, so the user is due again', async () => {
+			await addUser('remind-b');
+			await client`insert into discord_links ("userId", discord_user_id) values ('remind-b', 'd-remind-b')`;
+			expect(await claimReminder('remind-b', weekStart, claimAt)).toBe(true);
+			// Another run's claim time is not this one's to give back.
+			expect(await releaseReminder('remind-b', weekStart, new Date(claimAt.getTime() + 1))).toBe(
+				false
+			);
+			expect(await releaseReminder('remind-b', weekStart, claimAt)).toBe(true);
+			const [row] =
+				await client`select last_reminder_at from discord_links where "userId" = 'remind-b'`;
+			expect(row.last_reminder_at).toBe('2026-12-16 03:59:59.999');
+			expect(await claimReminder('remind-b', weekStart, claimAt)).toBe(true);
+		});
+
+		it("lets only one of two runs claim a channel's guild post", async () => {
+			await client`insert into discord_guild_posts (channel_id, discord_guild_id, region, guild_realm, guild_slug, created_by, last_posted_week)
+				values ('ch-claim', 'server-claim', 'eu', 'silvermoon', 'test-guild', 'd-1', '2026-12-09 04:00:00')`;
+			const results = await Promise.all([
+				claimGuildPost('ch-claim', weekStart),
+				claimGuildPost('ch-claim', weekStart)
+			]);
+			expect(results.sort()).toEqual([false, true]);
+			expect(await claimGuildPost('ch-missing', weekStart)).toBe(false);
+		});
+	});
+
+	describe('Discord guild posts', () => {
+		const weekStart = new Date('2026-12-16T04:00:00Z');
+		const post = (channelId: string, discordGuildId: string, slug = 'test-guild') => ({
+			channelId,
+			discordGuildId,
+			key: { region: 'eu', realm: 'silvermoon', slug },
+			createdBy: 'd-1'
+		});
+
+		it('lets only one of two channels added at once take the last place', async () => {
+			for (let i = 0; i < MAX_POSTS_PER_SERVER - 1; i++) {
+				expect(await setGuildPost(post(`full-${i}`, 'server-full'), weekStart)).toBe('saved');
+			}
+			const results = await Promise.all([
+				setGuildPost(post('full-a', 'server-full'), weekStart),
+				setGuildPost(post('full-b', 'server-full'), weekStart)
+			]);
+			expect(results.sort()).toEqual(['limit-reached', 'saved']);
+			const [{ n }] =
+				await client`select count(*)::int as n from discord_guild_posts where discord_guild_id = 'server-full'`;
+			expect(n).toBe(MAX_POSTS_PER_SERVER);
+		});
+
+		it('still lets a channel that has a post change its guild at the limit', async () => {
+			expect(await setGuildPost(post('full-0', 'server-full', 'other-guild'), weekStart)).toBe(
+				'saved'
+			);
+			const [row] =
+				await client`select guild_slug from discord_guild_posts where channel_id = 'full-0'`;
+			expect(row.guild_slug).toBe('other-guild');
+		});
+	});
+
+	describe('account lookups', () => {
+		it('reads the stored state of any number of characters', async () => {
+			const keys = Array.from({ length: 700 }, (_, i) => ({
+				region: 'eu',
+				realm: 'lookups',
+				name: `c${i}`
+			}));
+			await client`insert into known_characters ${client(
+				keys.map((k, i) => ({ ...k, display_name: k.name, score: i }))
+			)}`;
+			const states = await lookupStates([
+				...keys,
+				{ region: 'eu', realm: 'lookups', name: 'none' }
+			]);
+			expect(states.size).toBe(700);
+			expect(states.get('eu:lookups:c699')?.score).toBe(699);
+			await client`delete from known_characters where realm = 'lookups'`;
+		});
+	});
+
+	describe('leaderboard crawl state', () => {
+		it("keeps the crawled realm's dungeon list from one call to the next", async () => {
+			const updatedAt = new Date('2026-12-16T12:00:00Z');
+			await saveCollectorState('eu', {
+				period: 1040,
+				realmIds: [11, 12],
+				cursor: 1,
+				board: 2,
+				dungeons: { realmId: 12, ids: [501, 502, 503] },
+				updatedAt
+			});
+			expect(await getCollectorState('eu')).toEqual({
+				period: 1040,
+				realmIds: [11, 12],
+				cursor: 1,
+				board: 2,
+				dungeons: { realmId: 12, ids: [501, 502, 503] },
+				updatedAt
+			});
+		});
+
+		it('reads a row written before dungeons were kept as no list', async () => {
+			await client`update collector_state set realm_ids = '{"ids":[11,12],"board":2}'::jsonb where region = 'eu'`;
+			expect((await getCollectorState('eu'))?.dungeons).toBeNull();
+			await client`delete from collector_state where region = 'eu'`;
+		});
+	});
+
+	describe('guild sitemap pages', () => {
+		it('serves the guilds a page at a time, never past the cap', async () => {
+			for (let i = 0; i < 5; i++) {
+				await client`insert into guilds (region, realm, slug, name, realm_name, roster_at, last_viewed_at)
+					values ('eu', 'paged', ${`guild-${i}`}, ${`Guild ${i}`}, 'Paged', '2026-12-01 00:00:00', ${`2026-12-1${i} 00:00:00`})`;
+			}
+			const slugs = async (offset: number, limit: number, cap: number) =>
+				(await sitemapGuildPage(offset, limit, cap)).map((g) => g.slug);
+			expect(await slugs(0, 2, 100)).toEqual(['guild-4', 'guild-3']);
+			expect(await slugs(2, 2, 100)).toEqual(['guild-2', 'guild-1']);
+			expect(await slugs(2, 10, 3)).toEqual(['guild-2']);
+			expect(await slugs(3, 10, 3)).toEqual([]);
+			await client`delete from guilds where realm = 'paged'`;
 		});
 	});
 
@@ -339,9 +490,11 @@ describe.skipIf(!TEST_URL)('database queries against Postgres', () => {
 			await addUser('hider');
 			await client`insert into character_hidden (region, realm, name, "userId") values ('eu', 'listed', 'two', 'hider')`;
 			expect(await countSitemapCharacters(100, later)).toBe(2);
-			expect((await directoryCharacters(0, 10, 100, later)).map((c) => c.name)).toEqual([
-				'one',
-				'three'
+			// The list's own places: the hidden character leaves a gap, so the
+			// next page's numbers do not shift.
+			expect((await directoryCharacters(0, 10, 100, later)).map((c) => [c.name, c.rank])).toEqual([
+				['one', 1],
+				['three', 3]
 			]);
 			expect(await sitemapListing({ region: 'eu', realm: 'listed', name: 'one' })).toBe('listed');
 		});
@@ -358,6 +511,10 @@ describe.skipIf(!TEST_URL)('database queries against Postgres', () => {
 			await client`alter table sitemap_characters rename to sitemap_characters_away`;
 			try {
 				expect(await countSitemapCharacters(100, t0)).toBe(2);
+				// Read live, the place on the page is the rank.
+				expect((await directoryCharacters(1, 10, 100, t0)).map((c) => [c.name, c.rank])).toEqual([
+					['three', 2]
+				]);
 				expect(await sitemapListing({ region: 'eu', realm: 'listed', name: 'one' })).toBe(
 					'unknown'
 				);

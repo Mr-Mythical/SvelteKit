@@ -100,4 +100,82 @@ describe('GET /api/damage-average', () => {
 		expect(response.status).toBe(500);
 		expect(await response.json()).toEqual({ error: 'Could not load the damage averages.' });
 	});
+
+	describe('edge cache', () => {
+		function fakeCache() {
+			const store = new Map<string, Response>();
+			return {
+				store,
+				match: vi.fn(async (key: string) => store.get(key)?.clone()),
+				put: vi.fn(async (key: string, response: Response) => {
+					store.set(key, response);
+				})
+			};
+		}
+		const ROW = {
+			time_seconds: 0,
+			avg_damage: 100,
+			std_dev: 10,
+			sample_count: 9,
+			confidence_interval: 4,
+			encounter_id: 3470
+		};
+
+		function callWith(query: string, cache: ReturnType<typeof fakeCache>) {
+			const url = new URL(`http://localhost/api/damage-average?${query}`);
+			const waitUntil = vi.fn();
+			const platform = { caches: { default: cache }, ctx: { waitUntil } };
+			return {
+				waitUntil,
+				response: GET({ url, platform } as unknown as Event) as Promise<Response>
+			};
+		}
+
+		it('keeps the answer per boss and difficulty for a few hours', async () => {
+			const cache = fakeCache();
+			db.rows = [ROW];
+			const { response, waitUntil } = callWith('bossId=3470&difficulty=4', cache);
+			expect((await response).status).toBe(200);
+			expect(waitUntil).toHaveBeenCalledOnce();
+			await waitUntil.mock.calls[0][0];
+			const [key, copy] = cache.put.mock.calls[0];
+			expect(key).toBe('http://localhost/api/damage-average?bossId=3470&difficulty=4&cache=1');
+			expect(copy.headers.get('cache-control')).toBe('public, max-age=10800');
+		});
+
+		it('answers from the cache without opening the database', async () => {
+			const cache = fakeCache();
+			db.rows = [ROW];
+			const first = callWith('bossId=3470&difficulty=5', cache);
+			await first.response;
+			await first.waitUntil.mock.calls[0][0];
+			vi.clearAllMocks();
+
+			// The extra query parameter must not split the cache.
+			const second = callWith('difficulty=5&bossId=3470&x=1', cache);
+			const response = await second.response;
+			expect(response.status).toBe(200);
+			expect(db.where).not.toHaveBeenCalled();
+			expect(response.headers.get('cache-control')).toBeNull();
+			expect(await response.json()).toEqual([
+				{ time_seconds: 0, avg: 100, std: 10, n: 9, ci: 4, encounter_id: 3470 }
+			]);
+		});
+
+		it('keeps an empty answer only briefly', async () => {
+			const cache = fakeCache();
+			const { response, waitUntil } = callWith('bossId=3470', cache);
+			await response;
+			await waitUntil.mock.calls[0][0];
+			expect(cache.put.mock.calls[0][1].headers.get('cache-control')).toBe('public, max-age=900');
+		});
+
+		it('does not keep a failed answer', async () => {
+			const cache = fakeCache();
+			db.error = new Error('down');
+			const { response } = callWith('bossId=3470', cache);
+			expect((await response).status).toBe(500);
+			expect(cache.put).not.toHaveBeenCalled();
+		});
+	});
 });

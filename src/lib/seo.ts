@@ -1,3 +1,4 @@
+import { parseScoreParam } from '$lib/calculations/calculatorState';
 import { ADDONS, DISCORD_URL } from '$lib/data/addons';
 import {
 	ADDONS_PAGE,
@@ -54,24 +55,19 @@ export type BreadcrumbItem = {
 	url: string;
 };
 
-function numericScore(value: string | null): string | null {
-	if (!value || !/^\d+$/.test(value)) return null;
-	const score = Number(value);
-	return score > 0 ? value : null;
-}
-
 /** The one page with score landings (`/rating-calculator?score=2500`). */
 const SCORE_LANDING_PATH = '/rating-calculator';
 
 /**
- * Canonical URL: the pathname, plus a numeric `score` query on the calculator
- * only. Elsewhere a stray `?score=` folds into the bare page, so an outside
- * link cannot make a duplicate indexable URL.
+ * Canonical URL: the pathname, plus a `score` query on the calculator only,
+ * read with the same rule as the calculator and its page title
+ * (`parseScoreParam`), so a score the page ignores is not kept here either.
+ * Elsewhere a stray `?score=` folds into the bare page, so an outside link
+ * cannot make a duplicate indexable URL.
  */
 export function canonicalUrl(pathname: string, searchParams?: URLSearchParams): string {
 	const path = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-	const score =
-		path === SCORE_LANDING_PATH ? numericScore(searchParams?.get('score') ?? null) : null;
+	const score = path === SCORE_LANDING_PATH ? parseScoreParam(searchParams?.get('score')) : null;
 	return score ? `${SITE_ORIGIN}${path}?score=${score}` : `${SITE_ORIGIN}${path}`;
 }
 

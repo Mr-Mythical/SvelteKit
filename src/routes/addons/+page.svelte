@@ -7,6 +7,15 @@
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 
 	let { data } = $props();
+
+	/**
+	 * The GitHub download for an addon that is not on the stores yet. The load
+	 * may or may not pass links.github through, so check for it rather than
+	 * assume it, and fall back to "coming soon" without it.
+	 */
+	function githubLink(links: (typeof data.addons)[number]['links']): string | undefined {
+		return 'github' in links && typeof links.github === 'string' ? links.github : undefined;
+	}
 </script>
 
 <SEO
@@ -110,6 +119,18 @@
 							</a>
 						{/if}
 						{#if !addon.links.curseforge && !addon.links.wago}
+							{@const github = githubLink(addon.links)}
+							{#if github}
+								<!-- Not on the stores yet, but it can be downloaded from GitHub. -->
+								<a
+									href={github}
+									class="addon-link addon-link--muted"
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									Get it on GitHub<span class="sr-only">{` (${addon.name})`}</span>
+								</a>
+							{/if}
 							<span class="addon-soon">Coming soon to CurseForge and Wago</span>
 						{/if}
 					</div>

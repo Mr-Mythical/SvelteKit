@@ -1,8 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/auth/tokenCache', () => ({ getOrRefreshAccessToken: vi.fn(async () => 'token') }));
+const tokens = vi.hoisted(() => {
+	let current = 'token-1';
+	let issued = 1;
+	const getter = Object.assign(
+		vi.fn(async () => current),
+		{
+			invalidate: vi.fn(() => {
+				issued += 1;
+				current = `token-${issued}`;
+			}),
+			reset: () => {
+				issued = 1;
+				current = 'token-1';
+			}
+		}
+	);
+	return getter;
+});
+vi.mock('$lib/auth/tokenCache', () => ({ getOrRefreshAccessToken: tokens }));
 
 import {
+	executeWclQuery,
 	handleWclFightRequest,
 	parseFightRequestBody,
 	WclQueryError,
@@ -42,6 +61,49 @@ describe('wclErrorToResponse', () => {
 		expect(other.status).toBe(502);
 		expect(await other.json()).toEqual({ error: 'Failed' });
 	});
+
+	it.each([
+		'This report does not exist or is private.',
+		'You do not have permission to view this report.'
+	])('answers 404 when Warcraft Logs refuses the report: %s', async (message) => {
+		const response = wclErrorToResponse(
+			new WclQueryError('WCL returned GraphQL errors', 'graphql', [{ message }]),
+			'Failed'
+		);
+		expect(response.status).toBe(404);
+		expect(await response.json()).toEqual({ error: 'Report not found or private.' });
+	});
+});
+
+describe('executeWclQuery', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		tokens.mockClear();
+		tokens.invalidate.mockClear();
+		tokens.reset();
+	});
+
+	it('gets a new token and tries once more after a 401', async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(new Response('unauthorized', { status: 401 }))
+			.mockResolvedValueOnce(new Response('{"data":{"ok":1}}', { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		await expect(executeWclQuery('query {}', {})).resolves.toEqual({ ok: 1 });
+		expect(tokens.invalidate).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		const authOf = (call: number) =>
+			(fetchMock.mock.calls[call][1] as RequestInit).headers as Record<string, string>;
+		expect(authOf(0).Authorization).toBe('Bearer token-1');
+		expect(authOf(1).Authorization).toBe('Bearer token-2');
+	});
+
+	it('gives up after the second 401', async () => {
+		const fetchMock = vi.fn(async () => new Response('unauthorized', { status: 401 }));
+		vi.stubGlobal('fetch', fetchMock);
+		await expect(executeWclQuery('query {}', {})).rejects.toMatchObject({ status: 401 });
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
 });
 
 describe('handleWclFightRequest', () => {
@@ -49,7 +111,7 @@ describe('handleWclFightRequest', () => {
 		new Request('http://localhost/api/cast-events', {
 			method: 'POST',
 			body: JSON.stringify(body),
-			headers: { 'content-type': 'application/json' }
+			headers: { 'content-type': 'application/json', 'user-agent': 'Mozilla/5.0 Firefox/120.0' }
 		});
 	const options = {
 		query: 'query {}',
@@ -85,19 +147,47 @@ describe('handleWclFightRequest', () => {
 		expect(await response.json()).toEqual({ ok: 1 });
 	});
 
+	it('answers 403 to crawlers and scripts without asking Warcraft Logs', async () => {
+		const fetchMock = vi.fn();
+		vi.stubGlobal('fetch', fetchMock);
+		const request = new Request('http://localhost/api/cast-events', {
+			method: 'POST',
+			body: JSON.stringify(good),
+			headers: { 'content-type': 'application/json', 'user-agent': 'curl/8.0' }
+		});
+		const response = await handleWclFightRequest(request, options);
+		expect(response.status).toBe(403);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
 	it('logs a Warcraft Logs failure before answering 502', async () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(
 				async () =>
-					new Response('{"errors":[{"message":"You do not have permission"}]}', { status: 200 })
+					new Response('{"errors":[{"message":"Internal server error"}]}', { status: 200 })
 			)
 		);
 		const response = await handleWclFightRequest(post(good), options);
 		expect(response.status).toBe(502);
 		expect(warn).toHaveBeenCalledWith(
 			'[api/cast-events] WCL returned GraphQL errors',
-			expect.objectContaining({ detail: [{ message: 'You do not have permission' }] })
+			expect.objectContaining({ detail: [{ message: 'Internal server error' }] })
 		);
+	});
+
+	it('answers 404 without logging for a private or missing report', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				async () =>
+					new Response('{"errors":[{"message":"This report does not exist or is private."}]}', {
+						status: 200
+					})
+			)
+		);
+		const response = await handleWclFightRequest(post(good), options);
+		expect(response.status).toBe(404);
+		expect(warn).not.toHaveBeenCalled();
 	});
 });

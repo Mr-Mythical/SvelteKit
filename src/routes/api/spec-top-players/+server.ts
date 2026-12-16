@@ -4,6 +4,7 @@ import { specPerformance } from '$lib/db/schema';
 import { eq, desc, and, type SQL } from 'drizzle-orm';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { handleApiError } from '$lib/server/logger';
+import { parsePositiveId } from '$lib/server/positiveId';
 
 /**
  * The fight filters, read as /api/top-players and /api/spec-statistics read
@@ -12,10 +13,6 @@ import { handleApiError } from '$lib/server/logger';
  */
 const FIGHT_FILTERS = new Set(['kills_all', 'kills_wipes', 'kills_no_deaths', 'all']);
 const METRICS = new Set(['dps', 'hps']);
-
-function wholeNumber(value: string): number | null {
-	return /^\d{1,9}$/.test(value) ? Number(value) : null;
-}
 
 export const GET: RequestHandler = async ({ url }) => {
 	try {
@@ -28,11 +25,12 @@ export const GET: RequestHandler = async ({ url }) => {
 		if (!encounterIdParam || !specIcon) {
 			return apiError('encounterId and specIcon are required', 400);
 		}
-		const encounterId = wholeNumber(encounterIdParam);
-		if (encounterId === null) return apiError('encounterId must be an integer', 400);
-		const difficulty = difficultyParam ? wholeNumber(difficultyParam) : null;
+		// "abc" would reach Postgres as NaN and fail there with a 500.
+		const encounterId = parsePositiveId(encounterIdParam);
+		if (encounterId === null) return apiError('encounterId must be a whole number', 400);
+		const difficulty = difficultyParam ? parsePositiveId(difficultyParam) : null;
 		if (difficultyParam && difficulty === null) {
-			return apiError('difficulty must be an integer', 400);
+			return apiError('difficulty must be a whole number', 400);
 		}
 		if (!FIGHT_FILTERS.has(fightFilter)) return apiError('Invalid fightFilter', 400);
 		if (!METRICS.has(metric)) return apiError('Invalid metric', 400);

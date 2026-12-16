@@ -211,8 +211,10 @@ export interface TeamWeek {
 	/** True when the team's owner picked the level; otherwise it was suggested from the group's runs. */
 	levelChosen: boolean;
 	members: { name: string; score: number }[];
-	/** Display names of characters that could not be looked up. */
+	/** Display names of characters Battle.net does not have (or whose page is hidden). */
 	missing: string[];
+	/** Display names whose lookup failed this time: they may well exist. */
+	failed?: string[];
 	/** Dungeons ranked by total gain, best first, as from `teamGainsAtLevel`. */
 	rows: { dungeon: string; total: number; gainers: number }[];
 	url: string;
@@ -251,6 +253,11 @@ export function formatTeamWeek(week: TeamWeek): string {
 			`Not found right now: ${week.missing.map((name) => cleanText(name, 40)).join(', ')}`
 		);
 	}
+	if (week.failed && week.failed.length > 0) {
+		lines.push(
+			`Could not look up right now: ${week.failed.map((name) => cleanText(name, 40)).join(', ')}`
+		);
+	}
 	const footer = `Full plan: <${week.url}>`;
 	return `${lines.join('\n').slice(0, MAX_MESSAGE_LEN - footer.length - 1)}\n${footer}`;
 }
@@ -272,6 +279,14 @@ function plainText(input: string, maxLength = 60): string {
 		.slice(0, maxLength);
 }
 
+/**
+ * A distance still to go, as a whole number rounded up: a gap of 0.3 is
+ * "1 below", never "0 below" while the character is not there yet.
+ */
+function gapScore(n: number): string {
+	return score(Math.max(1, Math.ceil(n)));
+}
+
 /** Where a character stands against the season title cutoff, for `/plan`. */
 export function formatTitleLine(region: string, title: TitleOutlook): string {
 	const cutoff = `the cutoff of ${oneDecimal(title.cutoff)} (top 0.1% in ${region.toUpperCase()})`;
@@ -280,11 +295,15 @@ export function formatTitleLine(region: string, title: TitleOutlook): string {
 			? `Season title: above ${cutoff} today, but it is heading for about ${score(title.projected)}.`
 			: `Season title: above ${cutoff}. Stay there until the season ends.`;
 	}
+	// A projected gap of 0 means the score is already past where the cutoff is
+	// heading, though not past the cutoff today.
 	const heading =
 		title.projectedGap === null
 			? ''
-			: `, about ${score(title.projectedGap)} below where it is heading`;
-	return `Season title: ${score(title.gap)} below ${cutoff}${heading}.`;
+			: title.projectedGap > 0
+				? `, about ${gapScore(title.projectedGap)} below where it is heading`
+				: ', but above where it is heading';
+	return `Season title: ${gapScore(title.gap)} below ${cutoff}${heading}.`;
 }
 
 /** Keys listed by `/week`. */

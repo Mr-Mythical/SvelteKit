@@ -21,7 +21,7 @@
 	const WEB_TOOLS = [
 		{
 			link: SCORE_CALCULATOR,
-			text: 'Set a target rating and see which keystones get you there. You can import characters, share plans with a URL, and adjust for affixes.'
+			text: 'Set a target rating and see which keystones get you there. You can import characters and share plans with a link. Affix bonuses at +5, +7, +10 and +12 are built in.'
 		},
 		{
 			link: TEAM_PLANNER,
@@ -96,22 +96,37 @@
 						>{addon.name}</a
 					>:
 					{addon.tagline}
-					{#if addon.links.curseforge && addon.links.wago}
+					<!-- Each store link that exists; GitHub when the addon is not on a store yet. -->
+					{#if addon.links.curseforge}
 						<a
 							class="text-link font-semibold"
 							href={addon.links.curseforge}
 							target="_blank"
 							rel="noopener noreferrer">CurseForge</a
 						>
+					{/if}
+					{#if addon.links.curseforge && addon.links.wago}
 						·
+					{/if}
+					{#if addon.links.wago}
 						<a
 							class="text-link font-semibold"
 							href={addon.links.wago}
 							target="_blank"
 							rel="noopener noreferrer">Wago</a
 						>
-					{:else}
-						(coming soon)
+					{/if}
+					{#if !addon.links.curseforge && !addon.links.wago}
+						{#if addon.links.github}
+							<a
+								class="text-link font-semibold"
+								href={addon.links.github}
+								target="_blank"
+								rel="noopener noreferrer">GitHub</a
+							>
+						{:else}
+							(coming soon)
+						{/if}
 					{/if}
 				</li>
 			{/each}

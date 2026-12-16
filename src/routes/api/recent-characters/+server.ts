@@ -5,10 +5,11 @@ import { requireSession } from '$lib/server/requireSession';
 import { handleApiError, logServerWarn } from '$lib/server/logger';
 import { parseJsonBody, parseRecentCharacterBody } from '$lib/server/requestBody';
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
-import { discardBody, fetchWithTimeout } from '$lib/server/scoreSources';
+import { discardBody, fetchWithTimeout, withAppTokenRetry } from '$lib/server/scoreSources';
 import { isRegion } from '$lib/calculations/regions';
 import { isRealmSlug, realmSlug } from '$lib/realm';
 import { canonicalRealmSlug } from '$lib/server/realmSlug';
+import { RECENT_CHARACTERS_MAX } from '$lib/recentLimits';
 
 const MIN_CHARACTER_LEVEL = 90;
 /** How long the level check may take; the player is waiting on the calculator. */
@@ -55,12 +56,14 @@ async function fetchCharacterLevel(
 ): Promise<LevelLookup> {
 	const nameLc = characterName.toLowerCase();
 	try {
-		const token = await getOrRefreshBlizzardAccessToken();
 		const summaryUrl = `https://${region}.api.blizzard.com/profile/wow/character/${encodeURIComponent(realm)}/${encodeURIComponent(nameLc)}?namespace=profile-${region}&locale=en_US`;
-		const summaryResponse = await fetchWithTimeout(
-			summaryUrl,
-			{ headers: { Authorization: `Bearer ${token}` } },
-			LEVEL_TIMEOUT_MS
+		// A 401 (revoked or rotated app token) gets a new token and one more try.
+		const summaryResponse = await withAppTokenRetry(getOrRefreshBlizzardAccessToken, (token) =>
+			fetchWithTimeout(
+				summaryUrl,
+				{ headers: { Authorization: `Bearer ${token}` } },
+				LEVEL_TIMEOUT_MS
+			)
 		);
 
 		if (summaryResponse.status === 404) {
@@ -100,7 +103,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		const recentCharacters = await getUserRecents<CharacterRecentData>(
 			auth.session.user.id,
 			'character',
-			6
+			RECENT_CHARACTERS_MAX
 		);
 
 		const dedupedByIdentity = new Map<string, CharacterRecentData>();

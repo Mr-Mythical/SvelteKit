@@ -11,6 +11,14 @@ describe('raid chart difficulty', () => {
 		expect(RaidDifficulty.parse(null)).toBe(5);
 	});
 
+	it('resolves a name or an id to a matching pair', () => {
+		expect(RaidDifficulty.resolve('heroic')).toEqual({ name: 'heroic', id: 4 });
+		expect(RaidDifficulty.resolve(4)).toEqual({ name: 'heroic', id: 4 });
+		expect(RaidDifficulty.resolve(5)).toEqual({ name: 'mythic', id: 5 });
+		// An id the charts don't cover (Normal is 3) falls back to Mythic for both.
+		expect(RaidDifficulty.resolve(3)).toEqual({ name: 'mythic', id: 5 });
+	});
+
 	it('builds chart API query strings', () => {
 		expect(RaidDifficulty.query(3470, 'heroic')).toBe('bossId=3470&difficulty=4');
 		expect(RaidDifficulty.query(3470, 5)).toBe('bossId=3470&difficulty=5');
@@ -18,9 +26,9 @@ describe('raid chart difficulty', () => {
 
 	it('covers Heroic and Mythic series', () => {
 		expect(RaidDifficulty.covered).toEqual(['heroic', 'mythic']);
-		expect(RaidDifficulty.coverageQueries(3470)).toEqual([
-			{ difficulty: 'heroic', query: 'bossId=3470&difficulty=4' },
-			{ difficulty: 'mythic', query: 'bossId=3470&difficulty=5' }
+		expect(RaidDifficulty.covered.map((d) => RaidDifficulty.query(3470, d))).toEqual([
+			'bossId=3470&difficulty=4',
+			'bossId=3470&difficulty=5'
 		]);
 		expect(RaidDifficulty.label('heroic')).toBe('Heroic');
 		expect(RaidDifficulty.label('mythic')).toBe('Mythic');

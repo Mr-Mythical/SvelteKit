@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 
-const posts = vi.hoisted(() => ({ dueGuildPosts: vi.fn(), markGuildPost: vi.fn() }));
+const posts = vi.hoisted(() => ({
+	dueGuildPosts: vi.fn(),
+	markGuildPost: vi.fn(),
+	removeGuildPost: vi.fn()
+}));
 const guildPost = vi.hoisted(() => ({ buildGuildWeekly: vi.fn() }));
 const discord = vi.hoisted(() => ({ sendChannelMessage: vi.fn() }));
 
@@ -53,6 +57,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
 	posts.markGuildPost.mockResolvedValue(undefined);
+	posts.removeGuildPost.mockResolvedValue(null);
 	guildPost.buildGuildWeekly.mockResolvedValue({ content: 'leaderboard' });
 	discord.sendChannelMessage.mockResolvedValue({ ok: true, status: 200 });
 });
@@ -77,10 +82,34 @@ describe('POST /api/discord/guild-weekly', () => {
 
 	it('keeps the error when Discord refuses for good', async () => {
 		posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
-		discord.sendChannelMessage.mockResolvedValueOnce({ ok: false, status: 403 });
+		discord.sendChannelMessage.mockResolvedValueOnce({ ok: false, status: 400 });
 		const { body } = await call();
-		expect(posts.markGuildPost).toHaveBeenCalledWith('c1', weekStart, 'http_403');
-		expect(body).toMatchObject({ posted: 1, failed: 1, retryLater: false });
+		expect(posts.markGuildPost).toHaveBeenCalledWith('c1', weekStart, 'http_400');
+		expect(posts.removeGuildPost).not.toHaveBeenCalled();
+		expect(body).toMatchObject({ posted: 1, failed: 1, removed: 0, retryLater: false });
+	});
+
+	it.each([403, 404])(
+		'stops the post of a channel Discord answers %i for, without failing the run',
+		async (status) => {
+			posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
+			discord.sendChannelMessage.mockResolvedValueOnce({ ok: false, status });
+			const { body } = await call();
+			expect(posts.removeGuildPost).toHaveBeenCalledWith('c1');
+			expect(posts.removeGuildPost).toHaveBeenCalledTimes(1);
+			// The next channel is still posted to.
+			expect(discord.sendChannelMessage).toHaveBeenCalledTimes(2);
+			expect(body).toMatchObject({ posted: 1, failed: 0, removed: 1, retryLater: false });
+		}
+	);
+
+	it('marks the week and counts a failure when the post cannot be stopped', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1)]);
+		discord.sendChannelMessage.mockResolvedValueOnce({ ok: false, status: 403 });
+		posts.removeGuildPost.mockRejectedValueOnce(new Error('db down'));
+		const { body } = await call();
+		expect(posts.markGuildPost).toHaveBeenLastCalledWith('c1', weekStart, 'http_403');
+		expect(body).toMatchObject({ failed: 1, removed: 0 });
 	});
 
 	it('gives a channel one more try on the next scheduled call after a brief failure', async () => {
@@ -124,16 +153,16 @@ describe('POST /api/discord/guild-weekly', () => {
 		expect(body).toMatchObject({ posted: 0, retryLater: true, remaining: false });
 	});
 
-	it('marks a guild that is gone, and one whose message fails to build', async () => {
+	it('stops the post of a guild that is gone, and marks one whose message fails to build', async () => {
 		posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
 		guildPost.buildGuildWeekly
 			.mockResolvedValueOnce(null)
 			.mockRejectedValueOnce(new Error('db down'));
 		const { body } = await call();
-		expect(posts.markGuildPost).toHaveBeenCalledWith('c1', weekStart, 'guild_missing');
+		expect(posts.removeGuildPost).toHaveBeenCalledWith('c1');
 		expect(posts.markGuildPost).toHaveBeenCalledWith('c2', weekStart, 'failed');
 		expect(discord.sendChannelMessage).not.toHaveBeenCalled();
-		expect(body).toMatchObject({ failed: 2 });
+		expect(body).toMatchObject({ failed: 1, removed: 1 });
 	});
 
 	it('asks to be called again while more channels are due', async () => {

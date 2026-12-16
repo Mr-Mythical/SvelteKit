@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_TARGET_SCORE as CALCULATOR_MAX_TARGET } from '$lib/calculations/calculatorState';
 import {
 	MAX_JSON_BODY_BYTES,
+	MAX_TARGET_SCORE,
 	parseJsonBody,
 	parseScoreGoalBody,
 	parseRecentCharacterBody,
@@ -105,6 +107,18 @@ describe('parseRecentCharacterBody', () => {
 		expect(parseRecentCharacterBody({ characterName: 1, realm: 'r', region: 'us' })).toBeNull();
 	});
 
+	it('lowercases the region and refuses one outside us/eu/kr/tw', () => {
+		expect(
+			parseRecentCharacterBody({ characterName: 'Bob', realm: 'Stormrage', region: ' EU ' })
+		).toMatchObject({ region: 'eu' });
+		for (const region of ['cn', 'eu.example', 'xx']) {
+			expect(
+				parseRecentCharacterBody({ characterName: 'Bob', realm: 'Stormrage', region }),
+				region
+			).toBeNull();
+		}
+	});
+
 	it('rejects empty strings and overlong strings', () => {
 		expect(parseRecentCharacterBody({ characterName: '', realm: 'r', region: 'us' })).toBeNull();
 		expect(
@@ -197,7 +211,15 @@ describe('parseScoreGoalBody', () => {
 		expect(parseScoreGoalBody({ ...base, region: 'cn', targetScore: 3000 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: 0 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: 5001 })).toBeNull();
+		expect(parseScoreGoalBody({ ...base, targetScore: MAX_TARGET_SCORE })).not.toBeNull();
+		expect(parseScoreGoalBody({ ...base, targetScore: MAX_TARGET_SCORE + 1 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: 2500.5 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: '3000' })).toBeNull();
+	});
+});
+
+describe('MAX_TARGET_SCORE', () => {
+	it('is the cap the calculator and goal tracker use', () => {
+		expect(MAX_TARGET_SCORE).toBe(CALCULATOR_MAX_TARGET);
 	});
 });

@@ -118,7 +118,7 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 		freshMs: MEMBER_FRESH_MS,
 		retryMs: RETRY_AFTER_MS
 	});
-	const waitUntil = (promise: Promise<unknown>) => platform?.context?.waitUntil(promise);
+	const waitUntil = (promise: Promise<unknown>) => platform?.ctx?.waitUntil(promise);
 	const supporters = await supporterBadges(
 		view.leaderboard.map((entry) => entry.key),
 		waitUntil

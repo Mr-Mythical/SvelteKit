@@ -11,21 +11,39 @@
 	} from 'chart.js';
 	import type { ChartData, ChartOptions } from 'chart.js';
 	import { logClientError } from '$lib/clientLog';
+	import { chartAnimation } from '$lib/ui/reducedMotion';
 	import { RaidDifficulty, type ChartDifficulty } from '$lib/raidDifficulty';
 	import {
 		keepSampledPoints,
 		loadDamageAverage,
 		type DamageAverageRecord
 	} from '$lib/raid/chartDataCache';
+	import { bosses, hasSplitGuides } from '$lib/types/bossData';
 
 	interface Props {
 		bossId: number;
-		/** Highlight this difficulty; both Heroic and Mythic series still load. */
+		/** Highlight this difficulty; every difficulty the boss has still loads. */
 		difficulty?: ChartDifficulty | number;
+		/**
+		 * The difficulties to load. Left out, a boss with only a Mythic guide
+		 * (the Season 1 bosses, whose logs are Mythic only) loads Mythic alone,
+		 * and any other boss loads Heroic and Mythic.
+		 */
+		difficulties?: readonly ChartDifficulty[];
 	}
 
-	let { bossId, difficulty = 'heroic' }: Props = $props();
+	let { bossId, difficulty = 'heroic', difficulties }: Props = $props();
 	let emphasized = $derived(RaidDifficulty.resolve(difficulty).name);
+	let loaded = $derived(difficulties ?? difficultiesFor(bossId));
+
+	/**
+	 * Each series is its own function call and database read, so a boss with
+	 * no Heroic data does not ask for it.
+	 */
+	function difficultiesFor(id: number): readonly ChartDifficulty[] {
+		const boss = bosses.find((candidate) => candidate.id === id);
+		return boss && !hasSplitGuides(boss) ? ['mythic'] : RaidDifficulty.covered;
+	}
 
 	let chartData: ChartData<'line', number[], string> | null = $state(null);
 
@@ -36,6 +54,9 @@
 	const options: ChartOptions<'line'> = {
 		responsive: true,
 		maintainAspectRatio: false,
+		// Chart.js animates the canvas itself, which the site's reduced-motion
+		// CSS cannot reach.
+		animation: chartAnimation(),
 		scales: {
 			x: {
 				display: false
@@ -75,12 +96,18 @@
 		return keepSampledPoints(await loadDamageAverage(id, diff));
 	}
 
-	async function loadChart(id: number, primary: ChartDifficulty) {
+	async function loadChart(
+		id: number,
+		primary: ChartDifficulty,
+		wanted: readonly ChartDifficulty[]
+	) {
 		loading = true;
 		chartData = null;
+		const isCurrent = () =>
+			id === bossId && primary === emphasized && wanted.join() === loaded.join();
 		try {
-			const loaded = await Promise.all(
-				RaidDifficulty.covered.map(async (diff) => {
+			const results = await Promise.all(
+				wanted.map(async (diff) => {
 					try {
 						return [diff, await loadSeries(id, diff)] as const;
 					} catch (err) {
@@ -90,15 +117,17 @@
 				})
 			);
 
-			if (id !== bossId || primary !== emphasized) return;
+			if (!isCurrent()) return;
 
-			const series = Object.fromEntries(loaded) as Record<ChartDifficulty, DamageAverageRecord[]>;
+			const series = Object.fromEntries(results) as Partial<
+				Record<ChartDifficulty, DamageAverageRecord[]>
+			>;
 			const aligned = RaidDifficulty.alignAverages(series);
 			if (aligned.labels.length === 0) return;
 
 			chartData = {
 				labels: aligned.labels,
-				datasets: RaidDifficulty.covered.map((diff) => {
+				datasets: wanted.map((diff) => {
 					const style = RaidDifficulty.seriesStyle(diff);
 					return {
 						label: RaidDifficulty.label(diff),
@@ -106,7 +135,8 @@
 						borderColor: style.borderColor,
 						backgroundColor: style.backgroundColor,
 						borderDash: style.borderDash,
-						borderWidth: diff === primary ? 2 : 1.5,
+						// A lone line is drawn at full weight; there is nothing to set it against.
+						borderWidth: diff === primary || wanted.length === 1 ? 2 : 1.5,
 						fill: false,
 						spanGaps: true
 					};
@@ -115,12 +145,12 @@
 		} catch (err) {
 			logClientError('bossPreviewChart', 'failed to load preview chart', err);
 		} finally {
-			if (id === bossId && primary === emphasized) loading = false;
+			if (isCurrent()) loading = false;
 		}
 	}
 
 	$effect(() => {
-		void loadChart(bossId, emphasized);
+		void loadChart(bossId, emphasized, loaded);
 	});
 </script>
 

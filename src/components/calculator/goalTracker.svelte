@@ -12,6 +12,8 @@
 	import { myWowCharacters } from '$lib/data/myWowCharacters';
 	import { activeCharacter, wowSummaryStore } from '$lib/stores/calculator';
 	import { classColorVar } from '$lib/ui/classColors';
+	// en-GB in UTC, so the server render and the browser show the same day.
+	import { shortDate } from '$lib/ui/dates';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
 	import { DISCORD_URL } from '$lib/data/addons';
@@ -248,10 +250,6 @@
 		const span = goal.targetScore - goal.startScore;
 		if (span <= 0) return 0;
 		return Math.max(0, Math.min(100, ((goal.currentScore - goal.startScore) / span) * 100));
-	}
-
-	function shortDate(iso: string): string {
-		return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 	}
 
 	function calculatorHref(goal: ScoreGoal): string {

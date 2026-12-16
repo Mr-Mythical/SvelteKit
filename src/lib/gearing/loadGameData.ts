@@ -17,7 +17,11 @@ export type LoadedGameData = {
 	seasonLoot: SeasonLootJson | null;
 	versions: ArtifactVersions;
 	label: string;
-	/** User-facing warnings when optional catalogs fail (model + item-db still loaded). */
+	/**
+	 * User-facing warnings when an optional catalogue fails (model + item-db
+	 * still loaded). A failed season loot load is not one of them: the pages
+	 * that use it show their own notice.
+	 */
 	warnings: string[];
 };
 
@@ -69,7 +73,6 @@ async function loadUncached(): Promise<LoadedGameData> {
 	}
 	if (!seasonResult.ok) {
 		logClientError('gearing/loadGameData', 'season loot failed', seasonResult.error);
-		warnings.push('Season loot catalog failed to load. Refresh the page to try again.');
 	}
 
 	const pipelines: string[] = [];

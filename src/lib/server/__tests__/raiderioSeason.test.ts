@@ -171,7 +171,7 @@ describe('getScoreTiers', () => {
 					})
 				}
 			},
-			context: { waitUntil: (promise: Promise<unknown>) => void background.push(promise) }
+			ctx: { waitUntil: (promise: Promise<unknown>) => void background.push(promise) }
 		} as unknown as App.Platform;
 		return { platform, entries, background };
 	}

@@ -12,7 +12,12 @@
  */
 import { apiError } from './apiResponses';
 import { realmSlug } from '$lib/realm';
+import { isRegion, type Region } from '$lib/calculations/regions';
+import { MAX_TARGET_SCORE } from '$lib/calculations/calculatorState';
 import { canonicalRealmSlug } from './realmSlug';
+
+// One cap for the goal form, the calculator and this API.
+export { MAX_TARGET_SCORE };
 
 /**
  * The largest JSON body accepted by default. The biggest real body (a batch
@@ -79,7 +84,8 @@ export async function parseJsonBody<T>(
 export interface RecentCharacterBody {
 	characterName: string;
 	realm: string;
-	region: string;
+	/** Lowercased, and always one of the site's regions. */
+	region: Region;
 }
 
 const MAX_FIELD_LEN = 64;
@@ -94,7 +100,10 @@ export function parseRecentCharacterBody(body: unknown): RecentCharacterBody | n
 	if (!isNonEmptyString(characterName) || !isNonEmptyString(realm) || !isNonEmptyString(region)) {
 		return null;
 	}
-	return { characterName, realm, region };
+	// The region goes into a Battle.net host name, so only a known one passes.
+	const regionLc = region.trim().toLowerCase();
+	if (!isRegion(regionLc)) return null;
+	return { characterName, realm, region: regionLc };
 }
 
 export interface RecentReportBody {
@@ -144,13 +153,10 @@ export function parseCurrentStateBody(body: unknown): CurrentStateBody | null {
 export interface ScoreGoalBody {
 	characterName: string;
 	realm: string;
-	region: 'us' | 'eu' | 'kr' | 'tw';
+	region: Region;
 	targetScore: number;
 	className: string | null;
 }
-
-const GOAL_REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
-const MAX_TARGET_SCORE = 5000;
 
 /**
  * Normalizes identity fields: region lowercased, realm as its slug (a name or
@@ -174,7 +180,7 @@ export function parseScoreGoalBody(body: unknown): ScoreGoalBody | null {
 		return null;
 	}
 	const regionLc = region.trim().toLowerCase();
-	if (!GOAL_REGIONS.has(regionLc)) return null;
+	if (!isRegion(regionLc)) return null;
 	if (
 		typeof targetScore !== 'number' ||
 		!Number.isInteger(targetScore) ||
@@ -189,7 +195,7 @@ export function parseScoreGoalBody(body: unknown): ScoreGoalBody | null {
 	return {
 		characterName: name,
 		realm,
-		region: regionLc as ScoreGoalBody['region'],
+		region: regionLc,
 		targetScore,
 		className: isNonEmptyString(className) ? className : null
 	};

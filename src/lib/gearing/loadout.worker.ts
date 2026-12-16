@@ -14,11 +14,7 @@
  * worker's shard of the next search.
  */
 
-import {
-	countLoadoutCombinations,
-	LoadoutSearchControl,
-	searchBestBagLoadoutFromPlanCooperative
-} from './loadout';
+import { LoadoutSearchControl, searchBestBagLoadoutFromPlanCooperative } from './loadout';
 import type { LoadedModel } from './model';
 import type { LoadoutWorkerRequest, LoadoutWorkerResponse } from './loadoutWorkerTypes';
 
@@ -48,26 +44,6 @@ self.onmessage = async (event: MessageEvent<LoadoutWorkerRequest>) => {
 		cachedModel = msg.model;
 		const response: LoadoutWorkerResponse = { type: 'ready', id: msg.id };
 		self.postMessage(response);
-		return;
-	}
-
-	if (msg.type === 'countCombos') {
-		try {
-			const count = countLoadoutCombinations(
-				msg.parts.slotCandidates,
-				msg.parts.weaponPairs,
-				msg.parts.tierRules
-			);
-			const response: LoadoutWorkerResponse = { type: 'countResult', id: msg.id, count };
-			self.postMessage(response);
-		} catch (err) {
-			const response: LoadoutWorkerResponse = {
-				type: 'error',
-				id: msg.id,
-				error: err instanceof Error ? err.message : 'Combo count failed'
-			};
-			self.postMessage(response);
-		}
 		return;
 	}
 

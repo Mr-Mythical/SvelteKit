@@ -24,7 +24,10 @@ async function loadCurrentState(): Promise<CurrentState | null> {
 	return null;
 }
 
-/** Saves the calculator's query string in the background. Failures are only logged. */
+/**
+ * Saves the calculator's query string in the background, even while the page
+ * unloads. Failures are only logged.
+ */
 function saveCurrentState(urlParams: string): void {
 	if (!browser) return;
 
@@ -33,7 +36,12 @@ function saveCurrentState(urlParams: string): void {
 			const response = await fetch('/api/current-state', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ urlParams })
+				body: JSON.stringify({ urlParams }),
+				// The calculator flushes a waiting save when the tab is hidden or
+				// closed; keepalive lets that request finish after the page is
+				// gone. The body is one short query string, far under the
+				// browser's 64 KB keepalive limit.
+				keepalive: true
 			});
 
 			if (!response.ok) {

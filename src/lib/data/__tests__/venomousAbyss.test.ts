@@ -71,6 +71,18 @@ describe('Venomous Abyss guides', () => {
 		}
 	});
 
+	it('link the short spell forms in kills, quick tips and FAQ answers', () => {
+		// "Injection" or "Crosswinds" on their own give the reader no tooltip, so
+		// the reminders must use the spell marker. Strip markers before checking.
+		const shortForms = /\b(?:Presence, Surge|Slam and Injection|Injection left|Crosswinds)\b/;
+		for (const { label, guide } of guides) {
+			for (const text of reminders(guide)) {
+				const leftover = (text ?? '').replace(SPELL, '');
+				expect(leftover, label).not.toMatch(shortForms);
+			}
+		}
+	});
+
 	it('use British spelling', () => {
 		expect(JSON.stringify(venomousAbyssBosses)).not.toMatch(/\bcenter\b|off-center/);
 	});

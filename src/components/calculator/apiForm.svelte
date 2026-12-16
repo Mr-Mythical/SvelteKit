@@ -110,10 +110,12 @@
 					<Form.Control>
 						{#snippet children({ props })}
 							<Form.Label>Realm</Form.Label>
+							<!-- The trigger takes the control's id, so the label's for= points at it
+							     and the combobox reads its name from that label. -->
 							<RealmCombobox
 								options={currentRealmOptions}
 								selectedValue={$formData.realm}
-								triggerId="realm-combobox"
+								triggerId={props.id}
 								onSelect={(newValue) => {
 									$formData.realm = newValue;
 								}}

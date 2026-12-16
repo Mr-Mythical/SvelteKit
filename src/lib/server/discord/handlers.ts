@@ -15,6 +15,9 @@ import {
 } from '$lib/db/discordLinks';
 import { fetchCharacterRuns, planTargetFor } from '$lib/server/characterRuns';
 import { characterKeyFrom } from '$lib/server/characterProfile';
+import { ownsCharacter } from '$lib/server/characterViewer';
+import { isCharacterHidden, type CharacterKey } from '$lib/db/characterSnapshots';
+import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { canonicalRealmSlug } from '$lib/server/realmSlug';
 import { realmSlug } from '$lib/realm';
 import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
@@ -81,7 +84,6 @@ export type CommandResult =
 	| { kind: 'deferred'; ephemeral: boolean; run: () => Promise<DiscordMessage> };
 
 const EPHEMERAL = 64;
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const NOT_LINKED =
 	'Your Discord account is not linked yet. Run `/link` to connect it to your mrmythical.com account.';
 
@@ -132,14 +134,28 @@ function scoreCommand(interaction: Interaction): CommandResult {
 	};
 }
 
-function planCommand(interaction: Interaction): CommandResult {
+/**
+ * Whether a character may be shown to this Discord user: yes unless its owner
+ * hid its page, and then only to the owner (a linked account with the
+ * character on its Battle.net roster). Throws when it can't tell, so the
+ * caller fails closed.
+ */
+async function mayShowCharacter(key: CharacterKey, discordUserId: string | undefined) {
+	if (!(await isCharacterHidden(key))) return true;
+	if (!discordUserId) return false;
+	const link = await getLinkByDiscordUser(discordUserId);
+	if (!link) return false;
+	return ownsCharacter(await getStoredCharacters(link.userId), key);
+}
+
+function planCommand(interaction: Interaction, user: DiscordUser | undefined): CommandResult {
 	const name = cleanText(String(option<string>(interaction, 'character') ?? ''), 24);
 	const realm = cleanText(String(option<string>(interaction, 'realm') ?? ''), 40);
 	const region = String(option<string>(interaction, 'region') ?? '').toLowerCase();
 	const target = option<number>(interaction, 'target');
 	// The realm as Battle.net spells its slug, from any spelling the site accepts
 	// ("Mal Ganis", "malganis", "Mal'Ganis").
-	const key = REGIONS.has(region) && name && realm ? characterKeyFrom(region, realm, name) : null;
+	const key = isTitleRegion(region) && name && realm ? characterKeyFrom(region, realm, name) : null;
 	if (!key || !validTarget(target)) {
 		return {
 			kind: 'message',
@@ -154,11 +170,19 @@ function planCommand(interaction: Interaction): CommandResult {
 		kind: 'deferred',
 		ephemeral: false,
 		run: async () => {
-			const [character, title] = await Promise.all([
+			const [allowed, character, title] = await Promise.all([
+				mayShowCharacter(key, user?.id).catch((error) => {
+					logServerError('discord', 'hidden check failed', error);
+					return null;
+				}),
 				fetchCharacterRuns(key.region, key.realm, key.name),
 				getRegionTitle(key.region as TitleRegion).catch(() => null)
 			]);
-			if (!character) {
+			if (allowed === null) {
+				return { content: 'Could not look that character up right now. Try again in a minute.' };
+			}
+			// A hidden page reads like a name that isn't found, as everywhere else.
+			if (!character || !allowed) {
 				return {
 					content: `Could not find ${capitalize(name)} on ${realm} (${region.toUpperCase()}). Check the spelling, or try again shortly.`
 				};
@@ -353,7 +377,7 @@ function guildPostCommand(interaction: Interaction, user: DiscordUser): CommandR
 	const guildName = cleanText(String(subOption<string>(sub, 'guild') ?? ''), 40);
 	const realm = cleanText(String(subOption<string>(sub, 'realm') ?? ''), 40);
 	const region = String(subOption<string>(sub, 'region') ?? '').toLowerCase();
-	const key = REGIONS.has(region)
+	const key = isTitleRegion(region)
 		? guildKeyFrom(region, canonicalRealmSlug(region, realmSlug(realm)), guildName)
 		: null;
 	if (!key) return privateReply('Give the guild name, its realm and its region.');
@@ -414,7 +438,14 @@ function teamCommand(interaction: Interaction): CommandResult {
 			}
 			const url = `${SITE_ORIGIN}${teamPath(team.code)}`;
 			const characters = team.members.map(parseMemberKey).filter((member) => member !== null);
-			const { members, missing } = await loadTeamMembers(characters);
+			const { members, missing, failed } = await loadTeamMembers(characters);
+			// Failed keys are in `missing` too: list them apart, as "try again"
+			// rather than "not found".
+			const failedSet = new Set(failed);
+			const displayName = (key: string) => {
+				const parsed = parseMemberKey(key);
+				return parsed ? capitalize(parsed.name) : key;
+			};
 			if (members.length === 0) {
 				return {
 					content: `Could not look up anyone on **${cleanText(team.name)}** right now. Try again in a minute.\n<${url}>`
@@ -427,10 +458,8 @@ function teamCommand(interaction: Interaction): CommandResult {
 					level,
 					levelChosen: team.level !== null,
 					members: members.map((m) => ({ name: m.name, score: m.score })),
-					missing: missing.map((key) => {
-						const parsed = parseMemberKey(key);
-						return parsed ? capitalize(parsed.name) : key;
-					}),
+					missing: missing.filter((key) => !failedSet.has(key)).map(displayName),
+					failed: failed.map(displayName),
 					rows: teamGainsAtLevel(members, level),
 					url
 				})
@@ -445,7 +474,7 @@ export function handleCommand(interaction: Interaction): CommandResult | null {
 	const name = interaction.data?.name;
 
 	if (name === 'score') return scoreCommand(interaction);
-	if (name === 'plan') return planCommand(interaction);
+	if (name === 'plan') return planCommand(interaction, user);
 	if (name === 'team') return teamCommand(interaction);
 	if (name === 'week') return weekCommand(interaction, user);
 	if (!user?.id) return null;

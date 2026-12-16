@@ -31,7 +31,7 @@ export function getPatreonConfig(): PatreonConfig | null {
 	};
 }
 
-export function patreonRedirectUri(origin: string): string {
+function patreonRedirectUri(origin: string): string {
 	return `${origin}/api/patreon/callback`;
 }
 

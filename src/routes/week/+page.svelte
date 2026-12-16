@@ -38,6 +38,8 @@
 	const one = (n: number) =>
 		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 	const whole = (n: number) => Math.round(n).toLocaleString('en-US');
+	// Rounded up, so a character still short of the cutoff never reads '0 to go'.
+	const wholeUp = (n: number) => Math.ceil(n).toLocaleString('en-US');
 	const signed = (n: number) => `${n >= 0 ? '+' : '−'}${one(Math.abs(n))}`;
 	// British date order ('Tue 15 Dec'), like the rest of the site.
 	const day = (iso: string) => longDate(iso);
@@ -213,7 +215,7 @@
 										Above the cutoff today
 									{:else}
 										{one(c.standing.gap)} to go{c.standing.projectedGap !== null
-											? `, about ${whole(c.standing.projectedGap)} by the projection`
+											? `, about ${wholeUp(c.standing.projectedGap)} by the projection`
 											: ''}
 									{/if}
 								</span>
@@ -232,13 +234,16 @@
 				{/if}
 			</div>
 
-			<TitleCutoffChart
-				history={title.cutoffs.history}
-				projection={trend.projected !== null
-					? { at: trend.projectedAt, score: trend.projected }
-					: null}
-				label={`Title cutoff in ${region.toUpperCase()}`}
-			/>
+			<!-- With no history and no projection there is nothing to draw. -->
+			{#if title.cutoffs.history.length > 0 || trend.projected !== null}
+				<TitleCutoffChart
+					history={title.cutoffs.history}
+					projection={trend.projected !== null
+						? { at: trend.projectedAt, score: trend.projected }
+						: null}
+					label={`Title cutoff in ${region.toUpperCase()}`}
+				/>
+			{/if}
 			<p class="fine-print">
 				The projection is a straight line through the last two weeks. Cutoffs often climb faster
 				near the end of a season, so plan for a little more. Cutoffs from Raider.IO{title.cutoffs

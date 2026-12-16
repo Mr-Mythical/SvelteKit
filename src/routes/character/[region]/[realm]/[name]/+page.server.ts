@@ -183,7 +183,7 @@ export const load: PageServerLoad = async (event) => {
 	const [community, regionTitle, supporter, account] = await Promise.all([
 		loadCharacterCommunity(key),
 		isTitleRegion(key.region) ? getRegionTitle(key.region) : Promise.resolve(null),
-		hasSupporterBadge(memberKey(key), (promise) => event.platform?.context?.waitUntil(promise)),
+		hasSupporterBadge(memberKey(key), (promise) => event.platform?.ctx?.waitUntil(promise)),
 		// The account the character is on, for its gradient: an extra the page does
 		// without when it fails. A hidden page is part of no profile.
 		viewer.hidden

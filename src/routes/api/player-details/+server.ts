@@ -1,8 +1,16 @@
 import type { RequestHandler } from './$types';
 import type { Player } from '$lib/types/apiTypes';
 import { apiError, apiOk } from '$lib/server/apiResponses';
-import { executeWclQuery, WclQueryError } from '$lib/server/wclGraphQL';
+import {
+	executeWclQuery,
+	isMissingReport,
+	logWclError,
+	WclQueryError,
+	wclErrorToResponse
+} from '$lib/server/wclGraphQL';
 import { handleApiError } from '$lib/server/logger';
+import { parseJsonBody } from '$lib/server/requestBody';
+import { isBotUserAgent } from '$lib/bots';
 
 const QUERY = `
 	query GetPlayerDetails($code: String!, $fightID: Int!) {
@@ -14,31 +22,45 @@ const QUERY = `
 	}
 `;
 
+/**
+ * Warcraft Logs answers a null report for one it will not show, and the
+ * playerDetails blob can lack any level, so every level is read as optional.
+ */
 interface PlayerDetailsData {
 	reportData: {
 		report: {
-			playerDetails: { data: { playerDetails: { healers: Player[] } } };
-		};
-	};
+			playerDetails: { data?: { playerDetails?: { healers?: Player[] } } } | null;
+		} | null;
+	} | null;
+}
+
+function parsePlayerDetailsBody(body: unknown): { code: string; fightID: number } | null {
+	if (!body || typeof body !== 'object') return null;
+	const { code, fightID } = body as Record<string, unknown>;
+	if (typeof code !== 'string' || !code || typeof fightID !== 'number') return null;
+	return { code, fightID };
 }
 
 export const POST: RequestHandler = async ({ request }) => {
-	const body = (await request.json().catch(() => null)) as {
-		code?: unknown;
-		fightID?: unknown;
-	} | null;
-	const { code, fightID } = body ?? {};
-	if (typeof code !== 'string' || !code || typeof fightID !== 'number') {
-		return apiError('Invalid or missing report code and/or fight ID.', 400);
+	// Crawlers that run scripts would otherwise spend the site's Warcraft Logs points.
+	if (isBotUserAgent(request.headers.get('user-agent'))) {
+		return apiError('Not available to crawlers', 403);
 	}
+	const body = await parseJsonBody(request, parsePlayerDetailsBody, {
+		invalidMessage: 'Invalid or missing report code and/or fight ID.'
+	});
+	if (body instanceof Response) return body;
+	const { code, fightID } = body;
 
 	try {
 		const data = await executeWclQuery<PlayerDetailsData>(QUERY, { code, fightID });
-		const healerData = data.reportData.report.playerDetails.data.playerDetails.healers;
+		const healerData = data.reportData?.report?.playerDetails?.data?.playerDetails?.healers ?? [];
 		return apiOk({ healerData });
 	} catch (error) {
 		if (error instanceof WclQueryError) {
-			return apiError('Failed to fetch healing data from API.', 502);
+			// A mistyped or private code is the visitor's mistake, not an outage.
+			if (!isMissingReport(error)) logWclError('api/player-details', error);
+			return wclErrorToResponse(error, 'Failed to fetch healing data from API.');
 		}
 		return handleApiError('api/player-details', error);
 	}

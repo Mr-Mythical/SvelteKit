@@ -5,20 +5,8 @@
  */
 import { weekStartFor } from './goalPlan';
 import { WEEK_MS, type TitleRegion } from './titleCutoff';
-
-type Obj = Record<string, unknown>;
-
-function obj(value: unknown): Obj | null {
-	return value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : null;
-}
-
-function list(value: unknown): unknown[] {
-	return Array.isArray(value) ? value : [];
-}
-
-function num(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
+import { REGIONS } from './regions';
+import { list, num, obj } from './util';
 
 function str(value: unknown): string | null {
 	return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -113,7 +101,8 @@ export function seasonEndFor(info: SeasonInfo | null, region: string, now: Date)
 	return ahead > 0 && ahead <= MAX_ANNOUNCED_END_MS ? end : null;
 }
 
-export const RESET_REGIONS = ['us', 'eu', 'kr', 'tw'] as const;
+/** Every region the site covers has a weekly reset. */
+export const RESET_REGIONS = REGIONS;
 
 /** Countries outside Europe and Africa whose players mostly use the EU realms. */
 const EU_ELSEWHERE = new Set([

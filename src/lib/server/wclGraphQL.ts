@@ -2,7 +2,8 @@ import { getOrRefreshAccessToken } from '$lib/auth/tokenCache';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { logServerError, logServerWarn } from '$lib/server/logger';
 import { parseJsonBody } from '$lib/server/requestBody';
-import { fetchWithTimeout } from '$lib/server/scoreSources';
+import { fetchWithTimeout, withAppTokenRetry } from '$lib/server/scoreSources';
+import { isBotUserAgent } from '$lib/bots';
 
 export const WCL_GRAPHQL_URL = 'https://www.warcraftlogs.com/api/v2/client';
 /** How long a Warcraft Logs query may take, body included. */
@@ -30,19 +31,21 @@ export async function executeWclQuery<T>(
 	query: string,
 	variables: Record<string, unknown>
 ): Promise<T> {
-	const accessToken = await getOrRefreshAccessToken();
-
-	const response = await fetchWithTimeout(
-		WCL_GRAPHQL_URL,
-		{
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				Authorization: `Bearer ${accessToken}`
+	const payload = JSON.stringify({ query, variables });
+	// A 401 (revoked or rotated app token) gets a new token and one more try.
+	const response = await withAppTokenRetry(getOrRefreshAccessToken, (accessToken) =>
+		fetchWithTimeout(
+			WCL_GRAPHQL_URL,
+			{
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					Authorization: `Bearer ${accessToken}`
+				},
+				body: payload
 			},
-			body: JSON.stringify({ query, variables })
-		},
-		WCL_TIMEOUT_MS
+			WCL_TIMEOUT_MS
+		)
 	);
 
 	if (!response.ok) {
@@ -112,8 +115,10 @@ export function parseFightRequestBody(body: unknown): FightRequestBody | null {
  * run the GraphQL query with `extraVariables` merged in, transform the result,
  * and translate any failure into the standard `{error}` JSON shape.
  *
- * Centralises what every event/graph handler had inlined: 400 on bad body,
- * 502 on WCL transport/GraphQL error, 500 on anything else.
+ * Centralises what every event/graph handler had inlined: 403 for crawlers
+ * and scripts (they would spend the site's Warcraft Logs points), 400 on bad
+ * body, 404 for a missing or private report, 502 on WCL transport/GraphQL
+ * error, 500 on anything else.
  */
 export async function handleWclFightRequest<TData, TBody>(
 	request: Request,
@@ -125,6 +130,9 @@ export async function handleWclFightRequest<TData, TBody>(
 		extraVariables?: (body: FightRequestBody) => Record<string, unknown>;
 	}
 ): Promise<Response> {
+	if (isBotUserAgent(request.headers.get('user-agent'))) {
+		return apiError('Not available to crawlers', 403);
+	}
 	const body = await parseJsonBody(request, parseFightRequestBody, {
 		invalidMessage: 'Invalid or missing fight ID and/or report code.'
 	});
@@ -143,7 +151,8 @@ export async function handleWclFightRequest<TData, TBody>(
 		return apiOk(result);
 	} catch (error) {
 		if (error instanceof WclQueryError) {
-			logWclError(options.operation, error);
+			// A mistyped or private code is the visitor's mistake, not an outage.
+			if (!isMissingReport(error)) logWclError(options.operation, error);
 			return wclErrorToResponse(error, options.fetchErrorMessage);
 		}
 		logServerError(options.operation, 'request failed', error);
@@ -164,12 +173,27 @@ export function logWclError(operation: string, error: WclQueryError): void {
 	logServerWarn(operation, error.message, { status: error.status, detail: error.detail });
 }
 
+/** The answer for a report Warcraft Logs refuses to show. */
+export const REPORT_NOT_FOUND = 'Report not found or private.';
+
+/** True when Warcraft Logs refused the code itself: no such report, or a private one. */
+export function isMissingReport(error: WclQueryError): boolean {
+	if (error.kind !== 'graphql' || !Array.isArray(error.detail)) return false;
+	return error.detail.some((entry) => {
+		const message = (entry as { message?: unknown } | null)?.message;
+		return typeof message === 'string' && /does not exist|private|permission/i.test(message);
+	});
+}
+
 /**
  * Map a {@link WclQueryError} to a SvelteKit response, surfacing upstream
  * 429s (and their `Retry-After`) so clients can back off instead of seeing
- * a generic 502 when WCL's per-hour points budget is exhausted.
+ * a generic 502 when WCL's per-hour points budget is exhausted. A report
+ * that does not exist or is private answers 404: the code is the client's
+ * mistake, not an upstream failure.
  */
 export function wclErrorToResponse(error: WclQueryError, fallbackMessage: string): Response {
+	if (isMissingReport(error)) return apiError(REPORT_NOT_FOUND, 404);
 	if (error.kind === 'http' && error.status === 429) {
 		const headers: Record<string, string> = {};
 		if (error.retryAfter) headers['retry-after'] = error.retryAfter;

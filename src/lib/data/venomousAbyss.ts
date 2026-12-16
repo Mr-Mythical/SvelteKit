@@ -303,6 +303,7 @@ export const venomousAbyssBosses: Boss[] = [
 		name: 'Entombed Sentinels',
 		slug: 'entombed-sentinels',
 		raidId: 'venomous-abyss',
+		lastmod: '2026-12-16',
 		teaser: "Keep Breath and Blood of Ula'tek apart, then even their health before Stasis.",
 		guides: {
 			heroic: {
@@ -336,7 +337,7 @@ export const venomousAbyssBosses: Boss[] = [
 						]
 					}
 				],
-				kills: `${dominance} is a silent wipe. The bosses simply stop taking damage. Uneven health makes ${vitriolicStasis} undo the last minute. Unsoaked ${unstableMiasma}, erupting droplets, ${livingVenom} spat back through the Breath group, and ${helicalToxins} that merge past four are the raid spikes. Tanks die to ${empoweringSlam} or Injection left on one target through a full energy cycle.`,
+				kills: `${dominance} is a silent wipe. The bosses simply stop taking damage. Uneven health makes ${vitriolicStasis} undo the last minute. Unsoaked ${unstableMiasma}, erupting droplets, ${livingVenom} spat back through the Breath group, and ${helicalToxins} that merge past four are the raid spikes. Tanks die to ${empoweringSlam} or ${bloodvenomInjection} left on one target through a full energy cycle.`,
 				quick: {
 					tanks: `Hold 40 yards of gap. Ride personals through ${empoweringSlam} and ${bloodvenomInjection}. You only swap after Stasis. After the intermission, taunt the other Sentinel, walk it to your wall, and dump any Injection pool in a corner.`,
 					healers: `Instant-dispel ${blightedBlood}. Ramp ${unstableMiasma} and the post-Stasis ${helicalToxins} scramble. A merge over four is a double kill, so call orb counts. Mark damage peaks at the end of each main-phase sequence, so save cooldowns for that window rather than the opener.`,
@@ -353,7 +354,7 @@ export const venomousAbyssBosses: Boss[] = [
 					},
 					{
 						question: 'When do tanks swap?',
-						answer: `After ${vitriolicStasis}, not during the main phase. Groups stay on their walls. Tanks taunt the other Sentinel and walk it over so ${markOfAcid} and ${markOfBlood} can fall off. Slam and Injection just have to be mitigated until then.`
+						answer: `After ${vitriolicStasis}, not during the main phase. Groups stay on their walls. Tanks taunt the other Sentinel and walk it over so ${markOfAcid} and ${markOfBlood} can fall off. ${empoweringSlam} and ${bloodvenomInjection} just have to be mitigated until then.`
 					}
 				]
 			},
@@ -392,7 +393,7 @@ export const venomousAbyssBosses: Boss[] = [
 						]
 					}
 				],
-				kills: `${dominance} is a silent wipe. The bosses simply stop taking damage. Uneven health makes ${vitriolicStasis} undo the last minute. Unsoaked ${unstableMiasma}, erupting droplets, ${livingVenom} spat back through the Breath group, ${helicalToxins} that merge past four, and ${protovenomEruption} knockbacks that throw a tank inside 40 yards of the other Sentinel are the raid spikes. Tanks die to ${empoweringSlam} or Injection left on one target through a full energy cycle.`,
+				kills: `${dominance} is a silent wipe. The bosses simply stop taking damage. Uneven health makes ${vitriolicStasis} undo the last minute. Unsoaked ${unstableMiasma}, erupting droplets, ${livingVenom} spat back through the Breath group, ${helicalToxins} that merge past four, and ${protovenomEruption} knockbacks that throw a tank inside 40 yards of the other Sentinel are the raid spikes. Tanks die to ${empoweringSlam} or ${bloodvenomInjection} left on one target through a full energy cycle.`,
 				quick: {
 					tanks: `Hold 40 yards of gap. Ride personals through ${empoweringSlam} and ${bloodvenomInjection}. You only swap after Stasis. After the intermission, taunt the other Sentinel, walk it to your wall, and dump any Injection pool in a corner.`,
 					healers: `Instant-dispel ${blightedBlood}. Ramp ${unstableMiasma} and the post-Stasis ${helicalToxins} scramble. A merge over four is a double kill, so call orb counts. Watch ${protovenomEruption} knockbacks that drag people into the other half.`,
@@ -409,7 +410,7 @@ export const venomousAbyssBosses: Boss[] = [
 					},
 					{
 						question: 'When do tanks swap?',
-						answer: `After ${vitriolicStasis}, not during the main phase. Groups stay on their walls. Tanks taunt the other Sentinel and walk it over so ${markOfAcid} and ${markOfBlood} can fall off. Slam and Injection just have to be mitigated until then.`
+						answer: `After ${vitriolicStasis}, not during the main phase. Groups stay on their walls. Tanks taunt the other Sentinel and walk it over so ${markOfAcid} and ${markOfBlood} can fall off. ${empoweringSlam} and ${bloodvenomInjection} just have to be mitigated until then.`
 					},
 					{
 						question: 'How do you clear Shifting Protovenom?',
@@ -727,11 +728,11 @@ export const venomousAbyssBosses: Boss[] = [
 						]
 					}
 				],
-				kills: `Deaths are knockbacks into cysts or off the platform during ${howlingMaelstrom}, and ${venomousSurge} exploding in melee. Tank deaths are ${corrodingVenom} without a swap, a ${ravage} that clipped the raid, or a ${mutilate} soak that stacked the 500% taken. Healers fall behind when Presence, Surge, and Crosswinds overlap with no cooldown.`,
+				kills: `Deaths are knockbacks into cysts or off the platform during ${howlingMaelstrom}, and ${venomousSurge} exploding in melee. Tank deaths are ${corrodingVenom} without a swap, a ${ravage} that clipped the raid, or a ${mutilate} soak that stacked the 500% taken. Healers fall behind when ${ulateksPresence}, ${venomousSurge}, and ${ragingCrosswinds} overlap with no cooldown.`,
 				quick: {
 					tanks: `Hold him on the rim so ${causticClaws} residue sits on the edge and ${howlingMaelstrom} can shove it off. Swap after the first ${ravage} or ${mutilate} in ${apexPredator}, and around six ${corrodingVenom}. Point ${ravage} out. Put ${mutilate} into the assigned soak group. Keep him off cyst pads.`,
-					healers: `${ulateksPresence} is the baseline tick. The spike is ${venomousSurge} popping near the raid, then Crosswinds. Be ready for the ${howlingMaelstrom} scramble. ${mutilate} soaks take 500% damage, so cover those groups.`,
-					dps: `Drop ${viscousCyst}s on the marked pads, not in melee. Pair opposite Crosswinds. Dodge ${tempest}. Soak ${mutilate} in your assigned group. Dump everything during ${digIn} in ${howlingMaelstrom}.`
+					healers: `${ulateksPresence} is the baseline tick. The spike is ${venomousSurge} popping near the raid, then ${ragingCrosswinds}. Be ready for the ${howlingMaelstrom} scramble. ${mutilate} soaks take 500% damage, so cover those groups.`,
+					dps: `Drop ${viscousCyst}s on the marked pads, not in melee. Pair opposite ${ragingCrosswinds}. Dodge ${tempest}. Soak ${mutilate} in your assigned group. Dump everything during ${digIn} in ${howlingMaelstrom}.`
 				},
 				faqs: [
 					{
@@ -776,11 +777,11 @@ export const venomousAbyssBosses: Boss[] = [
 						]
 					}
 				],
-				kills: `Deaths are knockbacks into cysts or off the platform during ${howlingMaelstrom}, ${venomousSurge} exploding in melee, and ${unboundFerocity} when ${serpentsFury} hits 100. Tank deaths are ${corrodingVenom} without a swap, a ${ravage} that clipped the raid, or a ${mutilate} soak that stacked the 500% taken. Healers fall behind when Presence, Surge, Crosswinds, and ${toTheSlaughter} overlap with no cooldown.`,
+				kills: `Deaths are knockbacks into cysts or off the platform during ${howlingMaelstrom}, ${venomousSurge} exploding in melee, and ${unboundFerocity} when ${serpentsFury} hits 100. Tank deaths are ${corrodingVenom} without a swap, a ${ravage} that clipped the raid, or a ${mutilate} soak that stacked the 500% taken. Healers fall behind when ${ulateksPresence}, ${venomousSurge}, ${ragingCrosswinds}, and ${toTheSlaughter} overlap with no cooldown.`,
 				quick: {
 					tanks: `Hold him on the rim so ${causticClaws} residue sits on the edge and ${howlingMaelstrom} can shove it off. Swap after the first ${ravage} or ${mutilate} in ${apexPredator}, and around six ${corrodingVenom}. Point ${ravage} out. Put ${mutilate} into the assigned soak group. Keep him off cyst pads.`,
-					healers: `${ulateksPresence} is the baseline tick. The spike is ${venomousSurge} popping near the raid, then Crosswinds and the ${serpentsFury} clump. Be ready for the ${howlingMaelstrom} scramble. ${mutilate} soaks take 500% damage, so cover those groups.`,
-					dps: `Drop ${viscousCyst}s on the marked pads, not in melee. Pre-assign compass pairs for four-cardinal Crosswinds. Fourteen people soak ${serpentsFury} inside 8 yards before ${unboundFerocity}. Dodge ${tempest}. Soak ${mutilate} in your assigned group. Dump everything during ${digIn} in ${howlingMaelstrom}.`
+					healers: `${ulateksPresence} is the baseline tick. The spike is ${venomousSurge} popping near the raid, then ${ragingCrosswinds} and the ${serpentsFury} clump. Be ready for the ${howlingMaelstrom} scramble. ${mutilate} soaks take 500% damage, so cover those groups.`,
+					dps: `Drop ${viscousCyst}s on the marked pads, not in melee. Pre-assign compass pairs for four-cardinal ${ragingCrosswinds}. Fourteen people soak ${serpentsFury} inside 8 yards before ${unboundFerocity}. Dodge ${tempest}. Soak ${mutilate} in your assigned group. Dump everything during ${digIn} in ${howlingMaelstrom}.`
 				},
 				faqs: [
 					{
@@ -1091,7 +1092,7 @@ export const venomousAbyssBosses: Boss[] = [
 		name: "Ula'tek",
 		slug: 'ulatek',
 		raidId: 'venomous-abyss',
-		lastmod: '2026-09-06',
+		lastmod: '2026-12-16',
 		teaser: 'Carry eggs into Spectral Coils, then lust the first Venomous Heart.',
 		guides: {
 			heroic: {

@@ -5,11 +5,13 @@ import type { BlizzardCharacterFull } from '$lib/types/blizzardFull';
 import type { BlizzardCharacterMedia } from '$lib/types/blizzardMedia';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { handleApiError, logServerWarn } from '$lib/server/logger';
-import { discardBody, fetchWithTimeout } from '$lib/server/scoreSources';
+import { discardBody, fetchWithTimeout, withAppTokenRetry } from '$lib/server/scoreSources';
 import { isRegion } from '$lib/calculations/regions';
 import { isRealmSlug, realmSlug } from '$lib/realm';
 import { canonicalRealmSlug } from '$lib/server/realmSlug';
 import { isBotUserAgent } from '$lib/bots';
+import { characterKeyFrom } from '$lib/server/characterProfile';
+import { hiddenFromVisitor, sessionUserId } from '$lib/server/hiddenCharacter';
 
 /** How long each Battle.net call may take; the calculator is waiting on it. */
 const BLIZZARD_TIMEOUT_MS = 7000;
@@ -41,10 +43,12 @@ function noMedia(summary: BlizzardCharacterSummary): BlizzardCharacterMedia {
  * - 400 for missing parameters or a region outside us/eu/kr/tw, checked
  *   before the region is put into the Battle.net host name.
  * - 403 for crawlers and scripts, which would spend the site's quota.
- * - 404 when Battle.net has no such character (a typo, not an outage).
+ * - 404 when Battle.net has no such character (a typo, not an outage), and
+ *   for a character whose owner hid its page, to everyone but the owner.
+ * - 503 when the hidden check cannot be made: nothing is shown then.
  * - 502 when Battle.net fails.
  */
-export const GET: RequestHandler = async ({ url, request }) => {
+export const GET: RequestHandler = async ({ url, request, locals }) => {
 	if (isBotUserAgent(request.headers.get('user-agent'))) {
 		return apiError('Not available to crawlers', 403);
 	}
@@ -63,23 +67,46 @@ export const GET: RequestHandler = async ({ url, request }) => {
 	// Blizzard profile API requires lowercased name and realm slug.
 	const realmLc = canonicalRealmSlug(region, realmSlug(realm));
 	const nameLc = name.toLowerCase();
-	if (!isRealmSlug(realmLc) || nameLc.length > MAX_NAME_LENGTH) {
+	// The same key the character page uses, so a hidden page is found here
+	// however the realm was spelt.
+	const key = characterKeyFrom(region, realm, name);
+	if (!key || !isRealmSlug(realmLc) || nameLc.length > MAX_NAME_LENGTH) {
 		return apiError('Invalid parameters', 400);
 	}
 
+	// Checked before Battle.net, so a hidden character costs no Battle.net
+	// calls. It answers like a missing character, which the calculator
+	// already handles by showing no portrait.
 	try {
-		const token = await getOrRefreshBlizzardAccessToken();
+		if (await hiddenFromVisitor(key, () => sessionUserId(locals))) {
+			return apiError('Character not found', 404);
+		}
+	} catch (error) {
+		return handleApiError(
+			'api/blizzard',
+			error,
+			'Could not load this character. Try again shortly.',
+			503
+		);
+	}
 
+	try {
 		const base = `https://${region}.api.blizzard.com/profile/wow/character/${encodeURIComponent(realmLc)}/${encodeURIComponent(nameLc)}`;
 		const query = `?namespace=profile-${region}&locale=en_US`;
-		const init = { headers: { Authorization: `Bearer ${token}` } };
+		// A 401 (revoked or rotated app token) gets a new token and one more try.
+		const get = (url: string) =>
+			withAppTokenRetry(getOrRefreshBlizzardAccessToken, (token) =>
+				fetchWithTimeout(
+					url,
+					{ headers: { Authorization: `Bearer ${token}` } },
+					BLIZZARD_TIMEOUT_MS
+				)
+			);
 
 		const [summaryResponse, mediaResponse] = await Promise.all([
-			fetchWithTimeout(`${base}${query}`, init, BLIZZARD_TIMEOUT_MS),
+			get(`${base}${query}`),
 			// A failed media call must not lose the summary.
-			fetchWithTimeout(`${base}/character-media${query}`, init, BLIZZARD_TIMEOUT_MS).catch(
-				() => null
-			)
+			get(`${base}/character-media${query}`).catch(() => null)
 		]);
 
 		if (!summaryResponse.ok) {

@@ -63,7 +63,11 @@ export interface LeaderboardEntry {
 	className: string | null;
 	specName: string | null;
 	score: number;
-	/** Score gained this week, when recorded and above zero. */
+	/**
+	 * Score gained this week, when recorded and at least 1 once rounded. A gain
+	 * under 0.5 (a rescore, say) would show as "+0" on the page and in the
+	 * Discord post, so it counts as no gain.
+	 */
 	weekGain: number | null;
 	/**
 	 * When the gain counts from, if not from the reset: the member was first
@@ -119,7 +123,7 @@ export function buildGuildView(
 		if (m.score !== null && m.score > 0) {
 			const gain = m.week ? round1(m.week.endScore - m.week.baselineScore) : null;
 			const timed = (m.runs ?? []).filter((r) => r.num_keystone_upgrades > 0);
-			const weekGain = gain !== null && gain > 0 ? gain : null;
+			const weekGain = gain !== null && Math.round(gain) >= 1 ? gain : null;
 			leaderboard.push({
 				key,
 				href,

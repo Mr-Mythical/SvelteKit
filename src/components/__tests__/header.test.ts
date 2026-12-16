@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { page } from '$app/state';
 import Header from '../layout/header.svelte';
 
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
@@ -11,6 +12,7 @@ describe('Header', () => {
 
 	afterEach(() => {
 		document.body.innerHTML = '';
+		(page as unknown as { data: Record<string, unknown> }).data = {};
 	});
 
 	it('closes the phone menu on Escape and returns focus to its button', async () => {
@@ -74,5 +76,13 @@ describe('Header', () => {
 		render(Header);
 		const button = screen.getByRole('button', { name: 'Dark theme' });
 		expect(button.getAttribute('aria-pressed')).toMatch(/^(true|false)$/);
+	});
+
+	it('shows the profile menu with the BattleTag Auth.js keeps in user.name', () => {
+		(page as unknown as { data: Record<string, unknown> }).data = {
+			session: { user: { name: 'Tester#1234' }, expires: '2999-01-01T00:00:00.000Z' }
+		};
+		render(Header);
+		expect(screen.getByRole('button', { name: 'Your profile: Tester#1234' })).toBeInTheDocument();
 	});
 });

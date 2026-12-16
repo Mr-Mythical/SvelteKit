@@ -3,6 +3,8 @@
 	 * Weekly Mythic+ score as a small line chart (plain SVG, renders on the
 	 * server). Each point is the last score recorded in that week.
 	 */
+	import { shortDate } from '$lib/ui/dates';
+
 	interface Props {
 		weeks: { weekStart: string; score: number }[];
 		/** Optional target drawn as a dashed line, e.g. the next milestone. */
@@ -29,9 +31,24 @@
 		return { min: Math.max(0, min - pad), max: max + pad };
 	});
 
+	/**
+	 * Where each point sits across the chart, from 0 to 1. Points are placed by
+	 * date, so a gap of several weeks with no runs shows as a gap rather than
+	 * as one step. Falls back to even spacing if a date does not parse.
+	 */
+	const positions = $derived.by(() => {
+		if (points.length <= 1) return points.map(() => 0);
+		const times = points.map((p) => Date.parse(p.weekStart));
+		const first = times[0];
+		const span = times[times.length - 1] - first;
+		if (times.some((t) => !Number.isFinite(t)) || !(span > 0)) {
+			return points.map((_, i) => i / (points.length - 1));
+		}
+		return times.map((t) => (t - first) / span);
+	});
+
 	function x(i: number): number {
-		if (points.length <= 1) return PAD.left;
-		return PAD.left + (i / (points.length - 1)) * (W - PAD.left - PAD.right);
+		return PAD.left + (positions[i] ?? 0) * (W - PAD.left - PAD.right);
 	}
 
 	function y(score: number): number {
@@ -49,9 +66,8 @@
 		return [min, (min + max) / 2, max].map((v) => Math.round(v / 10) * 10);
 	});
 
-	function label(iso: string): string {
-		return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-	}
+	// en-GB in UTC ('2 Dec'), so the server render and the browser agree.
+	const label = shortDate;
 
 	const summary = $derived(
 		points.length > 0

@@ -28,7 +28,8 @@ export interface BlizzardCharacterSummary {
 		name: string;
 		id: number;
 	};
-	active_spec: {
+	/** Absent for characters that have not picked a specialization yet. */
+	active_spec?: {
 		key: {
 			href: string;
 		};

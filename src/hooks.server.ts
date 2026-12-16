@@ -2,6 +2,7 @@ import { sequence } from '@sveltejs/kit/hooks';
 import { dev } from '$app/environment';
 import { handle as authHandle } from './auth';
 import type { Handle } from '@sveltejs/kit';
+import type { Session } from '@auth/core/types';
 
 /** Battle.net OAuth authorize/token hosts (form POSTs + redirects). Wildcards alone are unreliable in form-action. */
 const BATTLE_NET_FORM_ACTIONS = [
@@ -87,7 +88,37 @@ async function handleAuth({ event, resolve }: Parameters<Handle>[0]) {
 	if (typeof authHandle !== 'function') {
 		return resolve(event);
 	}
-	return authHandle({ event, resolve });
+	return authHandle({
+		event,
+		resolve: (next, options) => {
+			shareSessionLookup(next.locals);
+			return resolve(next, options);
+		}
+	});
+}
+
+/**
+ * Makes every `locals.auth()` and `locals.getSession()` call of one request
+ * share a single lookup. Auth.js keeps sessions in the database, so each call
+ * is a query (and a profile touch in the session callback), and the root
+ * layout, a page's load and an endpoint can each ask in the same request.
+ * Runs after Auth.js has set both functions and before any load or endpoint
+ * calls them. A lookup that fails is shared too, so an outage costs one query
+ * per request, not one per caller.
+ */
+export function shareSessionLookup(locals: App.Locals): void {
+	const auth = locals.auth;
+	const getSession = locals.getSession;
+	if (auth) locals.auth = once(auth);
+	if (getSession) {
+		// Auth.js makes getSession the same function as auth; keep them one lookup.
+		locals.getSession = getSession === auth ? locals.auth : once(getSession);
+	}
+}
+
+function once(lookup: () => Promise<Session | null>): () => Promise<Session | null> {
+	let pending: Promise<Session | null> | undefined;
+	return () => (pending ??= lookup());
 }
 
 // Security first, so it also wraps the responses Auth.js answers itself

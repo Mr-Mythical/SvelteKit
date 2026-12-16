@@ -92,6 +92,7 @@
 
 	{#each jsonLdBlocks as block (block.key)}
 		<!-- block.json comes from serializeJsonLd, which escapes '<', so text in it cannot close the tag. -->
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -- block.json is escaped by serializeJsonLd -->
 		{@html `<script type="application/ld+json">${block.json}</script>`}
 	{/each}
 </svelte:head>

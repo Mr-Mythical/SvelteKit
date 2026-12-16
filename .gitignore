@@ -9,6 +9,9 @@
 # they hold database URLs and secrets.
 /.env
 /.env.*
+# Templates that document the variables hold no secrets and stay tracked.
+!/.env.example
+!/.env.test
 /.dev.vars
 /.wrangler
 /.desloppify

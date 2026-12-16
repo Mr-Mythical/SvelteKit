@@ -7,9 +7,7 @@
  */
 
 import {
-	buildComboCountParts,
 	buildLoadoutSearchPlan,
-	countLoadoutCombinations,
 	LoadoutSearchControl,
 	searchBestBagLoadoutCooperative,
 	type LoadoutSearchOpts,
@@ -68,9 +66,7 @@ let disposeGeneration = 0;
 const activeControls = new Set<LoadoutSearchControl>();
 
 type PendingEntry = {
-	resolve: (
-		value: LoadoutSearchOutcome | { type: 'ready' } | { type: 'count'; count: number }
-	) => void;
+	resolve: (value: LoadoutSearchOutcome | { type: 'ready' }) => void;
 	reject: (reason?: unknown) => void;
 	onProgress?: (progress: LoadoutSearchProgress) => void;
 };
@@ -97,8 +93,6 @@ function attachWorkerHandlers(w: Worker): void {
 			entry.resolve({ type: 'ready' });
 		} else if (msg.type === 'result') {
 			entry.resolve({ result: msg.result, source: 'worker', workers: 1 });
-		} else if (msg.type === 'countResult') {
-			entry.resolve({ type: 'count', count: msg.count });
 		} else {
 			entry.reject(new Error(msg.error));
 		}
@@ -480,23 +474,6 @@ async function runSearch(
 	} finally {
 		unsubControl?.();
 	}
-}
-
-/**
- * Combo count (formula/DP, addon-parity). Sync and cheap — Worker only if needed
- * for the rare shared-key DFS fallback on a huge pool.
- */
-export async function countLoadoutCombosAsync(
-	state: CharacterState,
-	opts?: { itemDb?: ItemDbJson | null; signal?: AbortSignal }
-): Promise<number> {
-	if (opts?.signal?.aborted) {
-		throw new DOMException('Aborted', 'AbortError');
-	}
-	const prepared = prepareStateWithUsability(state, opts?.itemDb);
-	const parts = buildComboCountParts(prepared, { itemDb: opts?.itemDb });
-	if (!parts) return 0;
-	return countLoadoutCombinations(parts.slotCandidates, parts.weaponPairs, parts.tierRules);
 }
 
 /** Terminate the shared pool and stop every running search (tests / page teardown). */

@@ -58,8 +58,11 @@ const state = (cursor: number, board = 0, extra: object = {}) => ({
 	cursor,
 	board,
 	updatedAt: now,
+	dungeons: null,
 	...extra
 });
+const INDEX_3 = '/data/wow/connected-realm/3/mythic-leaderboard/index';
+const realm3Dungeons = { dungeons: { realmId: 3, ids: [9, 10] } };
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -90,7 +93,8 @@ describe('crawlLeaderboards', () => {
 		const get = gameData();
 		const first = await crawlLeaderboards('eu', get, limits(1), now);
 		expect(first).toMatchObject({ realmsDone: 2, boards: 1, remaining: true });
-		expect(db.saveCollectorState).toHaveBeenLastCalledWith('eu', state(2, 1));
+		// The realm's dungeon list is stored with the position.
+		expect(db.saveCollectorState).toHaveBeenLastCalledWith('eu', state(2, 1, realm3Dungeons));
 		expect(get).toHaveBeenCalledWith('/data/wow/connected-realm/3/mythic-leaderboard/9/period/50');
 
 		db.getCollectorState.mockResolvedValue(state(2, 1));
@@ -98,6 +102,25 @@ describe('crawlLeaderboards', () => {
 		expect(second).toMatchObject({ realmsDone: 3, boards: 1 });
 		expect(db.saveCollectorState).toHaveBeenLastCalledWith('eu', state(3, 0));
 		expect(get).toHaveBeenCalledWith('/data/wow/connected-realm/3/mythic-leaderboard/10/period/50');
+	});
+
+	it('reuses the stored dungeon list when it continues the same realm', async () => {
+		db.getCollectorState.mockResolvedValue(state(2, 1, realm3Dungeons));
+		const get = gameData();
+		const progress = await crawlLeaderboards('eu', get, limits(1), now);
+		expect(progress).toMatchObject({ realmsDone: 3, boards: 1 });
+		expect(get).not.toHaveBeenCalledWith(INDEX_3);
+		expect(get).toHaveBeenCalledWith('/data/wow/connected-realm/3/mythic-leaderboard/10/period/50');
+		// Realm 4 is next: realm 3's list is no use to it.
+		expect(db.saveCollectorState).toHaveBeenLastCalledWith('eu', state(3, 0));
+	});
+
+	it('reads the dungeon list once for a realm it moves to, not a stored list of another', async () => {
+		db.getCollectorState.mockResolvedValue(state(2, 0, { dungeons: { realmId: 2, ids: [9] } }));
+		const get = gameData();
+		await crawlLeaderboards('eu', get, limits(2), now);
+		expect(get.mock.calls.filter(([path]) => path === INDEX_3)).toHaveLength(1);
+		expect(db.saveCollectorState).toHaveBeenLastCalledWith('eu', state(3, 0));
 	});
 
 	it('reads older rows without a board position from the start of the realm', async () => {
@@ -215,6 +238,24 @@ describe('refreshKnownScores', () => {
 			found: 1,
 			failed: 1,
 			status: 'pending',
+			remaining: true
+		});
+	});
+
+	it('stops the batch at the first rate-limited lookup and leaves the rest due', async () => {
+		db.charactersDueScore.mockResolvedValue(keys);
+		const lookups = source({ a: 429, b: 200, c: 200 }, { b: 2800, c: 2700 });
+		const progress = await refreshKnownScores('eu', lookups, 3, now);
+		expect(lookups.lookup).toHaveBeenCalledTimes(1);
+		expect(db.setKnownScore).not.toHaveBeenCalled();
+		// Only the refused character moves back; the others were not asked.
+		expect(db.deferKnownScore).toHaveBeenCalledTimes(1);
+		expect(db.deferKnownScore).toHaveBeenCalledWith(keys[0], expect.any(Date));
+		expect(progress).toEqual({
+			checked: 0,
+			found: 0,
+			failed: 1,
+			status: 'stalled',
 			remaining: true
 		});
 	});

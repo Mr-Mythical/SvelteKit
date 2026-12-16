@@ -37,31 +37,29 @@
 		<h2 class="mt-4 mb-4 text-xl font-bold">Cookies We Set</h2>
 		<p>
 			Mr. Mythical sets only the cookies it needs to work. None of them is used for ads or to follow
-			you around the web. On the live site the sign-in cookies' names start with <code
-				>__Secure-</code
-			>
-			or
-			<code>__Host-</code>, which tells the browser to send them only over a secure connection.
+			you around the web. The sign-in cookies' names start with <code>__Secure-</code> or
+			<code>__Host-</code>, which tells the browser to accept them only from a secure connection to
+			this site, so no other site or insecure page can set or replace them.
 		</p>
 		<ul class="mt-2 ml-6 list-disc space-y-2">
 			<li>
-				<strong>Sign-in protection</strong> (<code>authjs.csrf-token</code> and
-				<code>authjs.callback-url</code>): set by our sign-in system on your first visit, whether or
-				not you sign in. One holds a random token that stops other sites from submitting the sign-in
-				form for you, the other the page to come back to after signing in. They last until you close
-				your browser.
+				<strong>Sign-in protection</strong> (<code>__Host-authjs.csrf-token</code> and
+				<code>__Secure-authjs.callback-url</code>): set by our sign-in system on your first visit,
+				whether or not you sign in. One holds a random token that stops other sites from submitting
+				the sign-in form for you, the other the page to come back to after signing in. They last
+				until you close your browser.
 			</li>
 			<li>
-				<strong>Sign-in session</strong> (<code>authjs.session-token</code>): set when you sign in
-				with Battle.net, so you stay signed in. It lasts 30 days from your last visit and is deleted
-				when you sign out.
+				<strong>Sign-in session</strong> (<code>__Secure-authjs.session-token</code>): set when you
+				sign in with Battle.net, so you stay signed in. It lasts 30 days from your last visit and is
+				deleted when you sign out.
 			</li>
 			<li>
-				<strong>Battle.net sign-in checks</strong> (<code>authjs.pkce.code_verifier</code>,
-				<code>authjs.state</code> and <code>authjs.nonce</code>): set while you sign in, so the
-				answer from Battle.net can be checked. They are removed once the sign-in finishes; if it is
-				never finished, the first two expire after 15 minutes and the last when you close your
-				browser.
+				<strong>Battle.net sign-in checks</strong> (<code>__Secure-authjs.pkce.code_verifier</code>,
+				<code>__Secure-authjs.state</code>
+				and <code>__Secure-authjs.nonce</code>): set while you sign in, so the answer from
+				Battle.net can be checked. They are removed once the sign-in finishes; if it is never
+				finished, they expire after 15 minutes.
 			</li>
 			<li>
 				<strong>Patreon connection check</strong> (<code>patreon_oauth_state</code>): set while you
@@ -71,13 +69,13 @@
 		</ul>
 		<p class="mt-4">
 			The site also keeps a few things in your browser's local storage, which is never sent to us on
-			its own: your light or dark theme choice, a copy of raid chart data for up to a day so boss
-			charts load faster, the crest counts and addon export you enter on a character page, and,
-			while you are signed in and our server cannot be reached, a copy of your recent characters and
-			reports.
+			its own: your light or dark theme choice, a copy of raid chart data for up to a day and of
+			public log search results for ten minutes, so boss charts and log searches load faster, the
+			crest counts and addon export you enter on a character page, and, while you are signed in and
+			our server cannot be reached, a copy of your recent characters and reports.
 		</p>
 		<p class="mt-4">
-			The anonymous daily totals of page views and clicks described in our
+			The anonymous daily usage totals described in our
 			<a class="text-link font-semibold" href={resolve('/privacy')}>Privacy Policy</a> use no cookie.
 		</p>
 
@@ -91,7 +89,7 @@
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">Managing Cookies</h2>
 		<p>
-			You can turn off personalized ads on
+			You can turn off personalised ads on
 			<a
 				class="text-link font-semibold"
 				href="https://adssettings.google.com"

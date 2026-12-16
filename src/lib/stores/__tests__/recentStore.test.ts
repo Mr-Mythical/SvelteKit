@@ -144,7 +144,7 @@ describe('blocked site data', () => {
 			fetchMock.mockResolvedValue(json({}, 503));
 			const store = makeStore();
 			await expect(store.init()).resolves.toBeNull();
-			await expect(store.add({ id: 'a' })).resolves.toBeUndefined();
+			await expect(store.add({ id: 'a' })).resolves.toEqual({ status: 'unavailable' });
 			expect(() => store.clear()).not.toThrow();
 			expect(get(store)).toEqual([]);
 		} finally {
@@ -169,7 +169,7 @@ describe('adding to the list', () => {
 		fetchMock.mockResolvedValue(json({}, 401));
 		const store = makeStore();
 
-		await store.add({ id: 'a' });
+		expect(await store.add({ id: 'a' })).toEqual({ status: 'unauthorized' });
 		expect(localStorage.getItem(KEY)).toBeNull();
 		expect(get(store)).toEqual([]);
 	});
@@ -180,12 +180,34 @@ describe('adding to the list', () => {
 		await store.init();
 
 		fetchMock.mockResolvedValueOnce(json({ error: 'Only endgame characters can be saved' }, 422));
-		await store.add({ id: 'low-level' });
+		// The server's reason comes back, so the page can say why.
+		expect(await store.add({ id: 'low-level' })).toEqual({
+			status: 'rejected',
+			message: 'Only endgame characters can be saved'
+		});
 
 		expect(localStorage.getItem(KEY)).toBeNull();
 		expect(get(store)).toEqual([{ id: 'kept' }]);
 		expect(get(store.source)).toBe('api');
 		expect(console.error).not.toHaveBeenCalled();
+	});
+
+	it('answers a refusal without a reason when the server gave none', async () => {
+		fetchMock.mockResolvedValueOnce(new Response('bad', { status: 400 }));
+		const store = makeStore();
+		expect(await store.add({ id: 'x' })).toEqual({ status: 'rejected' });
+	});
+
+	it('says the add was saved by the API, or kept locally during an outage', async () => {
+		fetchMock
+			.mockResolvedValueOnce(new Response(null, { status: 201 }))
+			.mockResolvedValueOnce(json([{ id: 'new' }]));
+		const store = makeStore();
+		expect(await store.add({ id: 'new' })).toEqual({ status: 'ok' });
+
+		fetchMock.mockResolvedValue(json({}, 503));
+		expect(await store.add({ id: 'later' })).toEqual({ status: 'unavailable' });
+		expect(stored()[0]).toEqual({ id: 'later' });
 	});
 
 	it('keeps the item locally while the API is down, newest first and capped', async () => {
@@ -224,7 +246,7 @@ describe('adding to the list', () => {
 		fetchMock.mockResolvedValue(json({}, 500));
 		const store = makeStore();
 
-		await expect(store.add({ id: 'a' })).resolves.toBeUndefined();
+		await expect(store.add({ id: 'a' })).resolves.toEqual({ status: 'unavailable' });
 	});
 });
 
@@ -278,6 +300,26 @@ describe('the real lists', () => {
 		expect(RECENT_CHARACTERS_MAX).toBe(6);
 
 		recentCharacters.clear();
+		recentReports.clear();
+		expect(localStorage.getItem('recentCharacters')).toBeNull();
+		expect(localStorage.getItem('recentReports')).toBeNull();
+	});
+
+	it('stores a report with no owner under "Unknown"', async () => {
+		const { recentReports } = await import('../recentReports');
+		fetchMock.mockResolvedValue(json({}, 503));
+
+		await recentReports.addReport('NoOwner1', 'Raid night', undefined, null);
+		await recentReports.addReport('NoOwner2', 'Raid night', undefined, { name: '' });
+
+		const kept = JSON.parse(localStorage.getItem('recentReports')!);
+		expect(kept.map((report: { owner: unknown }) => report.owner)).toEqual([
+			{ name: 'Unknown' },
+			{ name: 'Unknown' }
+		]);
+		const posted = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+		expect(posted.owner).toEqual({ name: 'Unknown' });
+
 		recentReports.clear();
 		expect(localStorage.getItem('recentCharacters')).toBeNull();
 		expect(localStorage.getItem('recentReports')).toBeNull();

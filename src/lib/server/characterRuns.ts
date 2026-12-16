@@ -36,22 +36,36 @@ export interface SeasonCheck {
 	result: SeasonLookup;
 }
 
+export interface LookupOptions {
+	/**
+	 * Caps Battle.net's retries after a 429 or 503 (see blizzardReader). A
+	 * batch job that counts its subrequests passes 0, so each request is one
+	 * subrequest, and tries the character again on a later call.
+	 */
+	maxRetries?: number;
+}
+
+function readerOptions(options: LookupOptions): { maxRetries?: number } {
+	return options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries };
+}
+
 /** The current season's profile of a character; `error` when Battle.net fails. */
 export async function lookupCharacterSeason(
 	region: string,
 	realm: string,
-	name: string
+	name: string,
+	options: LookupOptions = {}
 ): Promise<SeasonCheck> {
 	if (!isTitleRegion(region)) return { season: null, result: { status: 'none' } };
 	let season: CurrentSeason | null;
 	try {
-		season = await currentSeason(region, blizzardReader(region, 'dynamic'));
+		season = await currentSeason(region, blizzardReader(region, 'dynamic', readerOptions(options)));
 	} catch {
 		return { season: null, result: { status: 'error' } };
 	}
 	if (!season) return { season: null, result: { status: 'error' } };
 	const result = await lookupSeasonProfile(
-		blizzardReader(region, 'profile'),
+		blizzardReader(region, 'profile', readerOptions(options)),
 		realmSlug(realm),
 		name.trim(),
 		season.id
@@ -73,12 +87,13 @@ export interface CharacterSummary {
 export async function lookupCharacterSummary(
 	region: string,
 	realm: string,
-	name: string
+	name: string,
+	options: LookupOptions = {}
 ): Promise<CharacterSummary | null> {
 	if (!isTitleRegion(region)) return null;
 	const realmPart = encodeURIComponent(realmSlug(realm));
 	const namePart = encodeURIComponent(name.trim().toLowerCase());
-	const read = blizzardReader(region, 'profile');
+	const read = blizzardReader(region, 'profile', readerOptions(options));
 	const json = await read(`/profile/wow/character/${realmPart}/${namePart}`);
 	if (!json || typeof json !== 'object') return null;
 	const root = json as { name?: unknown; character_class?: { name?: unknown } };
@@ -157,6 +172,7 @@ export function newerCopy(a: RunsCopy | null, b: RunsCopy | null): RunsCopy | nu
  * runs, once Battle.net confirms the character exists; it is stored with
  * no score, as guild lookups store it. `none` means there is no such
  * character, and nothing is stored, so a misspelt name isn't kept.
+ * `maxRetries` is passed to every Battle.net read (see LookupOptions).
  */
 export async function checkCharacter(
 	key: CharacterKey,
@@ -167,12 +183,13 @@ export async function checkCharacter(
 		previous?: RunsCopy | null;
 		db?: UserDb;
 		now?: Date;
-	} = {}
+	} & LookupOptions = {}
 ): Promise<SeasonLookup> {
 	const now = opts.now ?? new Date();
 	const db = opts.db ?? getUserDb();
+	const lookupOptions: LookupOptions = { maxRetries: opts.maxRetries };
 	const [{ season, result }, stored] = await Promise.all([
-		lookupCharacterSeason(key.region, key.realm, key.name),
+		lookupCharacterSeason(key.region, key.realm, key.name, lookupOptions),
 		getStoredRuns(key, db).catch(() => null)
 	]);
 	if (result.status === 'error') return result;
@@ -180,7 +197,7 @@ export async function checkCharacter(
 	let summary: CharacterSummary | null = null;
 	if (!profile) {
 		try {
-			summary = await lookupCharacterSummary(key.region, key.realm, key.name);
+			summary = await lookupCharacterSummary(key.region, key.realm, key.name, lookupOptions);
 		} catch {
 			return { status: 'error' };
 		}

@@ -62,13 +62,13 @@ describe('extendDescription', () => {
 
 describe('character pages', () => {
 	it('keep the title within 60 characters, dropping the brand when it has to', () => {
-		expect(characterSeoTitle('Rooiben', 'Sylvanas', 'eu')).toBe(
-			'Rooiben (Sylvanas EU) Mythic+ Score | Mr. Mythical'
+		expect(characterSeoTitle('Testpally', 'Sylvanas', 'eu')).toBe(
+			'Testpally (Sylvanas EU) Mythic+ Score | Mr. Mythical'
 		);
 		const long = characterSeoTitle('Twelveletter', 'The Sha’tar and Friends', 'eu');
 		expect(long).not.toContain('Mr. Mythical');
 		for (const [name, realm] of [
-			['Yuuarrow', 'Emerald Dream'],
+			['Testhunter', 'Emerald Dream'],
 			['Xx', 'Hyjal'],
 			['Twelveletter', 'Burning Legion'],
 			['Twelveletter', "Pozzo dell'Eternità"]
@@ -81,15 +81,15 @@ describe('character pages', () => {
 
 	it('describe a character with a score, its next key and what else the page shows', () => {
 		const description = characterSeoDescription({
-			name: 'Rooiben',
+			name: 'Testpally',
 			spec: 'Holy Paladin',
 			realm: 'Sylvanas',
 			region: 'EU',
-			score: 4409.4,
+			score: 3512.4,
 			next: { dungeon: 'Altar of Fangs', level: 26, gain: 28.2 }
 		});
 		expect(description).toBe(
-			'Rooiben, Holy Paladin on Sylvanas (EU): 4409 Mythic+ score. Next: Altar of Fangs +26 for +28 score. Plus the best gear upgrade to farm and raid progress.'
+			'Testpally, Holy Paladin on Sylvanas (EU): 3512 Mythic+ score. Next: Altar of Fangs +26 for +28 score. Plus the best gear upgrade to farm and raid progress.'
 		);
 	});
 
@@ -133,14 +133,14 @@ describe('character pages', () => {
 
 	it('shorten the list of what a page without runs shows when the realm is long', () => {
 		const short = characterSeoDescription({
-			name: 'Rooiben',
+			name: 'Testpally',
 			spec: 'Holy Paladin',
 			realm: 'Sylvanas',
 			region: 'eu',
 			score: null
 		});
 		expect(short).toBe(
-			'Rooiben, Holy Paladin on Sylvanas (EU): Mythic+ plan, gear upgrades to farm, missing enchants and gems, and raid progress on one page.'
+			'Testpally, Holy Paladin on Sylvanas (EU): Mythic+ plan, gear upgrades to farm, missing enchants and gems, and raid progress on one page.'
 		);
 		const long = characterSeoDescription({
 			name: 'Twelveletter',
@@ -156,9 +156,9 @@ describe('character pages', () => {
 
 	it('keep a gradient share title within 60 characters, dropping the brand, then the realm', () => {
 		expect(
-			characterGradientSeo({ name: 'Rooiben', realm: 'Sylvanas', region: 'eu', characters: 4 })
+			characterGradientSeo({ name: 'Testpally', realm: 'Sylvanas', region: 'eu', characters: 4 })
 				.title
-		).toBe("Rooiben's Mythic+ gradient (Sylvanas EU) | Mr. Mythical");
+		).toBe("Testpally's Mythic+ gradient (Sylvanas EU) | Mr. Mythical");
 		const noBrand = characterGradientSeo({
 			name: 'Twelveletter',
 			realm: 'Burning Legion',
@@ -229,6 +229,16 @@ describe('score landings', () => {
 describe('page copy', () => {
 	it('does not say the same thing twice on the gearing page', () => {
 		expect(PAGE_SEO.gearing.description).not.toMatch(/immediately|at once/);
+	});
+
+	it('describes the raid boss index without tying it to one raid or one moment', () => {
+		const { title, description } = PAGE_SEO.raidBoss;
+		for (const text of [title, description]) {
+			expect(text).not.toMatch(/Venomous Abyss|Ula'tek|\blive\b|\bnow\b|PTR/);
+		}
+		expect(description).toMatch(/Heroic and Mythic/);
+		expect(description.length).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
+		expect(description.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
 	});
 
 	it('names /gearing as the menu does', () => {

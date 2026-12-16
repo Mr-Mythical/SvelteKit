@@ -19,6 +19,7 @@
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { initUsageTracking, track, trackArrival } from '$lib/analytics/client';
 	import { isNewPageview } from '$lib/analytics/pageview';
 	import { loadMissingScoreTiers } from '$lib/ui/scoreTiers.svelte';
@@ -27,6 +28,11 @@
 	import ContentShowcase from '../components/layout/contentShowcase.svelte';
 	/** @type {{children?: import('svelte').Snippet, data: import('./$types').LayoutData}} */
 	let { children, data } = $props();
+
+	// Ads are off for supporters, and on pages whose load returns `noAds`:
+	// /discord/link carries a one-time link code in its URL, and the ad script
+	// sends the page URL to Google.
+	let showAds = $derived(!data.supporter && !page.data.noAds);
 
 	onMount(() => {
 		initUsageTracking();
@@ -39,8 +45,8 @@
 </script>
 
 <svelte:head>
-	<!-- Ads are not loaded for supporters. -->
-	{#if !data.supporter}
+	<!-- Ads are not loaded for supporters, or on pages that opt out with noAds. -->
+	{#if showAds}
 		<script
 			async
 			src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6044815477043049"
@@ -57,7 +63,7 @@
 
 <ModeWatcher />
 <Header />
-{#if !data.supporter}
+{#if showAds}
 	<ContentShowcase />
 {/if}
 

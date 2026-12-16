@@ -366,7 +366,8 @@ existing pattern your endpoint fits — don't invent a fourth.
 3. **RPC (`<verb>-<noun>`)** — reserved for action-shaped endpoints that
    compute or trigger something (not a CRUD-style read). Used sparingly.
    - Examples: `calculate-runs` (computes a key plan from a target score),
-     `browse-logs` (paginated WCL search bridge with side-effectful caching).
+     `browse-logs` (one page of stored healer compositions, filtered, counted
+     and paged in the database).
 
 ### Rules
 
@@ -400,6 +401,7 @@ shadcn uses) and `src/lib/clientLog.ts`. The current map of folders:
 | `src/lib/data/`         | External-API fetchers and DTO shaping (Warcraft Logs, Blizzard character).                      |
 | `src/lib/db/`           | Drizzle schemas, query helpers, and connection factories.                                       |
 | `src/lib/gearing/`      | The gearing model: item data, the DPS estimator and the loadout search worker.                  |
+| `src/lib/raid/`         | Raid chart data shaping and caches: damage series, death hotspots, fight and chart-data caches. |
 | `src/lib/server/`       | Server-only helpers (`apiResponses`, `logger`, `wclGraphQL`, `requireSession`, `scoreSources`). |
 | `src/lib/stores/`       | Svelte writable stores and their persistence backends (recents).                                |
 | `src/lib/types/`        | Shared TypeScript types and JSON-backed reference data (realms, dungeons).                      |

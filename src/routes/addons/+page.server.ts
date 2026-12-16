@@ -13,7 +13,9 @@ export const load: PageServerLoad = async ({ platform }) => {
 				headline,
 				blurb,
 				features: features.slice(0, 4),
-				links: { curseforge: links.curseforge, wago: links.wago },
+				// GitHub stays for addons not on a store yet: the page links it instead
+				// of calling the addon "coming soon".
+				links: { curseforge: links.curseforge, wago: links.wago, github: links.github },
 				hasValidation: !!hasValidation,
 				ctaLabel,
 				screenshots: screenshots ?? []

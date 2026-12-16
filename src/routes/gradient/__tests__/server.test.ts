@@ -4,11 +4,13 @@ const accountScores = vi.hoisted(() => ({ loadAccountScores: vi.fn() }));
 const accounts = vi.hoisted(() => ({ loadOwnProfile: vi.fn() }));
 const leaderboards = vi.hoisted(() => ({ loadGradientLeaderboard: vi.fn() }));
 const logger = vi.hoisted(() => ({ logServerError: vi.fn() }));
+const seasons = vi.hoisted(() => ({ getScoreTiersWithin: vi.fn() }));
 
 vi.mock('$lib/server/accountScores', () => accountScores);
 vi.mock('$lib/server/account', () => accounts);
 vi.mock('$lib/server/gradientLeaderboard', () => leaderboards);
 vi.mock('$lib/server/logger', () => logger);
+vi.mock('$lib/server/raiderioSeason', () => seasons);
 
 import { load as pageLoad } from '../+page.server';
 import { load as layoutLoad } from '../+layout.server';
@@ -38,6 +40,7 @@ beforeEach(() => {
 	accountScores.loadAccountScores.mockResolvedValue(ACCOUNT);
 	accounts.loadOwnProfile.mockResolvedValue({ public: true, main: null });
 	leaderboards.loadGradientLeaderboard.mockResolvedValue(BOARD);
+	seasons.getScoreTiersWithin.mockResolvedValue(null);
 });
 
 describe('the Gradient Grinder page load', () => {
@@ -78,11 +81,53 @@ describe('the Gradient Grinder layout load', () => {
 	it('loads the leaderboard with the viewer marked', async () => {
 		const event = {
 			parent: async () => ({ session: SESSION, scoreTiers: null }),
+			isDataRequest: false,
+			locals: {},
 			platform: undefined
 		} as unknown as LayoutEvent;
 		expect(await layoutLoad(event)).toEqual({ leaderboard: BOARD });
 		expect(leaderboards.loadGradientLeaderboard).toHaveBeenCalledWith(
 			expect.objectContaining({ bar: null, viewerId: 'u1' })
 		);
+		expect(seasons.getScoreTiersWithin).not.toHaveBeenCalled();
+	});
+
+	it('does not run the root layout on a data request', async () => {
+		const parent = vi.fn(async () => ({ session: SESSION, scoreTiers: null }));
+		const auth = vi.fn(async () => SESSION);
+		const event = {
+			parent,
+			isDataRequest: true,
+			locals: { auth },
+			platform: undefined
+		} as unknown as LayoutEvent;
+		expect(await layoutLoad(event)).toEqual({ leaderboard: BOARD });
+		expect(parent).not.toHaveBeenCalled();
+		expect(auth).toHaveBeenCalledTimes(1);
+		expect(seasons.getScoreTiersWithin).toHaveBeenCalledTimes(1);
+		expect(leaderboards.loadGradientLeaderboard).toHaveBeenCalledWith(
+			expect.objectContaining({ viewerId: 'u1' })
+		);
+	});
+});
+
+describe('moving to the Gradient Grinder from another page', () => {
+	it('looks the session up once for the layout and the page together', async () => {
+		const parent = vi.fn(async () => ({ session: SESSION, scoreTiers: null }));
+		const auth = vi.fn(async () => SESSION);
+		// One request: SvelteKit hands every load the same locals.
+		const locals = { auth };
+		const common = { parent, isDataRequest: true, locals, platform: undefined };
+		await Promise.all([
+			layoutLoad(common as unknown as LayoutEvent),
+			pageLoad({
+				...common,
+				url: new URL('https://mrmythical.com/gradient'),
+				depends: vi.fn()
+			} as unknown as PageEvent)
+		]);
+		expect(parent).not.toHaveBeenCalled();
+		expect(auth).toHaveBeenCalledTimes(1);
+		expect(accountScores.loadAccountScores).toHaveBeenCalledWith('u1');
 	});
 });

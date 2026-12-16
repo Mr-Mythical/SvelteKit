@@ -229,7 +229,7 @@ export function createNaiveSpecPredictor(model: LoadedModel, specKey: string): S
 
 		for (let i = 0; i < n0; i++) {
 			const base = i * 5;
-			let s =
+			const s =
 				bias[i]! +
 				w0[base]! * x0 +
 				w0[base + 1]! * x1 +

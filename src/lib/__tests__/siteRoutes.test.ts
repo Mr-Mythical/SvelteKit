@@ -29,9 +29,11 @@ describe('sitemap routes', () => {
 		expect(route('/addons/gradient-grinder').lastmod >= '2026-12-12').toBe(true);
 	});
 
-	it('do not date the privacy and about pages before their last edits', () => {
-		expect(route('/privacy').lastmod >= '2026-12-08').toBe(true);
-		expect(route('/about').lastmod >= '2026-12-12').toBe(true);
+	it('do not date the policy and about pages before their last edits', () => {
+		// Both policy pages show "Updated: 16-Dec-2026", so the sitemap must not be older.
+		expect(route('/privacy').lastmod >= '2026-12-16').toBe(true);
+		expect(route('/cookie').lastmod >= '2026-12-16').toBe(true);
+		expect(route('/about').lastmod >= '2026-12-16').toBe(true);
 		expect(route('/').lastmod >= '2026-12-12').toBe(true);
 	});
 
@@ -46,6 +48,27 @@ describe('sitemap routes', () => {
 	it("use a boss's own lastmod when it has one", () => {
 		for (const boss of bosses.filter((entry) => entry.lastmod)) {
 			expect(route(bossGuidePath(boss.slug, 'heroic')).lastmod, boss.slug).toBe(boss.lastmod);
+		}
+	});
+
+	it('do not date the Venomous Abyss guides before their 2026-12-16 copy edits', () => {
+		// The guide's "Updated" line and its Article dateModified read this date too.
+		const edited = [
+			'vashnik-the-malignant',
+			'sszorak',
+			'the-twin-fangs',
+			'the-coiled-altar',
+			'ulatek'
+		];
+		for (const slug of edited) {
+			expect(
+				bosses.some((boss) => boss.slug === slug),
+				slug
+			).toBe(true);
+			const heroic = bossGuidePath(slug, 'heroic');
+			expect(route(heroic).lastmod >= '2026-12-16', heroic).toBe(true);
+			const mythic = SITE_ROUTES.find((entry) => entry.path === bossGuidePath(slug, 'mythic'));
+			if (mythic) expect(mythic.lastmod >= '2026-12-16', mythic.path).toBe(true);
 		}
 	});
 });

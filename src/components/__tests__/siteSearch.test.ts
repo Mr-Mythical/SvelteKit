@@ -109,6 +109,43 @@ describe('SiteSearch', () => {
 		expect(goto).not.toHaveBeenCalled();
 	});
 
+	it('forgets a pending Enter when Escape only closes the popup', async () => {
+		const server = controlledFetch();
+		render(SiteSearch);
+		const input = screen.getByRole('combobox');
+		await fireEvent.focus(input);
+		await type(input, 'duskmere');
+		await waitFor(() => expect(server.asked('duskmere')).toBe(true));
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		// One Escape: the popup closes but the text stays.
+		await fireEvent.keyDown(input, { key: 'Escape' });
+		expect((input as HTMLInputElement).value).toBe('duskmere');
+		server.answer('duskmere', ['Duskmere']);
+		// Open the list again to be sure the answer has arrived.
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await waitFor(() => expect(screen.getByRole('option')).toBeInTheDocument());
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('forgets a pending Enter when focus leaves the search', async () => {
+		const server = controlledFetch();
+		const outside = document.createElement('button');
+		document.body.append(outside);
+		render(SiteSearch);
+		const input = screen.getByRole('combobox');
+		await fireEvent.focus(input);
+		await type(input, 'thornhollow');
+		await waitFor(() => expect(server.asked('thornhollow')).toBe(true));
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		await fireEvent.focusOut(input, { relatedTarget: outside });
+		server.answer('thornhollow', ['Thornhollow']);
+		await fireEvent.focus(input);
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await waitFor(() => expect(screen.getByRole('option')).toBeInTheDocument());
+		expect(goto).not.toHaveBeenCalled();
+		outside.remove();
+	});
+
 	it('still takes Enter for a new search after one failed', async () => {
 		const server = controlledFetch();
 		render(SiteSearch);

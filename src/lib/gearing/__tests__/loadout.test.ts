@@ -600,7 +600,9 @@ describe('rankVaultOptions', () => {
 		);
 		const result = rankVaultOptions(model, state);
 		expect(result.rows).toHaveLength(0);
-		expect(result.warnings).toContain('Skipped 1 vault item(s) with no known equipment slot.');
-		expect(result.warnings).toContain('Skipped 1 vault item(s) unusable for this class/spec.');
+		expect(result.warnings).toContain('Skipped 1 Great Vault item with no known equipment slot.');
+		expect(result.warnings).toContain(
+			"Skipped 1 Great Vault item that your class and spec can't use."
+		);
 	});
 });

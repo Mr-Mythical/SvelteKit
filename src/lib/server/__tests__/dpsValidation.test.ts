@@ -131,7 +131,7 @@ function fakePlatform() {
 	const waitUntil = vi.fn();
 	const platform = {
 		caches: { default: { put, match, delete: del } },
-		context: { waitUntil }
+		ctx: { waitUntil }
 	} as unknown as App.Platform;
 	return { platform, store, put, match, del, waitUntil };
 }

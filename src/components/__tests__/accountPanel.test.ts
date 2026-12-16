@@ -3,6 +3,9 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { forgetAccount } from '$lib/account/accountStore.svelte';
 import type { AccountSummary } from '$lib/account/types';
 import AccountPanel from '../layout/accountPanel.svelte';
+import { signOut } from '@auth/sveltekit/client';
+import { recentCharacters } from '$lib/stores/recentCharacters';
+import { recentReports } from '$lib/stores/recentReports';
 
 vi.mock('@auth/sveltekit/client', () => ({ signOut: vi.fn() }));
 
@@ -72,5 +75,20 @@ describe('AccountPanel', () => {
 		serve(summary(), 200);
 		await fireEvent.click(screen.getByRole('button', { name: 'Load from Battle.net' }));
 		await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+	});
+
+	it('clears both recent lists, offline copies included, on sign-out', async () => {
+		serve(summary());
+		const clearCharacters = vi.spyOn(recentCharacters, 'clear');
+		const clearReports = vi.spyOn(recentReports, 'clear');
+		render(AccountPanel, { battletag: 'Tester#1234', supporter: false });
+
+		await fireEvent.click(await screen.findByRole('button', { name: /Sign out/ }));
+
+		expect(clearCharacters).toHaveBeenCalledTimes(1);
+		expect(clearReports).toHaveBeenCalledTimes(1);
+		expect(signOut).toHaveBeenCalled();
+		clearCharacters.mockRestore();
+		clearReports.mockRestore();
 	});
 });

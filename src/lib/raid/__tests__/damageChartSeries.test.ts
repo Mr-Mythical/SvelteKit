@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Player, Series } from '$lib/types/apiTypes';
+import type { BossAbilityGroup } from '$lib/ui/abilityMetadata';
 import {
+	bucketByIndex,
 	buildChartSeries,
+	enabledBossAbilityIds,
 	extractSeriesTimeline,
 	getSpecAbilityName,
 	healerIconOffsets,
+	indexBossAbilityGroups,
 	pickTimelineSeries,
-	toggleHiddenHealer
+	toggleHiddenHealer,
+	toggleHiddenLabel
 } from '../damageChartSeries';
 
 function series(overrides: Partial<Series>): Series {
@@ -109,5 +114,39 @@ describe('damage chart series', () => {
 		]);
 		expect(offsets.get(3)).toBe(20);
 		expect(offsets.get(2)).toBe(50);
+	});
+
+	it('hides and shows a non-healer line by label', () => {
+		const hidden = toggleHiddenLabel(new Set(), 'Damage Taken');
+		expect([...hidden]).toEqual(['Damage Taken']);
+		expect([...toggleHiddenLabel(hidden, 'Damage Taken')]).toEqual([]);
+	});
+
+	it('groups events by the chart point they fall on', () => {
+		const buckets = bucketByIndex(
+			[{ timestamp: 1000 }, { timestamp: 1400 }, { timestamp: 3000 }],
+			(timestamp) => Math.round(timestamp / 1000)
+		);
+		expect(buckets.get(1)).toHaveLength(2);
+		expect(buckets.get(3)).toHaveLength(1);
+		expect(buckets.has(2)).toBe(false);
+	});
+
+	it('maps boss ability ids to groups and lists the ticked ones', () => {
+		const group = (key: string, ids: number[]): BossAbilityGroup => ({
+			key,
+			name: key,
+			primaryId: ids[0],
+			ids,
+			defaultVisible: true
+		});
+		const groups = [group('slam', [1, 2]), group('wave', [2, 3])];
+
+		const byId = indexBossAbilityGroups(groups);
+		expect(byId.get(2)?.key).toBe('slam');
+		expect(byId.get(3)?.key).toBe('wave');
+
+		expect([...enabledBossAbilityIds(groups, { slam: false, wave: true })]).toEqual([2, 3]);
+		expect([...enabledBossAbilityIds(groups, {})]).toEqual([]);
 	});
 });

@@ -156,3 +156,45 @@ export function markReminderSent(userId: string, at: Date = new Date()): Promise
 			.where(eq(discordLinks.userId, userId));
 	});
 }
+
+/**
+ * Claim this week's reminder for a user before messaging them: true only for
+ * the call that moved the user past `weekStart`. Two weekly runs that overlap
+ * can both read the same user as due, and only one of them should send.
+ */
+export function claimReminder(userId: string, weekStart: Date, at: Date): Promise<boolean> {
+	return dbOperation('claimReminder', async () => {
+		const rows = await getUserDb()
+			.update(discordLinks)
+			.set({ lastReminderAt: at })
+			.where(
+				and(
+					eq(discordLinks.userId, userId),
+					or(isNull(discordLinks.lastReminderAt), lt(discordLinks.lastReminderAt, weekStart))
+				)
+			)
+			.returning({ userId: discordLinks.userId });
+		return rows.length > 0;
+	});
+}
+
+/**
+ * Give back a claim whose message could not be sent, so the user is due again:
+ * the reminder time goes to just before `weekStart`. Only the claim made at
+ * `claimedAt` is given back; a newer one, from another run, is left alone.
+ * Returns whether the claim was given back.
+ */
+export function releaseReminder(
+	userId: string,
+	weekStart: Date,
+	claimedAt: Date
+): Promise<boolean> {
+	return dbOperation('releaseReminder', async () => {
+		const rows = await getUserDb()
+			.update(discordLinks)
+			.set({ lastReminderAt: new Date(weekStart.getTime() - 1) })
+			.where(and(eq(discordLinks.userId, userId), eq(discordLinks.lastReminderAt, claimedAt)))
+			.returning({ userId: discordLinks.userId });
+		return rows.length > 0;
+	});
+}

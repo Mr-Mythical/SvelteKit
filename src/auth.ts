@@ -225,4 +225,4 @@ export function authConfig(): SvelteKitAuthConfig {
 	return authRequest;
 }
 
-export const { handle, signIn, signOut } = SvelteKitAuth(async () => authConfig());
+export const { handle } = SvelteKitAuth(async () => authConfig());

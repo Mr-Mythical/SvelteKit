@@ -33,6 +33,10 @@ function profileData(
 		history?: { weekStart: string; score: number }[];
 		runs?: unknown[];
 		refreshDue?: boolean;
+		week?: { gain: number; since: string; fromReset: boolean } | null;
+		mythicPlusUnavailable?: boolean;
+		viewer?: Record<string, unknown>;
+		title?: Record<string, unknown> | null;
 	} = {}
 ) {
 	return {
@@ -51,15 +55,17 @@ function profileData(
 				},
 				score: changes.score ?? 2950,
 				runs: changes.runs ?? [],
-				hasMythicPlus: true,
+				hasMythicPlus: !changes.mythicPlusUnavailable,
+				...(changes.mythicPlusUnavailable ? { mythicPlusUnavailable: true } : {}),
 				raids: null,
 				ranks: null
 			},
 			history: changes.history ?? [],
-			week: null,
+			week: changes.week ?? null,
 			fetchedAt: new Date().toISOString(),
 			refreshDue: changes.refreshDue ?? false,
-			stale: false
+			// The server marks a failed Mythic+ lookup with no stored copy as stale too.
+			stale: changes.mythicPlusUnavailable ?? false
 		},
 		raids: [],
 		viewer: {
@@ -67,11 +73,12 @@ function profileData(
 			owner: false,
 			hidden: false,
 			goal: { id: 1, targetScore: 3000 },
-			discord: null,
-			alts: []
+			discord: { linked: false, reminders: false },
+			alts: [],
+			...changes.viewer
 		},
 		community: { playedWith: [] },
-		title: null,
+		title: changes.title ?? null,
 		supporter: false,
 		account: null,
 		refreshAfterMs: 5 * 60_000
@@ -135,11 +142,115 @@ describe('the score goal on a character page', () => {
 		expect(goalBox().value).toBe('');
 	});
 
+	it('says the goals could not be loaded, and offers nothing to change, when they are unknown', () => {
+		show(profileData('Aldwyn', { viewer: { goal: null, goalUnknown: true } }));
+		expect(screen.getByText('Could not load your goals right now.')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Track goal' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+		expect(screen.queryByRole('spinbutton', { name: 'Target score' })).toBeNull();
+	});
+
+	it('offers to track a goal when there is none', () => {
+		show(profileData('Aldwyn', { viewer: { goal: null } }));
+		expect(screen.getByRole('button', { name: 'Track goal' })).toBeInTheDocument();
+		expect(screen.queryByText('Could not load your goals right now.')).toBeNull();
+	});
+
 	it('counts what is left from the score the header shows', () => {
 		// 2999.6 shows as 3000, so a goal of 3000 is reached.
 		show(profileData('Aldwyn', { score: 2999.6 }));
 		expect(screen.getByText(/· reached/)).toBeInTheDocument();
 		expect(screen.queryByText(/to go/)).toBeNull();
+	});
+});
+
+describe('the Discord row of a character page', () => {
+	it('asks a visitor with no link to run /link', () => {
+		show(profileData('Aldwyn'));
+		expect(screen.getByText(/Get your goals in a weekly Discord message/)).toBeInTheDocument();
+	});
+
+	it('says the link could not be loaded, rather than asking to link, when it is unknown', () => {
+		show(profileData('Aldwyn', { viewer: { discord: null } }));
+		expect(screen.getByText('Could not load your Discord link right now.')).toBeInTheDocument();
+		expect(screen.queryByText(/Get your goals in a weekly Discord message/)).toBeNull();
+	});
+});
+
+describe('a character page whose Mythic+ score Battle.net did not return', () => {
+	it('says the score is missing, not that there are no runs or a saved copy', () => {
+		show(profileData('Aldwyn', { mythicPlusUnavailable: true }));
+		expect(
+			screen.getByText(
+				/Battle\.net did not return the Mythic\+ score just now\. Refresh in a minute\./
+			)
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(/· Battle\.net did not return the Mythic\+ score just now$/)
+		).toBeInTheDocument();
+		expect(screen.queryByText(/No Mythic\+ runs this season yet/)).toBeNull();
+		expect(screen.queryByText(/last saved copy/)).toBeNull();
+	});
+
+	it('lets Refresh ask again at once, as nothing was saved', () => {
+		show(profileData('Aldwyn', { mythicPlusUnavailable: true }));
+		expect(screen.getByRole('button', { name: /Refresh/ })).toBeEnabled();
+	});
+
+	it('still says there are no runs when Battle.net answered that', () => {
+		const data = profileData('Aldwyn');
+		data.profile.data.hasMythicPlus = false;
+		show(data);
+		expect(screen.getByText(/No Mythic\+ runs this season yet/)).toBeInTheDocument();
+	});
+});
+
+describe('the week line in a character page header', () => {
+	const since = new Date(Date.UTC(2026, 11, 2, 9)).toISOString();
+
+	it('writes the gain whole, with the date in the site’s British order', () => {
+		show(profileData('Aldwyn', { week: { gain: 12.6, since, fromReset: false } }));
+		expect(screen.getByText(/\+13\s+since Wed 2 Dec/)).toBeInTheDocument();
+	});
+
+	it('writes a loss with its sign', () => {
+		show(profileData('Aldwyn', { week: { gain: -4.4, since, fromReset: true } }));
+		expect(screen.getByText(/-4\s+this week/)).toHaveClass('week--down');
+	});
+
+	it.each([0, 0.4, -0.4])('leaves the line out for a gain of %s, which would read 0', (gain) => {
+		show(profileData('Aldwyn', { week: { gain, since, fromReset: true } }));
+		expect(screen.queryByText(/this week/)).toBeNull();
+	});
+});
+
+describe('the title line of a character page', () => {
+	const title = {
+		cutoff: 3400.5,
+		inRange: false,
+		projected: null,
+		projectedAt: '',
+		toSeasonEnd: false
+	};
+
+	it('rounds a gap under one up, never saying 0 below while not in range', () => {
+		show(profileData('Aldwyn', { title: { ...title, gap: 0.3, projectedGap: null } }));
+		expect(screen.getByText(/below the season title cutoff/)).toHaveTextContent(/^1 below/);
+	});
+
+	it('rounds the gaps up', () => {
+		show(profileData('Aldwyn', { title: { ...title, gap: 120.2, projectedGap: 40.1 } }));
+		const line = screen.getByText(/below the season title cutoff/);
+		expect(line).toHaveTextContent(/^121 below/);
+		expect(line).toHaveTextContent(/about 41 below where it is heading\./);
+	});
+
+	it('says the score is above where the cutoff is heading when the projected gap is 0', () => {
+		show(profileData('Aldwyn', { title: { ...title, gap: 5, projectedGap: 0 } }));
+		const line = screen.getByText(/below the season title cutoff/);
+		expect(line).toHaveTextContent(/but above where it is heading\./);
+		expect(line).not.toHaveTextContent(/about \d+ below where/);
 	});
 });
 
@@ -178,6 +289,20 @@ describe('the Mythic+ section of a character page', () => {
 			})
 		);
 		expect(screen.getByText(/\+100 a week on average/)).toBeInTheDocument();
+	});
+
+	it('gives no pace under half a point a week, which would read +0', () => {
+		const week = (n: number) => new Date(Date.UTC(2026, 9, 6 + (n - 1) * 7)).toISOString();
+		show(
+			profileData('Aldwyn', {
+				score: 2000.8,
+				history: [
+					{ weekStart: week(1), score: 2000 },
+					{ weekStart: week(3), score: 2000.8 }
+				]
+			})
+		);
+		expect(screen.queryByText(/a week on average/)).toBeNull();
 	});
 
 	it('gives the chest count as text, not as a label on a plain span', () => {

@@ -30,9 +30,13 @@ function row(dungeon: string, level: number, stars: number, score?: number): Run
 }
 
 describe('MAX_PLANNABLE_SCORE', () => {
-	it('is the highest target the planner still lays out', () => {
+	it('is the highest target the calculator pages plan, every dungeon at +29', () => {
 		expect(MAX_PLANNABLE_SCORE).toBe(4960);
 		expect(calculateKeystoneBreakdown(MAX_PLANNABLE_SCORE)).toEqual([{ level: 29, count: 8 }]);
+	});
+
+	it("is the pages' cap, not the planner's: a higher target still gets a plan", () => {
+		expect(calculateKeystoneBreakdown(MAX_PLANNABLE_SCORE + 1).length).toBeGreaterThan(0);
 	});
 });
 

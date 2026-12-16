@@ -5,7 +5,8 @@
  * `DATABASE_USER_URL`. Domain modules stay split for clarity:
  *
  * - This file → raid aggregates (read-mostly; written by WebsiteDataCollection).
- * - `userSchema.ts` → Auth.js accounts/sessions, profiles, recents, characters.
+ * - `userSchema.ts` → everything except the raid aggregates (auth, account data,
+ *   characters, guilds, leaderboards and site lists).
  *
  * Connection factories: `getRaidDb()` / `getUserDb()` both use `DATABASE_USER_URL`
  * (see `connection.ts`). Soft refs (e.g. report codes in `user_recents`) are

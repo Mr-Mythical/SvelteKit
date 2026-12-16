@@ -4,7 +4,7 @@
  * The collector walks every connected realm of a region to find characters.
  */
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
-import { discardBody, fetchWithRateLimit } from './scoreSources';
+import { discardBody, fetchWithRateLimit, withAppTokenRetry } from './scoreSources';
 
 export interface LeaderboardMember {
 	/** Display name as Blizzard returns it. */
@@ -140,13 +140,14 @@ export function blizzardReader(
 	options: { maxRetries?: number } = {}
 ): GameDataGet {
 	return async (path) => {
-		const token = await getOrRefreshBlizzardAccessToken();
 		const sep = path.includes('?') ? '&' : '?';
 		const url = `https://${region}.api.blizzard.com${path}${sep}namespace=${namespace}-${region}&locale=en_US`;
-		const response = await fetchWithRateLimit(
-			url,
-			{ headers: { Authorization: `Bearer ${token}` } },
-			options.maxRetries === undefined ? undefined : { maxRetries: options.maxRetries }
+		const response = await withAppTokenRetry(getOrRefreshBlizzardAccessToken, (token) =>
+			fetchWithRateLimit(
+				url,
+				{ headers: { Authorization: `Bearer ${token}` } },
+				options.maxRetries === undefined ? undefined : { maxRetries: options.maxRetries }
+			)
 		);
 		if (!response.ok) {
 			// Unread bodies keep their connection open until garbage collected.

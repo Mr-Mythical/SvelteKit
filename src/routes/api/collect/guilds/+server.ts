@@ -1,9 +1,10 @@
 import type { RequestHandler } from './$types';
 import { env } from '$env/dynamic/private';
 import { apiError, apiOk } from '$lib/server/apiResponses';
-import { handleApiError } from '$lib/server/logger';
+import { handleApiError, logServerError } from '$lib/server/logger';
 import { hasCronSecret } from '$lib/server/cronAuth';
 import { refreshTrackedGuilds } from '$lib/server/guildService';
+import { deleteExpiredSessions } from '$lib/db/users';
 
 const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 /**
@@ -24,6 +25,11 @@ const MAX_BUDGET = 40;
  * weeks or posted to Discord: rosters older than a day are fetched again, and
  * members not looked up for four hours, or not since the weekly reset, are
  * looked up (see JOB_MEMBER_FRESH_MS). Keep calling while `remaining` is true.
+ *
+ * The call that finishes the US queue also deletes expired sign-in sessions
+ * (Auth.js never deletes a session whose browser does not come back), so
+ * that runs once per scheduled run. Its count is in `sessionsDeleted`; when
+ * it fails, the guild result is still returned and the next run tries again.
  */
 export const POST: RequestHandler = async ({ request, url }) => {
 	const secret = env.COLLECTOR_SECRET;
@@ -38,7 +44,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	);
 
 	try {
-		return apiOk(await refreshTrackedGuilds(region, budget));
+		const result = await refreshTrackedGuilds(region, budget);
+		if (region !== 'us' || result.remaining) return apiOk(result);
+		try {
+			return apiOk({ ...result, sessionsDeleted: await deleteExpiredSessions() });
+		} catch (error) {
+			logServerError('api/collect/guilds', 'expired sessions could not be deleted', error);
+			return apiOk(result);
+		}
 	} catch (error) {
 		return handleApiError('api/collect/guilds', error, 'Guild refresh failed');
 	}

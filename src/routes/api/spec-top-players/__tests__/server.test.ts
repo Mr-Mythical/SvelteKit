@@ -69,6 +69,8 @@ describe('GET /api/spec-top-players', () => {
 			`${BASE}&metric=tps`,
 			'encounterId=abc&specIcon=Paladin-Holy',
 			`${BASE}&difficulty=5x`,
+			`${BASE}&difficulty=0`,
+			'encounterId=0&specIcon=Paladin-Holy',
 			'specIcon=Paladin-Holy'
 		]) {
 			captured.where = null;

@@ -132,6 +132,8 @@ describe('support page recheck', () => {
 		const result = (await act('recheck')) as { isSupporter: boolean; message?: string };
 		expect(result.isSupporter).toBe(false);
 		expect(result.message).toMatch(/no active pledge/);
+		// false can also mean Patreon revoked access, where only reconnecting helps.
+		expect(result.message).toMatch(/disconnect Patreon and connect it again/);
 	});
 
 	it('answers 500 when the check throws', async () => {

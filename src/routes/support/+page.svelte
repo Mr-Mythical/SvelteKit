@@ -90,7 +90,14 @@
 		{#if data.outcome === 'failed'}
 			<p class="note note--error" role="alert">Connecting Patreon did not complete. Try again.</p>
 		{/if}
-		{#if form?.message}<p class="note note--error" role="alert">{form.message}</p>{/if}
+		{#if form?.message}
+			<!-- A recheck that finds no pledge is news, not a failure: it gets a plain status line. -->
+			{#if form && 'rechecked' in form && form.rechecked && !form.isSupporter}
+				<p class="note" role="status">{form.message}</p>
+			{:else}
+				<p class="note note--error" role="alert">{form.message}</p>
+			{/if}
+		{/if}
 
 		{#if isSupporter && data.connected && !form?.disconnected}
 			<p class="status-line">You are a supporter. Ads are off. Thank you.</p>

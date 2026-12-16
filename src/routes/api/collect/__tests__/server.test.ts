@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	crawlLeaderboards: vi.fn(),
 	refreshKnownScores: vi.fn(),
-	refreshTrackedGuilds: vi.fn()
+	refreshTrackedGuilds: vi.fn(),
+	deleteExpiredSessions: vi.fn(),
+	logServerError: vi.fn()
 }));
 vi.mock('$env/dynamic/private', () => ({ env: { COLLECTOR_SECRET: 'test-secret' } }));
 vi.mock('$lib/server/collector', () => ({
@@ -14,9 +16,11 @@ vi.mock('$lib/server/collector', () => ({
 vi.mock('$lib/server/leaderboards', () => ({ blizzardGameData: () => async () => null }));
 vi.mock('$lib/server/scoreSources', () => ({ blizzardScoreSource: { name: 'blizzard' } }));
 vi.mock('$lib/server/guildService', () => ({ refreshTrackedGuilds: mocks.refreshTrackedGuilds }));
+vi.mock('$lib/db/users', () => ({ deleteExpiredSessions: mocks.deleteExpiredSessions }));
 vi.mock('$lib/server/logger', () => ({
 	handleApiError: (_scope: string, _error: unknown, message = 'Internal Server Error.') =>
-		new Response(JSON.stringify({ error: message }), { status: 500 })
+		new Response(JSON.stringify({ error: message }), { status: 500 }),
+	logServerError: mocks.logServerError
 }));
 
 import { POST as leaderboards } from '../leaderboards/+server';
@@ -39,6 +43,7 @@ beforeEach(() => {
 	mocks.crawlLeaderboards.mockResolvedValue({ remaining: false });
 	mocks.refreshKnownScores.mockResolvedValue({ status: 'drained', remaining: false });
 	mocks.refreshTrackedGuilds.mockResolvedValue({ remaining: false });
+	mocks.deleteExpiredSessions.mockResolvedValue(0);
 });
 
 describe('POST /api/collect/leaderboards', () => {
@@ -94,5 +99,32 @@ describe('POST /api/collect/guilds', () => {
 	])('spends the right budget for "%s"', async (query, expected) => {
 		await call(guilds, `/api/collect/guilds?region=eu${query}`);
 		expect(budgetAsked()).toBe(expected);
+	});
+
+	it('deletes expired sessions once a run, on the call that finishes the US queue', async () => {
+		mocks.refreshTrackedGuilds.mockResolvedValue({ guilds: 2, remaining: false });
+		mocks.deleteExpiredSessions.mockResolvedValue(5);
+		const response = await call(guilds, '/api/collect/guilds?region=us');
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ guilds: 2, remaining: false, sessionsDeleted: 5 });
+		expect(mocks.deleteExpiredSessions).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves sessions alone while the US queue has more, and for other regions', async () => {
+		mocks.refreshTrackedGuilds.mockResolvedValue({ remaining: true });
+		await call(guilds, '/api/collect/guilds?region=us');
+		mocks.refreshTrackedGuilds.mockResolvedValue({ remaining: false });
+		const response = await call(guilds, '/api/collect/guilds?region=eu');
+		expect(await response.json()).toEqual({ remaining: false });
+		expect(mocks.deleteExpiredSessions).not.toHaveBeenCalled();
+	});
+
+	it('still returns the guild result when the session delete fails', async () => {
+		mocks.refreshTrackedGuilds.mockResolvedValue({ guilds: 1, remaining: false });
+		mocks.deleteExpiredSessions.mockRejectedValue(new Error('database down'));
+		const response = await call(guilds, '/api/collect/guilds?region=us');
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ guilds: 1, remaining: false });
+		expect(mocks.logServerError).toHaveBeenCalled();
 	});
 });

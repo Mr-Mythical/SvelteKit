@@ -36,6 +36,9 @@
 	}: Props = $props();
 
 	let open = $state(false);
+	// The page's <label for> is found in the DOM, which only exists after
+	// mount, so a $derived (which runs during render) cannot read it.
+	// eslint-disable-next-line svelte/prefer-writable-derived -- needs the mounted DOM
 	let foundLabelId = $state<string | undefined>();
 
 	$effect(() => {

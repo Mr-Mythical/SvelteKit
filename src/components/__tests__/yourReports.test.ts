@@ -36,8 +36,7 @@ function report(index: number, guild: string | null, owner: { name: string } | n
 		title: `Raid night ${index}`,
 		timestamp: 1_765_000_000_000 + index,
 		guild: guild ? { name: guild } : null,
-		owner,
-		sourceCharacter: { name: 'Testchar', realm: 'test-realm', region: 'eu' }
+		owner
 	};
 }
 
@@ -86,13 +85,23 @@ describe('YourReports', () => {
 		expect(screen.getAllByText('By: Unknown')).toHaveLength(2);
 	});
 
+	it("says the list covers the guilds of the player's characters when it is empty", async () => {
+		pageMock.data = { session: { user: { id: 'user-1' } } };
+		fetchMock.mockImplementation(async () => json({ reports: [], guilds: [] }));
+		render(YourReports, { props: { onSelectReport: vi.fn() } });
+
+		expect(
+			await screen.findByText("No recent reports from your characters' guilds.")
+		).toBeInTheDocument();
+	});
+
 	it('says when the character reports could not be loaded', async () => {
 		pageMock.data = { session: { user: { id: 'user-1' } } };
 		fetchMock.mockImplementation(async () => json({ error: 'down' }, 500));
 		render(YourReports, { props: { onSelectReport: vi.fn() } });
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Reports could not be loaded');
-		expect(screen.queryByText(/No reports found/)).not.toBeInTheDocument();
+		expect(screen.queryByText(/characters' guilds/)).not.toBeInTheDocument();
 	});
 
 	it('marks the active guild chip and keeps the chosen filter across a refresh', async () => {

@@ -3,13 +3,19 @@
 	import { VALIDATION_METRIC_COPY } from '$lib/data/validation';
 
 	interface Props {
-		data: ValidationExport;
+		// Only the fields shown here: the page load empties by_spec (the rows come
+		// through `specs`), so this must not read it.
+		data: Pick<ValidationExport, 'overall' | 'checked_label' | 'is_full_run'>;
 		specs: ValidationSpecDisplay[];
 	}
 
 	let { data, specs }: Props = $props();
 
 	const overall = $derived(data.overall);
+
+	function fmtCount(value: number): string {
+		return value.toLocaleString('en-GB');
+	}
 
 	function fmtPct(value: number, digits = 0): string {
 		return `${value.toFixed(digits)}%`;
@@ -36,7 +42,7 @@
 			{#if data.is_full_run}
 				· full run
 			{/if}
-			· {overall.spec_count} specs · {overall.scored_pairs} scored pairs
+			· {overall.spec_count} specs · {fmtCount(overall.scored_pairs)} scored pairs
 		</p>
 	</div>
 
@@ -85,8 +91,8 @@
 							<td>{fmtPct(row.upgrade_size_error_pct, 3)}</td>
 							<td>{fmtPct(row.dps_read_error_pct, 2)}</td>
 							<td class="pairs">
-								{row.n_scored_pairs}{#if row.n_tie_pairs > 0}
-									<span class="ties">+{row.n_tie_pairs} ties</span>
+								{fmtCount(row.n_scored_pairs)}{#if row.n_tie_pairs > 0}
+									<span class="ties">+{fmtCount(row.n_tie_pairs)} ties</span>
 								{/if}
 							</td>
 						</tr>

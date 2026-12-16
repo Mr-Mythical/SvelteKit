@@ -55,27 +55,36 @@ describe('GET /api/gearing/item-icon/[itemId]', () => {
 	it('returns the icon and keeps it in the edge cache under one key per item', async () => {
 		const id = freshId();
 		fetchMock.mockResolvedValue(
-			new Response(JSON.stringify({ icon: 'inv_test_icon', name: 'Test Blade' }))
+			new Response(
+				JSON.stringify({ icon: 'inv_test_icon', name: 'Test Blade', tooltip: '<table>...</table>' })
+			)
 		);
 		const cache = edgeCache();
 		const { response, waitUntil } = call(id, cache);
 		const res = await response;
 		expect(res.status).toBe(200);
-		expect(await res.json()).toEqual({ icon: 'inv_test_icon', name: 'Test Blade' });
+		// Only the icon name: nothing reads Wowhead's name or tooltip HTML.
+		expect(await res.json()).toEqual({ icon: 'inv_test_icon' });
 		expect(res.headers.get('cache-control')).toContain('max-age=86400');
 		expect(res.headers.get('x-gearing-icon-api')).toBeNull();
 		expect(cache.put).toHaveBeenCalledTimes(1);
 		expect(waitUntil).toHaveBeenCalledTimes(1);
 		const [key, stored] = cache.put.mock.calls[0];
-		expect(key).toBe(`https://example.test/api/gearing/item-icon/${id}?cache=1`);
+		expect(key).toBe(`https://example.test/api/gearing/item-icon/${id}?cache=2`);
 		expect((stored as Response).headers.get('cache-control')).toBe('public, max-age=2592000');
+		expect(await (stored as Response).json()).toEqual({ icon: 'inv_test_icon' });
+
+		// This isolate now remembers the name, so a second ask needs no cache or Wowhead.
+		const again = await call(id).response;
+		expect(await again.json()).toEqual({ icon: 'inv_test_icon' });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it('answers from the edge cache without asking Wowhead', async () => {
 		const id = freshId();
 		const cache = edgeCache();
 		cache.kept.set(
-			`https://example.test/api/gearing/item-icon/${id}?cache=1`,
+			`https://example.test/api/gearing/item-icon/${id}?cache=2`,
 			Response.json({ icon: 'inv_kept_icon' }, { headers: { 'cache-control': 'max-age=2592000' } })
 		);
 		const res = await call(id, cache).response;
@@ -107,6 +116,24 @@ describe('GET /api/gearing/item-icon/[itemId]', () => {
 		fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'nope' })));
 		const res = await call(freshId()).response;
 		expect(res.status).toBe(404);
+	});
+
+	it('gives the Wowhead call a time limit and drops the body of a refusal', async () => {
+		let cancelled = false;
+		fetchMock.mockResolvedValue(
+			new Response(
+				new ReadableStream({
+					cancel() {
+						cancelled = true;
+					}
+				}),
+				{ status: 503 }
+			)
+		);
+		const res = await call(freshId()).response;
+		expect(res.status).toBe(502);
+		expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+		expect(cancelled).toBe(true);
 	});
 
 	it('does not cache a Wowhead outage', async () => {

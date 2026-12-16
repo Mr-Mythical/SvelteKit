@@ -48,7 +48,7 @@
 
 	const healerOptions: { value: string; label: string }[] = [];
 	for (const className in classSpecAbilities) {
-		const specs = classSpecAbilities[className as keyof typeof classSpecAbilities];
+		const specs = classSpecAbilities[className];
 		for (const specName in specs) {
 			if (['Restoration', 'Preservation', 'Mistweaver', 'Holy', 'Discipline'].includes(specName)) {
 				healerOptions.push({

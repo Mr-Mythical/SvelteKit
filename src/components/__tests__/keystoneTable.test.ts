@@ -21,6 +21,7 @@ vi.mock('$lib/data/characterData', async (importOriginal) => {
 
 import KeystoneTable from '../calculator/keystoneTable.svelte';
 import { track } from '$lib/analytics/client';
+import { logClientError } from '$lib/clientLog';
 import { currentState } from '$lib/data/currentState';
 import { fetchRuns, fetchWowSummary } from '$lib/data/characterData';
 import { activeCharacter, dungeonData, wowSummaryStore } from '$lib/stores/calculator';
@@ -95,6 +96,50 @@ describe('KeystoneTable', () => {
 			'true',
 			'false'
 		]);
+	});
+
+	it('names each dungeon picker by its row as well as its value', () => {
+		render(KeystoneTable);
+		const first = dungeons[0].value;
+		const trigger = document.getElementById('dungeon-combobox-trigger-0');
+		expect(trigger).toHaveAccessibleName(expect.stringMatching(/^Dungeon for row 1/));
+		expect(trigger).toHaveAccessibleName(expect.stringContaining(first));
+		expect(document.getElementById('dungeon-combobox-trigger-1')).toHaveAccessibleName(
+			expect.stringMatching(/^Dungeon for row 2/)
+		);
+	});
+
+	it('logs a failed summary lookup but not a character that does not exist', async () => {
+		vi.mocked(logClientError).mockClear();
+		vi.mocked(fetchRuns).mockResolvedValue({ kind: 'empty' });
+		render(KeystoneTable);
+		const load = (name: string) =>
+			lastAfterNavigate()({
+				to: {
+					url: new URL(`http://localhost/rating-calculator?char=${name}&region=us&realm=test-realm`)
+				},
+				type: 'goto'
+			});
+
+		// The default summary answer is a 404: a typo, so nothing is logged.
+		load('nosuchchar');
+		await waitFor(() => expect(fetchRuns).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(toast.error).toHaveBeenCalled());
+		expect(logClientError).not.toHaveBeenCalledWith(
+			'keystoneTable',
+			'Failed to fetch WoW character summary',
+			expect.anything()
+		);
+
+		vi.mocked(fetchWowSummary).mockResolvedValue({ kind: 'error', status: 502 });
+		load('othertest');
+		await waitFor(() =>
+			expect(logClientError).toHaveBeenCalledWith(
+				'keystoneTable',
+				'Failed to fetch WoW character summary',
+				502
+			)
+		);
 	});
 
 	it('names the import button by its visible text', () => {

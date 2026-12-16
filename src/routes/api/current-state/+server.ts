@@ -4,13 +4,9 @@ import { apiOk } from '$lib/server/apiResponses';
 import { requireSession } from '$lib/server/requireSession';
 import { handleApiError } from '$lib/server/logger';
 import { parseJsonBody, parseCurrentStateBody } from '$lib/server/requestBody';
+import type { CurrentState } from '$lib/data/currentState';
 
 const STATE_TITLE = 'Calculator state';
-
-export interface CurrentState {
-	urlParams: string;
-	timestamp: number;
-}
 
 // GET: Fetch user's current state
 export const GET: RequestHandler = async ({ locals }) => {
@@ -30,7 +26,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 		const latestState = recentStates[0];
 
-		return apiOk({
+		return apiOk<CurrentState>({
 			urlParams: latestState.entityData.urlParams,
 			timestamp: latestState.entityData.timestamp
 		});

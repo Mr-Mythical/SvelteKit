@@ -101,6 +101,6 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 
 	// On Cloudflare the work must be registered or it is cancelled once we respond.
 	const work = Promise.all(background);
-	if (platform?.context?.waitUntil) platform.context.waitUntil(work);
+	if (platform?.ctx?.waitUntil) platform.ctx.waitUntil(work);
 	return response;
 };

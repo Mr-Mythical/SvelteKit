@@ -3,7 +3,7 @@ import { env } from '$env/dynamic/private';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { handleApiError, logServerWarn } from '$lib/server/logger';
 import { weekStartFor } from '$lib/calculations/goalPlan';
-import { dueGuildPosts, markGuildPost } from '$lib/db/discordGuildPosts';
+import { dueGuildPosts, markGuildPost, removeGuildPost } from '$lib/db/discordGuildPosts';
 import {
 	isRetryableDiscordStatus,
 	sendChannelMessage,
@@ -25,6 +25,13 @@ const MAX_WAIT_MS = 12 * 60 * 60 * 1000;
  * and is waiting for its one more try.
  */
 const RETRY_PREFIX = 'retry_';
+/**
+ * What Discord answers for a channel the bot can no longer post in: 403 when
+ * the bot was removed from the server or lost its permissions there, 404 when
+ * the channel was deleted. Nobody can run `/guild-post stop` in a server the
+ * bot has left, so such a post is stopped here rather than fail every week.
+ */
+const GONE_STATUSES = new Set([403, 404]);
 
 /**
  * POST /api/discord/guild-weekly?region=eu[&limit=10]
@@ -38,12 +45,15 @@ const RETRY_PREFIX = 'retry_';
  *
  * A channel is marked as posted for the week before the message is sent, so a
  * failed write afterwards or a call cut off part-way can't post it twice.
- * When Discord refuses for good, the error is kept in `last_error` (e.g.
- * `http_403` when the bot may not post there). When it is rate limited or
- * briefly fails, the mark is undone and the channel gets one more try on
- * the next scheduled call: the response then has `remaining` false and
- * `retryLater` true. A rate limit, or two such failures in a row, also ends
- * the batch there.
+ * When Discord answers 403 or 404 (the bot was removed, lost its permissions
+ * or the channel is gone), or the guild is no longer stored, the channel's
+ * weekly post is stopped and counted in `removed`, not `failed`: it will not
+ * come back on its own, and a server admin can set it up again with
+ * `/guild-post set`. Any other refusal is kept in `last_error` and counted
+ * in `failed`. When it is rate limited or briefly fails, the mark is undone
+ * and the channel gets one more try on the next scheduled call: the
+ * response then has `remaining` false and `retryLater` true. A rate limit,
+ * or two such failures in a row, also ends the batch there.
  */
 export const POST: RequestHandler = async ({ request, url }) => {
 	const secret = env.DISCORD_CRON_SECRET;
@@ -68,6 +78,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		});
 		let posted = 0;
 		let failed = 0;
+		let removed = 0;
 		let retryLater = false;
 		let failuresInARow = 0;
 
@@ -79,6 +90,26 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			} catch (err) {
 				logServerWarn('api/discord/guild-weekly', `could not mark ${channelId}`, err);
 				return false;
+			}
+		};
+
+		/**
+		 * Stop a channel's weekly post for good. When the delete fails, the
+		 * week is marked with the error instead and counted as failed, so the
+		 * next week tries the delete again.
+		 */
+		const stop = async (channelId: string, reason: string) => {
+			try {
+				await removeGuildPost(channelId);
+				logServerWarn(
+					'api/discord/guild-weekly',
+					`stopped the weekly post for ${channelId} (${reason})`
+				);
+				removed += 1;
+			} catch (err) {
+				logServerWarn('api/discord/guild-weekly', `could not stop ${channelId}`, err);
+				await mark(channelId, weekStart, reason);
+				failed += 1;
 			}
 		};
 
@@ -94,8 +125,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 				continue;
 			}
 			if (!message) {
-				await mark(post.channelId, weekStart, 'guild_missing');
-				failed += 1;
+				// Guild rows are never deleted, so a missing guild will not come back.
+				await stop(post.channelId, 'guild_missing');
 				continue;
 			}
 
@@ -118,6 +149,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			}
 
 			const error = `http_${result.status}`;
+			if (GONE_STATUSES.has(result.status)) {
+				await stop(post.channelId, error);
+				failuresInARow = 0;
+				continue;
+			}
 			const retryable = isRetryableDiscordStatus(result.status);
 			const triedAgain = post.lastError?.startsWith(RETRY_PREFIX) ?? false;
 			if (retryable && !triedAgain) {
@@ -149,7 +185,13 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		}
 		// After a brief failure the next try waits for the next scheduled call,
 		// rather than come straight back to Discord.
-		return apiOk({ posted, failed, retryLater, remaining: !retryLater && due.length > limit });
+		return apiOk({
+			posted,
+			failed,
+			removed,
+			retryLater,
+			remaining: !retryLater && due.length > limit
+		});
 	} catch (error) {
 		return handleApiError('api/discord/guild-weekly', error, 'Weekly guild posts failed');
 	}

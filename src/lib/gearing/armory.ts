@@ -65,7 +65,7 @@ export function combatStatsFromArmoryPaperDoll(
 	profileKey?: string | null
 ): CombatStats {
 	const kind: PrimaryStatKind | null = profileKey ? primaryStatForProfile(profileKey) : null;
-	let primary = 0;
+	let primary: number;
 	if (kind === 'strength') primary = doll.strength;
 	else if (kind === 'agility') primary = doll.agility;
 	else if (kind === 'intellect') primary = doll.intellect;

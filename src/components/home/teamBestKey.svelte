@@ -21,7 +21,12 @@
 				gainers: number;
 				/** Every member of the team, found or not. */
 				size: number;
-				/** Members the API could not load (not found, hidden or a failed lookup). */
+				/**
+				 * Members the API could not load: not found, hidden, or a lookup that
+				 * failed. The API lists failed keys under `failed` and, today, under
+				 * `missing` as well; both lists are read and merged so a key is counted
+				 * once whichever list it shows up in.
+				 */
 				missing: number;
 		  };
 
@@ -36,13 +41,18 @@
 			try {
 				const response = await fetch(`/api/team-plan?${query}`);
 				if (!response.ok) throw new Error(`team plan ${response.status}`);
-				const body = (await response.json()) as { members: TeamMember[]; missing?: string[] };
+				const body = (await response.json()) as {
+					members: TeamMember[];
+					missing?: string[];
+					failed?: string[];
+				};
 				if (cancelled) return;
-				const missing = body.missing?.length ?? 0;
+				const missing = new Set([...(body.missing ?? []), ...(body.failed ?? [])]).size;
 				const level = fixedLevel ?? suggestTeamLevel(body.members);
 				const best = body.members.length ? teamGainsAtLevel(body.members, level)[0] : undefined;
-				// With no member found the API cannot say whether they don't exist or
-				// the lookup failed, so that case keeps the "right now" wording.
+				// With no member found there is no key to show. That case keeps the
+				// "right now" wording, which fits a failed lookup as well as a team
+				// whose characters can no longer be found.
 				status = best
 					? {
 							kind: 'ready',

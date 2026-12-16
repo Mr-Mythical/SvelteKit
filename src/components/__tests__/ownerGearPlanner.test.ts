@@ -4,7 +4,11 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 const plans = vi.hoisted(() => ({
 	characterScoring: vi.fn(() => ({ spec: 'frost' })),
 	crestCurrencies: vi.fn(() => [{ id: 7, name: 'Gilded Mistcrest' }]),
-	crestPlan: vi.fn(() => ({ steps: [], warnings: [], totalDps: 0 })),
+	crestPlan: vi.fn((): { steps: unknown[]; warnings: string[]; totalDps: number } => ({
+		steps: [],
+		warnings: [],
+		totalDps: 0
+	})),
 	vaultPlan: vi.fn(() => ({ kind: 'ok', rows: [], warnings: [] })),
 	unmodelledSpecReason: vi.fn(() => 'Not modelled.')
 }));
@@ -14,6 +18,21 @@ import OwnerGearPlanner from '../character/ownerGearPlanner.svelte';
 
 const character = { name: 'Aldwyn' } as never;
 const gameData = {} as never;
+
+/** A crest upgrade step with just the fields the planner shows. */
+function step(equippedIndex: number, itemId: number, from: number, to: number, dps: number) {
+	return {
+		equippedIndex,
+		itemId,
+		name: itemId === 1 ? 'Band of Tests' : 'Test Helm',
+		equipLoc: itemId === 1 ? 'INVTYPE_FINGER' : 'INVTYPE_HEAD',
+		fromLevel: from,
+		toLevel: to,
+		currencyId: 7,
+		crestCost: 15,
+		dpsDelta: dps
+	};
+}
 
 const crestBox = () => screen.getByRole('spinbutton') as HTMLInputElement;
 const exportBox = () => screen.getByPlaceholderText('Paste the export') as HTMLTextAreaElement;
@@ -70,5 +89,35 @@ describe('the owner gear planner', () => {
 			screen.getByRole('button', { name: 'Plan crest upgrades' }).closest('form')!
 		);
 		expect(plans.crestPlan).toHaveBeenLastCalledWith(gameData, { spec: 'frost' }, {});
+	});
+
+	it('plans two worn copies of one item as separate rows', async () => {
+		plans.crestPlan.mockReturnValueOnce({
+			steps: [
+				step(11, 1, 1, 2, 30),
+				step(12, 1, 3, 4, 20),
+				step(11, 1, 2, 3, 25),
+				step(0, 2, 1, 2, 10)
+			],
+			warnings: [],
+			totalDps: 85
+		});
+		render(OwnerGearPlanner, {
+			props: { gameData, character, storageKey: 'eu/tarren-mill/aldwyn' }
+		});
+		await fireEvent.submit(
+			screen.getByRole('button', { name: 'Plan crest upgrades' }).closest('form')!
+		);
+
+		const rows = [...document.querySelectorAll('.plan-row')].map((row) => ({
+			name: row.querySelector('.plan-name')?.textContent,
+			range: row.querySelector('.muted')?.textContent?.replace(/\s+/g, ' ').trim()
+		}));
+		// Each ring keeps its own range and cost, instead of one merged 1 → 4 row.
+		expect(rows).toEqual([
+			{ name: 'Band of Tests (Finger 1)', range: '1 → 3 · 30 Gilded' },
+			{ name: 'Band of Tests (Finger 2)', range: '3 → 4 · 15 Gilded' },
+			{ name: 'Test Helm', range: '1 → 2 · 15 Gilded' }
+		]);
 	});
 });

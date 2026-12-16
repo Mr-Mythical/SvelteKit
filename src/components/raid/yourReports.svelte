@@ -21,7 +21,6 @@
 		guild: { name: string } | null;
 		/** Warcraft Logs does not always name an uploader. */
 		owner?: { name?: string } | null;
-		sourceCharacter: { name: string; realm: string; region: string };
 	}
 
 	interface GuildSummary {
@@ -202,7 +201,7 @@
 							Reports could not be loaded. Try again with the sync button.
 						</p>
 					{:else if characterReports.length === 0}
-						<p class="report-note">No reports found from your imported characters.</p>
+						<p class="report-note">No recent reports from your characters' guilds.</p>
 					{:else}
 						{#if characterError}
 							<p class="report-note" role="alert">

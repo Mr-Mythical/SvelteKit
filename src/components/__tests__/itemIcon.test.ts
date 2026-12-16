@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/svelte';
+import { isInaccessible } from '@testing-library/dom';
 
 const refresh = vi.hoisted(() => ({ scheduleWowheadRefresh: vi.fn() }));
 vi.mock('$lib/gearing/wowheadRefresh', () => refresh);
@@ -65,6 +66,21 @@ describe('ItemIcon', () => {
 
 		await fireEvent.click(toggle);
 		expect(onclick).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the description out of browse mode, so it is read once, not twice', () => {
+		const { container } = render(ItemIcon, {
+			piece: PIECE,
+			delta: 10,
+			title: 'Upgrade from the season catalogue'
+		});
+		const link = screen.getByRole('link');
+		expect(link).toHaveAccessibleDescription('Upgrade from the season catalogue');
+		// Only reachable through aria-describedby, never as loose text after the icon.
+		const id = link.getAttribute('aria-describedby');
+		const description = container.querySelector(`[id="${id}"]`);
+		expect(description).toHaveAttribute('hidden');
+		expect(isInaccessible(description as Element)).toBe(true);
 	});
 
 	it('marks a deselected toggle with a cross, not colour alone', () => {

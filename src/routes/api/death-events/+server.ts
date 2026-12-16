@@ -1,16 +1,6 @@
 import type { RequestHandler } from './$types';
+import type { DeathEvent } from '$lib/types/apiTypes';
 import { handleWclFightRequest } from '$lib/server/wclGraphQL';
-
-export interface DeathEvent {
-	timestamp: number;
-	targetID: number;
-	targetName: string;
-	targetClass?: string;
-	abilityGameID?: number;
-	abilityName?: string;
-	killerID?: number;
-	killerName?: string;
-}
 
 const QUERY = `
 	query DeathsForFight($code: String!, $fightID: Int!, $start: Float!, $end: Float!) {

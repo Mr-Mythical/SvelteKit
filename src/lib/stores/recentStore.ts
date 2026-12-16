@@ -27,11 +27,26 @@ import { logClientError } from '$lib/clientLog';
 
 export type RecentSource = 'api' | 'local-storage' | null;
 
-/** How a backend answered: the list, or why there is none. */
+/**
+ * How a backend answered: the list, or why there is none. A refusal carries
+ * the server's `{error}` text when it gave one ("Only endgame characters can
+ * be saved"), so a page can say why.
+ */
 export type RecentOutcome<T> =
 	| { status: 'ok'; items: T[] }
 	| { status: 'unauthorized' }
-	| { status: 'rejected' }
+	| { status: 'rejected'; message?: string }
+	| { status: 'unavailable' };
+
+/**
+ * What an add did: `ok` (saved by the API), `unavailable` (the API was down;
+ * kept locally when the browser allows it), `unauthorized` (signed out) or
+ * `rejected` (refused by the server, with its reason when it gave one).
+ */
+export type RecentAddResult =
+	| { status: 'ok' }
+	| { status: 'unauthorized' }
+	| { status: 'rejected'; message?: string }
 	| { status: 'unavailable' };
 
 export interface RecentBackend<T> {
@@ -50,7 +65,26 @@ export interface RecentBackend<T> {
 	clear(): void;
 }
 
-type Failure = { status: 'unauthorized' } | { status: 'rejected' } | { status: 'unavailable' };
+type Failure =
+	| { status: 'unauthorized' }
+	| { status: 'rejected'; message?: string }
+	| { status: 'unavailable' };
+
+/** The longest refusal text passed on to a page. */
+const MAX_REFUSAL_MESSAGE = 200;
+
+/** The `{error}` text of a refusal, or undefined when the body has none. */
+async function refusalMessage(response: Response): Promise<string | undefined> {
+	try {
+		const body: unknown = await response.json();
+		const error = (body as { error?: unknown } | null)?.error;
+		return typeof error === 'string' && error.trim()
+			? error.trim().slice(0, MAX_REFUSAL_MESSAGE)
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 /** What an API status means for the fallback: only an outage falls back to localStorage. */
 export function classifyStatus(status: number): Failure {
@@ -94,6 +128,8 @@ export function apiRecentBackend<T>(path: string, scope: string): RecentBackend<
 				} else if (outcome.status === 'rejected') {
 					// The server refused this item on purpose; not an error in the app.
 					console.warn(`[${scope}] add refused status=${response.status}`);
+					const message = await refusalMessage(response);
+					return message ? { status: 'rejected', message } : outcome;
 				}
 				return outcome;
 			} catch (error) {
@@ -241,21 +277,28 @@ export function createRecentStore<T>(api: RecentBackend<T>, local: RecentBackend
 		return tracked(load);
 	}
 
-	async function add(item: T): Promise<void> {
-		if (!browser) return;
-		await tracked(async () => {
+	/** Adds an item. Resolves to what happened, with the server's reason for a refusal. */
+	async function add(item: T): Promise<RecentAddResult> {
+		if (!browser) return { status: 'unavailable' };
+		return tracked(async (): Promise<RecentAddResult> => {
 			const result = await api.add(item);
 			if (result.status === 'ok') {
 				await load();
-				return;
+				return { status: 'ok' };
 			}
 			// Signed out, or refused by the server: nothing to keep.
-			if (result.status !== 'unavailable') return;
+			if (result.status === 'unauthorized') return { status: 'unauthorized' };
+			if (result.status === 'rejected') {
+				return result.message
+					? { status: 'rejected', message: result.message }
+					: { status: 'rejected' };
+			}
 
 			// API unavailable: keep it locally so the player still has it next time.
 			const token = ++seq;
 			const saved = await local.add(item, get({ subscribe }));
 			if (saved.status === 'ok' && saved.items) show(token, saved.items, 'local-storage');
+			return { status: 'unavailable' };
 		});
 	}
 

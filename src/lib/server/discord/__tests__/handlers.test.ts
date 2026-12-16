@@ -8,7 +8,15 @@ const db = vi.hoisted(() => ({
 	setReminders: vi.fn(),
 	unlinkDiscordUser: vi.fn()
 }));
-const runs = vi.hoisted(() => ({ fetchCharacterRuns: vi.fn() }));
+const runs = vi.hoisted(() => ({
+	fetchCharacterRuns: vi.fn(),
+	/** Lowercase names whose lookup fails (Battle.net did not answer). */
+	failing: new Set<string>()
+}));
+const privacy = vi.hoisted(() => ({
+	isCharacterHidden: vi.fn(async () => false),
+	getStoredCharacters: vi.fn(async () => [] as unknown[])
+}));
 const digest = vi.hoisted(() => ({ buildGoalDigest: vi.fn() }));
 
 const guildPosts = vi.hoisted(() => ({
@@ -35,8 +43,10 @@ vi.mock('../digest', () => digest);
 vi.mock('$lib/server/characterRuns', async (original) => ({
 	...(await original<typeof import('$lib/server/characterRuns')>()),
 	fetchCharacterRuns: runs.fetchCharacterRuns,
-	// Team lookups tell "not found" from "failed"; here a miss is always "not found".
+	// Team lookups tell "not found" from "failed": a miss is "not found" unless
+	// the name is in runs.failing.
 	lookupCharacterRuns: async (region: string, realm: string, name: string) => {
+		if (runs.failing.has(name)) return { status: 'error' };
 		const character = await runs.fetchCharacterRuns(region, realm, name);
 		return character ? { status: 'ok', character } : { status: 'none' };
 	}
@@ -44,6 +54,11 @@ vi.mock('$lib/server/characterRuns', async (original) => ({
 // No hidden pages among the team's characters.
 vi.mock('$lib/db/publicProfiles', () => ({ hiddenAmong: vi.fn(async () => new Set<string>()) }));
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
+vi.mock('$lib/db/characterSnapshots', () => ({ isCharacterHidden: privacy.isCharacterHidden }));
+vi.mock('$lib/data/myWow/userCharacters', () => ({
+	getStoredCharacters: privacy.getStoredCharacters
+}));
+vi.mock('$lib/db/scoreGoals', () => ({ getScoreGoalRows: vi.fn() }));
 
 import {
 	canManageServer,
@@ -70,7 +85,12 @@ async function reply(result: CommandResult | null) {
 	return result.kind === 'message' ? result.message : result.run();
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+	vi.clearAllMocks();
+	runs.failing = new Set();
+	privacy.isCharacterHidden.mockResolvedValue(false);
+	privacy.getStoredCharacters.mockResolvedValue([]);
+});
 
 describe('/score', () => {
 	it('answers at once and publicly', () => {
@@ -196,6 +216,49 @@ describe('/plan', () => {
 		runs.fetchCharacterRuns.mockResolvedValue(null);
 		const message = await reply(handleCommand(command('plan', args)));
 		expect(message.content).toContain('Could not find Thrall on');
+	});
+
+	describe('a character whose owner hid its page', () => {
+		const thrall = { name: 'Thrall', className: 'Shaman', score: 2960, runs: [] };
+
+		it('reads like a name that is not found, for anyone but the owner', async () => {
+			runs.fetchCharacterRuns.mockResolvedValue(thrall);
+			privacy.isCharacterHidden.mockResolvedValue(true);
+			db.getLinkByDiscordUser.mockResolvedValue({ userId: 'u1' });
+			const message = await reply(handleCommand(command('plan', args)));
+			expect(message.content).toContain('Could not find Thrall on');
+			expect(message.content).not.toContain('2960');
+			expect(message.content).not.toContain('Shaman');
+		});
+
+		it('is not shown to a Discord user with no linked account', async () => {
+			runs.fetchCharacterRuns.mockResolvedValue(thrall);
+			privacy.isCharacterHidden.mockResolvedValue(true);
+			db.getLinkByDiscordUser.mockResolvedValue(null);
+			const message = await reply(handleCommand(command('plan', args)));
+			expect(message.content).not.toContain('2960');
+			expect(privacy.getStoredCharacters).not.toHaveBeenCalled();
+		});
+
+		it('is shown to its owner, whose linked account has it on its roster', async () => {
+			runs.fetchCharacterRuns.mockResolvedValue(thrall);
+			privacy.isCharacterHidden.mockResolvedValue(true);
+			db.getLinkByDiscordUser.mockResolvedValue({ userId: 'u1' });
+			privacy.getStoredCharacters.mockResolvedValue([
+				{ region: 'eu', realmSlug: 'tarren-mill', characterName: 'Thrall' }
+			]);
+			const message = await reply(handleCommand(command('plan', args)));
+			expect(privacy.getStoredCharacters).toHaveBeenCalledWith('u1');
+			expect(message.content).toContain('2960 → 3000');
+		});
+
+		it('shows nothing when the hidden check fails', async () => {
+			runs.fetchCharacterRuns.mockResolvedValue(thrall);
+			privacy.isCharacterHidden.mockRejectedValue(new Error('db down'));
+			const message = await reply(handleCommand(command('plan', args)));
+			expect(message.content).toContain('Try again in a minute');
+			expect(message.content).not.toContain('2960');
+		});
 	});
 
 	it('never echoes mentions from user input', async () => {
@@ -470,6 +533,21 @@ describe('/team', () => {
 		const message = await reply(handleCommand(command('team', { code: 'k7m2qp' })));
 		expect(message.content).toContain('best keys at **+15**\n');
 		expect(message.content).toContain('Not found right now: Jaina');
+	});
+
+	it('lists a member whose lookup failed apart from one that is not found', async () => {
+		teamsDb.getSavedTeam.mockResolvedValue({
+			...saved,
+			members: [...saved.members, 'eu:tarren-mill:anduin']
+		});
+		runs.failing = new Set(['anduin']);
+		runs.fetchCharacterRuns.mockImplementation(async (_r: string, _realm: string, name: string) =>
+			name === 'jaina' ? null : found('Thrall')
+		);
+		const message = await reply(handleCommand(command('team', { code: 'k7m2qp' })));
+		expect(message.content).toContain('Not found right now: Jaina\n');
+		expect(message.content).toContain('Could not look up right now: Anduin');
+		expect(message.content).not.toMatch(/Not found right now:.*Anduin/);
 	});
 
 	it('explains an unknown code and a lookup outage', async () => {

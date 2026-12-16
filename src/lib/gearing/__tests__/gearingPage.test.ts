@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	farmEmptyMessage,
+	farmRankOutcome,
 	gearingCharacterUrl,
 	searchNoUpgradeMessage,
 	seasonDisplayName,
@@ -128,5 +129,32 @@ describe('searchNoUpgradeMessage', () => {
 
 	it('says nothing when no combination was checked', () => {
 		expect(searchNoUpgradeMessage({ combinationsChecked: 0 })).toBeNull();
+	});
+});
+
+describe('farmRankOutcome', () => {
+	const ERROR = 'Could not score season loot.';
+
+	it('returns the ranked groups and no error when ranking works', () => {
+		expect(farmRankOutcome(() => ['a', 'b'], ERROR)).toEqual({ groups: ['a', 'b'], error: null });
+	});
+
+	it('returns no groups, the error text and the cause when ranking throws', () => {
+		const cause = new Error('boom');
+		const outcome = farmRankOutcome(() => {
+			throw cause;
+		}, ERROR);
+		expect(outcome).toEqual({ groups: [], error: ERROR, failure: cause });
+	});
+
+	it('clears an earlier failure on the next pass that works', () => {
+		let fail = true;
+		const rank = () => {
+			if (fail) throw new Error('boom');
+			return [1];
+		};
+		expect(farmRankOutcome(rank, ERROR).error).toBe(ERROR);
+		fail = false;
+		expect(farmRankOutcome(rank, ERROR).error).toBeNull();
 	});
 });

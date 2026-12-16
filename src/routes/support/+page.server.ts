@@ -47,13 +47,15 @@ export const actions: Actions = {
 			forgetSupporterBadges();
 			if (isSupporter) return { rechecked: true, isSupporter };
 			// Without a message the page would look the same as before the click.
-			// refreshSupporterStatus cannot yet tell "no pledge" from "Patreon did
-			// not answer", so the message covers both.
+			// refreshSupporterStatus returns false for three different reasons: no
+			// pledge, Patreon not answering, and Patreon having revoked our access
+			// (which retrying never fixes). It cannot yet say which, so the message
+			// has to cover all three.
 			return {
 				rechecked: true,
 				isSupporter,
 				message:
-					'Patreon shows no active pledge yet. It can take a few minutes after pledging, so try again shortly.'
+					'Patreon shows no active pledge on this account. If you just pledged, try again in a few minutes. If it still shows none, disconnect Patreon and connect it again.'
 			};
 		} catch (error) {
 			logServerError('support', 'recheck failed', error);

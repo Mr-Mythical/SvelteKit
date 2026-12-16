@@ -8,9 +8,19 @@ vi.mock('$lib/db/userRecents.js', () => ({
 	getUserRecents: mocks.getUserRecents,
 	addUserRecent: mocks.addUserRecent
 }));
-vi.mock('$lib/auth/blizzardTokenCache', () => ({
-	getOrRefreshBlizzardAccessToken: vi.fn(async () => 'token')
-}));
+const token = vi.hoisted(() => {
+	const state = { current: 'token' };
+	return Object.assign(
+		vi.fn(async () => state.current),
+		{
+			state,
+			invalidate: vi.fn(() => {
+				state.current = 'new-token';
+			})
+		}
+	);
+});
+vi.mock('$lib/auth/blizzardTokenCache', () => ({ getOrRefreshBlizzardAccessToken: token }));
 vi.mock('$lib/server/logger', () => ({
 	logServerWarn: vi.fn(),
 	handleApiError: () =>
@@ -37,6 +47,7 @@ const fetchMock = vi.fn();
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	token.state.current = 'token';
 	vi.stubGlobal('fetch', fetchMock);
 	fetchMock.mockResolvedValue(Response.json({ level: 90, character_class: { name: 'Mage' } }));
 	mocks.addUserRecent.mockResolvedValue(undefined);
@@ -67,6 +78,19 @@ describe('POST /api/recent-characters', () => {
 		}
 		const identities = mocks.addUserRecent.mock.calls.map((call) => call[2]);
 		expect(new Set(identities)).toEqual(new Set(['eu::tarren-mill::testchar']));
+	});
+
+	it('gets a new app token and checks once more when Battle.net answers 401', async () => {
+		fetchMock.mockImplementation(async (_url: string, init: RequestInit) =>
+			(init.headers as Record<string, string>).Authorization === 'Bearer new-token'
+				? Response.json({ level: 90, character_class: { name: 'Mage' } })
+				: new Response('', { status: 401 })
+		);
+		const response = await post({ characterName: 'Testchar', realm: 'tarren-mill', region: 'eu' });
+		expect(response.status).toBe(200);
+		expect(token.invalidate).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(mocks.addUserRecent).toHaveBeenCalled();
 	});
 
 	it('refuses a region outside us/eu/kr/tw before calling Battle.net', async () => {

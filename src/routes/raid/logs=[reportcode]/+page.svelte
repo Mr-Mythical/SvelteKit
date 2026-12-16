@@ -28,20 +28,13 @@
 		BrowseLogsParams
 	} from '$lib/types/apiTypes';
 	import DamageChart from '../../../components/charts/damageChart.svelte';
+	import DeathTable from '../../../components/charts/deathTable.svelte';
 	import LogBrowserResults from '../../../components/raid/logBrowserResult.svelte';
 	import SEO from '../../../components/seo.svelte';
 	import Footer from '../../../components/layout/footer.svelte';
 	import { Label } from '$lib/components/ui/label';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import {
-		Table,
-		TableBody,
-		TableCell,
-		TableHead,
-		TableHeader,
-		TableRow
-	} from '$lib/components/ui/table';
 	import { recentReports as recentReportsStore } from '$lib/stores/recentReports';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -49,9 +42,9 @@
 	import EncounterSkeleton from '../../../components/skeletons/encounterSkeleton.svelte';
 	import { logClientError } from '$lib/clientLog';
 	import { RaidDifficulty } from '$lib/raidDifficulty';
+	import { keepSampledPoints, loadDamageAverage } from '$lib/raid/chartDataCache';
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
 	import { sweepLegacyFightCache } from '$lib/raid/fightCache';
-	import { classColorVar } from '$lib/ui/classColors';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 
 	let fights: Fight[] = $state([]);
@@ -77,15 +70,6 @@
 	let currentSimilarPage = $state(1);
 	const similarLogsItemsPerPage = 5;
 
-	interface AverageRecord {
-		time_seconds: number;
-		avg: number;
-		std: number;
-		n: number;
-		ci: number;
-		encounter_id: number;
-	}
-
 	let reportTitle: string | undefined = $state();
 	let reportOwner: ReportOwner | undefined = $state();
 	let reportGuild: ReportGuild | undefined = $state();
@@ -102,8 +86,7 @@
 		return (id != null && difficultyMap[id]) || 'Other difficulty';
 	}
 
-	// Plain variables, not state: they only guard against late answers and
-	// against reacting to the page's own address updates.
+	// Plain variables, not state: they only guard against late answers.
 	/** The report on screen (or loading). */
 	let activeReportCode: string | null = null;
 	/** A ?fight asked for while the report's fights were still loading. */
@@ -112,8 +95,6 @@
 	let fightLoadId = 0;
 	let averageRequestId = 0;
 	let similarRequestId = 0;
-	/** The address this page last moved itself to, so that move is not handled as a new visit. */
-	let selfNavigationHref: string | null = null;
 
 	function getCache<T>(key: string): T | null {
 		try {
@@ -159,14 +140,6 @@
 		return `browse-logs:${params.bossId ?? 'any'}:${params.minDuration ?? 'none'}:${params.maxDuration ?? 'none'}:${params.page ?? 1}:${params.limit ?? similarLogsItemsPerPage}:${sortedSpecs.join(',')}`;
 	}
 
-	function formatRelativeTimestamp(timestamp: number) {
-		if (!damageEvents[0]) return '0:00';
-		const totalSeconds = Math.max(0, Math.round((timestamp - damageEvents[0].pointStart) / 1000));
-		const minutes = Math.floor(totalSeconds / 60);
-		const seconds = totalSeconds % 60;
-		return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-	}
-
 	/** A ?fight value, or null when it is missing or not a fight id. */
 	function parseFightId(raw: string | null): number | null {
 		if (!raw || !/^\d{1,9}$/.test(raw)) return null;
@@ -178,7 +151,6 @@
 		string,
 		{ time_seconds: number; avg: number }[]
 	>);
-	let sortedDeathEvents = $derived([...deathEvents].sort((a, b) => a.timestamp - b.timestamp));
 
 	onMount(() => {
 		// Whole fights used to be cached in localStorage and were never cleaned
@@ -193,13 +165,12 @@
 	// Runs on mount and after every later navigation, so the report and
 	// ?fight in the address always decide what is on screen: "Analyse" on a
 	// similar log and the browser's back and forward buttons go through here.
+	// The page's own address updates (updateUrlParams) come through here too.
+	// They need no special case: by then the report and fight they name are
+	// already on screen, so openFromUrl and showFightFromUrl do nothing.
 	afterNavigate((navigation) => {
 		const to = navigation.to;
 		if (!to) return;
-		if (selfNavigationHref !== null && to.url.href === selfNavigationHref) {
-			selfNavigationHref = null;
-			return;
-		}
 		const code = (to.params as { reportcode?: string } | null)?.reportcode;
 		void openFromUrl(code, parseFightId(to.url.searchParams.get('fight')));
 	});
@@ -266,7 +237,10 @@
 		reportGuild = undefined;
 	}
 
-	/** Move the address to this report and fight without handling it as a new visit. */
+	/**
+	 * Move the address to this report and fight. Callers put that report and
+	 * fight on screen first, so the afterNavigate that follows finds nothing to do.
+	 */
 	function updateUrlParams(reportCode: string, fightId: number | null) {
 		const url = new URL(window.location.href);
 		if (fightId != null) {
@@ -277,7 +251,6 @@
 		const target = `/raid/logs=${reportCode}${url.search}`;
 		const href = new URL(target, window.location.origin).href;
 		if (href === window.location.href) return;
-		selfNavigationHref = href;
 		void goto(target, { replaceState: true });
 	}
 
@@ -500,25 +473,14 @@
 			return;
 		}
 		try {
-			const cacheKey = `damage-average:${fight.encounterID}:${RaidDifficulty.id(difficulty)}`;
-			let records = getCache<AverageRecord[]>(cacheKey);
-			if (!records) {
-				const response = await fetch(
-					`/api/damage-average?${RaidDifficulty.query(fight.encounterID, difficulty)}`
-				);
-				const apiData: unknown = response.ok ? await response.json() : null;
-				if (requestId !== averageRequestId) return;
-				if (!Array.isArray(apiData)) {
-					averageDamageTimeline = [];
-					return;
-				}
-				records = apiData as AverageRecord[];
-				setCache(cacheKey, records, 24 * 60 * 60 * 1000);
-			}
-
-			averageDamageTimeline = records
-				.filter((record) => record.n >= 5)
-				.map((record) => ({ time_seconds: record.time_seconds, avg: record.avg }));
+			// The shared loader uses the same cache keys as the boss pages and never
+			// stores an empty answer, so a boss without kills yet is asked again.
+			const records = keepSampledPoints(await loadDamageAverage(fight.encounterID, difficulty));
+			if (requestId !== averageRequestId) return;
+			averageDamageTimeline = records.map((record) => ({
+				time_seconds: record.time_seconds,
+				avg: record.avg
+			}));
 		} catch (err) {
 			if (requestId !== averageRequestId) return;
 			logClientError('raid/logs', 'damage-average fetch failed', err);
@@ -770,54 +732,14 @@
 						{allHealers}
 						encounterId={selectedFight.encounterID}
 						difficulty={RaidDifficulty.fromId(selectedFight.difficulty) ?? undefined}
-						showDeathsSection={false}
 					/>
 
 					<div class="grid gap-6 lg:grid-cols-[1fr_1fr]">
 						<!-- Deaths section on the left -->
-						<section class="border-border bg-card/80 rounded-xl border p-4 md:p-6">
-							<div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-								<div>
-									<h3 class="text-xl font-semibold">Deaths in this pull</h3>
-									<p class="text-muted-foreground text-sm">
-										Each row shows when the death happened and which player died.
-									</p>
-								</div>
-								<p class="text-muted-foreground text-sm">
-									{deathEvents.length}
-									{deathEvents.length === 1 ? 'death' : 'deaths'} in total
-								</p>
-							</div>
-
-							{#if deathEvents.length > 0}
-								<div class="mt-4 overflow-x-auto">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>Time</TableHead>
-												<TableHead>Player</TableHead>
-											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{#each sortedDeathEvents as event (event.timestamp + '-' + event.targetID)}
-												<TableRow>
-													<TableCell class="font-medium"
-														>{formatRelativeTimestamp(event.timestamp)}</TableCell
-													>
-													<TableCell style={`color: ${classColorVar(event.targetClass)};`}>
-														{event.targetName}
-													</TableCell>
-												</TableRow>
-											{/each}
-										</TableBody>
-									</Table>
-								</div>
-							{:else}
-								<p class="text-muted-foreground mt-4 text-sm">
-									No death events were reported for this pull.
-								</p>
-							{/if}
-						</section>
+						<DeathTable
+							{deathEvents}
+							pullStart={damageEvents[0]?.pointStart ?? healingEvents[0]?.pointStart}
+						/>
 
 						<!-- Similar healer comps on the right -->
 						<section class="border-border bg-card/80 self-start rounded-xl border p-4 md:p-6">

@@ -81,10 +81,15 @@ export function parseTeamCode(input: string): string | null {
 	return isTeamCode(code) ? code : null;
 }
 
-/** Trimmed name without invisible characters, or null when empty or too long. */
+/**
+ * Trimmed name without invisible characters or angle brackets, or null when
+ * empty or too long. Every page escapes the name when it shows it; dropping
+ * `<` and `>` as well means a name can never carry a tag into a page, a
+ * share image or a Discord post that forgets to.
+ */
 export function cleanTeamName(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
-	const name = value.replace(INVISIBLE_CHARS, '').replace(/\s+/g, ' ').trim();
+	const name = value.replace(INVISIBLE_CHARS, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
 	return name.length >= 1 && name.length <= TEAM_NAME_MAX ? name : null;
 }
 

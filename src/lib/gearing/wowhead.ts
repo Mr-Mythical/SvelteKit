@@ -4,6 +4,7 @@
  */
 
 import type { GearPiece } from './types';
+import { itemIconsFetchUrl } from './versions';
 
 export type WowheadItemRef = {
 	itemId: number;
@@ -92,9 +93,66 @@ const iconInflight = new Map<number, Promise<string | null>>();
  */
 const ICON_MISS_TTL_MS = 10 * 60_000;
 
-/** Resolve an item's icon name via the same-origin API (cached, misses included). */
+/** Icon names Wowhead uses; anything else in the icons file is ignored. */
+const ICON_NAME_PATTERN = /^[a-z0-9_-]{1,100}$/i;
+
+/**
+ * Remember icon names shipped with the game data, so those items need no
+ * request to /api/gearing/item-icon (each is a Pages Functions call).
+ * Returns how many were added.
+ */
+export function primeItemIconNames(icons: Record<string, unknown> | null | undefined): number {
+	let added = 0;
+	for (const [key, icon] of Object.entries(icons ?? {})) {
+		const itemId = Number(key);
+		if (!Number.isInteger(itemId) || itemId <= 0) continue;
+		if (typeof icon !== 'string' || !ICON_NAME_PATTERN.test(icon)) continue;
+		if (iconNameCache.has(itemId)) continue;
+		iconNameCache.set(itemId, icon);
+		added += 1;
+	}
+	return added;
+}
+
+/** The shipped icon names, loaded once on the first icon lookup. */
+let shippedIcons: Promise<void> | null = null;
+
+/**
+ * Load the shipped icon names (static/gearing/item-icons-v1.json, built by
+ * scripts/build-item-icons.mjs). It is a static file, not a Functions call,
+ * and it is fetched only once an icon is wanted, so pages without item icons
+ * never load it. If it fails, every icon asks the server as before.
+ */
+function loadShippedIconNames(): Promise<void> {
+	shippedIcons ??= (async () => {
+		try {
+			const res = await fetch(itemIconsFetchUrl(), { cache: 'default' });
+			if (!res.ok) return;
+			const data = (await res.json()) as { icons?: Record<string, unknown> } | null;
+			primeItemIconNames(data?.icons);
+		} catch {
+			/* each icon falls back to the server */
+		}
+	})();
+	return shippedIcons;
+}
+
+/** Forget every remembered icon and the shipped names; for tests. */
+export function resetItemIconCacheForTests(): void {
+	iconNameCache.clear();
+	iconMissUntil.clear();
+	iconInflight.clear();
+	shippedIcons = null;
+}
+
+/**
+ * Resolve an item's icon name: from the shipped names when the item has one,
+ * else via the same-origin API (cached, misses included).
+ */
 export async function resolveItemIconName(itemId: number): Promise<string | null> {
-	if (!Number.isFinite(itemId) || itemId <= 0) return null;
+	// Whole ids only, so a fractional id never reaches the API.
+	if (!Number.isInteger(itemId) || itemId <= 0) return null;
+	if (!iconNameCache.has(itemId)) await loadShippedIconNames();
 	const cached = iconNameCache.get(itemId);
 	if (cached) return cached;
 	const missUntil = iconMissUntil.get(itemId);

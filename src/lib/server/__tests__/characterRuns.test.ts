@@ -8,16 +8,21 @@ const lookups = vi.hoisted(() => ({
 const blizzard = vi.hoisted(() => ({
 	answers: new Map<string, unknown>(),
 	failing: new Set<string>(),
-	asked: [] as string[]
+	asked: [] as string[],
+	/** The options each reader was made with, by namespace. */
+	readers: [] as { namespace: string; options: unknown }[]
 }));
 
 vi.mock('$lib/db/characterLookups', () => lookups);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 vi.mock('../leaderboards', () => ({
-	blizzardReader: () => async (path: string) => {
-		blizzard.asked.push(path);
-		if (blizzard.failing.has(path)) throw new Error(`Blizzard 503 for ${path}`);
-		return blizzard.answers.get(path) ?? null;
+	blizzardReader: (_region: string, namespace: string, options?: unknown) => {
+		blizzard.readers.push({ namespace, options });
+		return async (path: string) => {
+			blizzard.asked.push(path);
+			if (blizzard.failing.has(path)) throw new Error(`Blizzard 503 for ${path}`);
+			return blizzard.answers.get(path) ?? null;
+		};
 	}
 }));
 
@@ -65,6 +70,7 @@ beforeEach(() => {
 	]);
 	blizzard.failing = new Set();
 	blizzard.asked = [];
+	blizzard.readers = [];
 	lookups.getStoredRuns.mockResolvedValue(null);
 	lookups.saveCharacterLookups.mockResolvedValue(undefined);
 });
@@ -161,6 +167,25 @@ describe('checkCharacter', () => {
 	it('stores nothing for a name Battle.net does not have', async () => {
 		expect(await checkCharacter(key, { now })).toEqual({ status: 'none' });
 		expect(lookups.saveCharacterLookups).not.toHaveBeenCalled();
+	});
+
+	it('passes maxRetries to every Battle.net reader, season, profile and summary', async () => {
+		blizzard.answers.set(SUMMARY_PATH, summary);
+		await checkCharacter(key, { now, maxRetries: 0 });
+		expect(blizzard.asked).toContain(SUMMARY_PATH);
+		expect(blizzard.readers.map((r) => r.namespace).sort()).toEqual([
+			'dynamic',
+			'profile',
+			'profile'
+		]);
+		for (const reader of blizzard.readers) expect(reader.options).toEqual({ maxRetries: 0 });
+	});
+
+	it('leaves the retries at their default when maxRetries is not given', async () => {
+		blizzard.answers.set(SEASON_PATH, seasonProfile);
+		await checkCharacter(key, { now });
+		expect(blizzard.readers.length).toBeGreaterThan(0);
+		for (const reader of blizzard.readers) expect(reader.options).toEqual({});
 	});
 
 	it('stores nothing when Battle.net fails', async () => {

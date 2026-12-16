@@ -3,9 +3,10 @@
  * gearing dashboard API and the character profile pages.
  */
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
+import { REGIONS } from '$lib/calculations/regions';
 import { realmSlug } from '$lib/realm';
 import { guildSlugCandidates, guildSlugFromHref } from './guildRoster';
-import { fetchWithRateLimit } from './scoreSources';
+import { fetchWithRateLimit, withAppTokenRetry } from './scoreSources';
 
 /**
  * These lookups run alongside the page's other Battle.net calls, and every
@@ -253,7 +254,8 @@ export type ArmoryProfile = GearingCharacterResponse & {
 	equippedItemLevel: number | null;
 };
 
-export const ARMORY_REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
+/** Regions the Battle.net lookups accept: the site's one region list. */
+export const ARMORY_REGIONS: ReadonlySet<string> = new Set<string>(REGIONS);
 
 export function isPermanentEnchant(e: { enchantment_slot?: { type?: string } }): boolean {
 	const slot = e.enchantment_slot?.type;
@@ -274,21 +276,24 @@ export async function fetchArmoryProfile(
 	const realmLc = realmSlug(realm);
 	const nameLc = name.toLowerCase();
 
-	const token = await getOrRefreshBlizzardAccessToken();
 	const ns = `profile-${regionLc}`;
 	const base = `https://${encodeURIComponent(regionLc)}.api.blizzard.com/profile/wow/character/${encodeURIComponent(realmLc)}/${encodeURIComponent(nameLc)}`;
-	const auth = { Authorization: `Bearer ${token}` };
+	// A 401 (revoked or rotated app token) gets a new token and one more try.
+	const get = (url: string) =>
+		withAppTokenRetry(getOrRefreshBlizzardAccessToken, (token) =>
+			fetchWithRateLimit(
+				url,
+				{ headers: { Authorization: `Bearer ${token}` } },
+				BLIZZARD_FETCH_OPTIONS
+			)
+		);
 
 	const summaryUrl = `${base}?namespace=${encodeURIComponent(ns)}&locale=en_US`;
 	const equipUrl = `${base}/equipment?namespace=${encodeURIComponent(ns)}&locale=en_US`;
 	const statsUrl = `${base}/statistics?namespace=${encodeURIComponent(ns)}&locale=en_US`;
 
 	// Settled, so one failed request still lets the bodies of the others be freed.
-	const settled = await Promise.allSettled([
-		fetchWithRateLimit(summaryUrl, { headers: auth }, BLIZZARD_FETCH_OPTIONS),
-		fetchWithRateLimit(equipUrl, { headers: auth }, BLIZZARD_FETCH_OPTIONS),
-		fetchWithRateLimit(statsUrl, { headers: auth }, BLIZZARD_FETCH_OPTIONS)
-	]);
+	const settled = await Promise.allSettled([get(summaryUrl), get(equipUrl), get(statsUrl)]);
 	const responses = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
 	const discardAll = () => Promise.all(responses.map(discardBody));
 	const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -439,15 +444,16 @@ export async function fetchRaidProgress(
 	const regionLc = region.toLowerCase();
 	const realmLc = realmSlug(realm);
 	try {
-		const token = await getOrRefreshBlizzardAccessToken();
 		const url =
 			`https://${encodeURIComponent(regionLc)}.api.blizzard.com/profile/wow/character/` +
 			`${encodeURIComponent(realmLc)}/${encodeURIComponent(name.toLowerCase())}/encounters/raids` +
 			`?namespace=profile-${encodeURIComponent(regionLc)}&locale=en_US`;
-		const res = await fetchWithRateLimit(
-			url,
-			{ headers: { Authorization: `Bearer ${token}` } },
-			BLIZZARD_FETCH_OPTIONS
+		const res = await withAppTokenRetry(getOrRefreshBlizzardAccessToken, (token) =>
+			fetchWithRateLimit(
+				url,
+				{ headers: { Authorization: `Bearer ${token}` } },
+				BLIZZARD_FETCH_OPTIONS
+			)
 		);
 		if (!res.ok) {
 			await discardBody(res);

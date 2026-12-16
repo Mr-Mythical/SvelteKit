@@ -33,13 +33,27 @@ function noteFailure(userId: string): void {
 }
 
 /**
+ * What a re-check found:
+ * - `ok`: Patreon answered, and `isSupporter` is its answer.
+ * - `unauthorized`: Patreon no longer lets the site read the pledge (access
+ *   revoked); the user has to connect Patreon again, retrying never helps.
+ * - `unavailable`: Patreon could not be asked (not configured, down, an
+ *   error); `isSupporter` is the last stored answer.
+ */
+export interface SupporterCheck {
+	isSupporter: boolean;
+	kind: 'ok' | 'unauthorized' | 'unavailable';
+}
+
+/**
  * Re-read the pledge from Patreon and store the result. Runs whenever it is
  * called (the /support page's "check now" uses it directly); a failure is
- * remembered so background re-checks back off.
+ * remembered so background re-checks back off. Throws when the request
+ * itself fails (a timeout, a database error).
  */
-export async function refreshSupporterStatus(link: PatreonLink): Promise<boolean> {
+export async function checkSupporterStatus(link: PatreonLink): Promise<SupporterCheck> {
 	const config = getPatreonConfig();
-	if (!config) return link.isSupporter;
+	if (!config) return { isSupporter: link.isSupporter, kind: 'unavailable' };
 
 	try {
 		let accessToken = link.accessToken;
@@ -64,21 +78,29 @@ export async function refreshSupporterStatus(link: PatreonLink): Promise<boolean
 				isSupporter: result.identity.isSupporter
 			});
 			failedAt.delete(link.userId);
-			return result.identity.isSupporter;
+			return { isSupporter: result.identity.isSupporter, kind: 'ok' };
 		}
 		if (result.kind === 'unauthorized') {
 			// Access was revoked on Patreon's side; stop counting until they reconnect.
 			await updatePatreonLink(link.userId, { isSupporter: false });
 			failedAt.delete(link.userId);
-			return false;
+			return { isSupporter: false, kind: 'unauthorized' };
 		}
 		// Patreon unavailable: keep the last known answer rather than drop a supporter.
 		noteFailure(link.userId);
-		return link.isSupporter;
+		return { isSupporter: link.isSupporter, kind: 'unavailable' };
 	} catch (error) {
 		noteFailure(link.userId);
 		throw error;
 	}
+}
+
+/**
+ * checkSupporterStatus without the reason: true when the user counts as a
+ * supporter after the re-check.
+ */
+export async function refreshSupporterStatus(link: PatreonLink): Promise<boolean> {
+	return (await checkSupporterStatus(link)).isSupporter;
 }
 
 /**
@@ -94,7 +116,7 @@ export function recheckInBackground(link: PatreonLink): Promise<void> | null {
 	const failed = failedAt.get(userId);
 	if (failed !== undefined && Date.now() - failed < FAILED_RECHECK_BACKOFF_MS) return null;
 	inFlight.add(userId);
-	return refreshSupporterStatus(link)
+	return checkSupporterStatus(link)
 		.then(
 			() => {},
 			(error) => logServerWarn('supporter', `status re-check failed for ${userId}`, error)

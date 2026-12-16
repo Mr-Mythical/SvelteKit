@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { buildLoadoutSearchPlan, estimateLoadoutComboCount } from '../loadout';
 import { loadModelFromJson, type WebModelJson } from '../model';
 import type { CharacterState, GearPiece } from '../types';
-import { applyPairedWeaponCandidateScoring, computeWeaponLoadoutStatDelta } from '../weaponRank';
+import {
+	applyPairedWeaponCandidateScoring,
+	computeWeaponLoadoutStatDelta,
+	isValidWeaponComboForRank
+} from '../weaponRank';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const modelPath = join(here, '../../../../static/gearing/model-v6.json');
@@ -68,6 +72,19 @@ describe('computeWeaponLoadoutStatDelta', () => {
 		const withOh = computeWeaponLoadoutStatDelta(better2h, empty, null, eqOh);
 		expect(withOh!.primary_stat).toBe(160);
 		expect(withOh!.crit).toBe(15);
+	});
+
+	it('takes the worn off-hand off for a ranged weapon, like a two-hander', () => {
+		const bow = piece({
+			key: 'bag:bow',
+			link: 'item:4',
+			itemId: 4,
+			equipLoc: 'INVTYPE_RANGED',
+			stats: { primary_stat: 200, crit: 20, haste: 0, mastery: 0, versatility: 0 }
+		});
+		const delta = computeWeaponLoadoutStatDelta(bow, null, eqMh, eqOh);
+		expect(delta!.primary_stat).toBe(60);
+		expect(delta!.crit).toBe(5);
 	});
 
 	it('returns null when loadout keys are unchanged', () => {
@@ -370,5 +387,63 @@ describe('2H candidates in combo count with equipped OH', () => {
 		if (!('ok' in plan) || plan.ok !== true) return;
 		const emptyOh = plan.slotCandidates[17]?.some((c) => c.key === 'empty:17');
 		expect(emptyOh).toBe(true);
+	});
+});
+
+describe('ranged weapons in the paired weapon ranking', () => {
+	const MARKSMAN = 'MID2_Hunter_Marksmanship';
+	const bow = (key: string, itemId: number, power: number, slotId?: number) =>
+		piece({
+			key,
+			link: `item:${itemId}`,
+			itemId,
+			slotId,
+			equipLoc: 'INVTYPE_RANGED',
+			itemClass: 2,
+			itemSubclass: 2,
+			stats: {
+				primary_stat: power,
+				crit: power / 10,
+				haste: power / 10,
+				mastery: power / 10,
+				versatility: power / 10
+			},
+			primaryStats: { strength: 0, agility: power, intellect: 0 }
+		});
+
+	it('scores a stronger season bow for a Marksmanship hunter wearing a bow', () => {
+		const model = loadModel();
+		expect(model.specKeys).toContain(MARKSMAN);
+		const wornBow = bow('eq:bow', 200, 150, 16);
+		const seasonBow = bow('season:bow', 201, 260);
+		const state: CharacterState = {
+			profileKey: MARKSMAN,
+			stats: { primary_stat: 2000, crit: 800, haste: 700, mastery: 900, versatility: 500 },
+			equipped: [wornBow],
+			bags: [],
+			vault: []
+		};
+		const scores = applyPairedWeaponCandidateScoring(model, state, new Map([[16, [seasonBow]]]));
+		const score = scores.get('16:season:bow');
+		// Marksmanship can't dual-wield; the bow used to be dropped by the one-hand branch.
+		expect(score).toBeDefined();
+		expect(score!.weaponPairScored).toBe(false);
+		expect(score!.delta).toBeGreaterThan(0);
+	});
+
+	it('never pairs a ranged weapon with an off-hand', () => {
+		const loadout = { twoHanded: true, dualWield: true };
+		const rangedMh = bow('bag:bow', 210, 200);
+		const offHand = piece({
+			key: 'bag:oh',
+			link: 'item:211',
+			itemId: 211,
+			equipLoc: 'INVTYPE_WEAPONOFFHAND',
+			itemClass: 2,
+			itemSubclass: 7,
+			stats: { primary_stat: 50, crit: 5, haste: 5, mastery: 5, versatility: 5 }
+		});
+		expect(isValidWeaponComboForRank(rangedMh, offHand, MARKSMAN, loadout)).toBe(false);
+		expect(isValidWeaponComboForRank(rangedMh, null, MARKSMAN, loadout)).toBe(true);
 	});
 });

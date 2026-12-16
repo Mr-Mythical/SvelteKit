@@ -63,9 +63,7 @@ function call(cache?: ReturnType<typeof edgeCache>, region = 'eu') {
 	const request = new Request(
 		`https://mrmythical.com/character/${region}/tarren-mill/thrall/card.png?v=1765180800000`
 	);
-	const platform = cache
-		? { caches: { default: cache }, context: { waitUntil: vi.fn() } }
-		: undefined;
+	const platform = cache ? { caches: { default: cache }, ctx: { waitUntil: vi.fn() } } : undefined;
 	return GET({
 		params: { region, realm: 'tarren-mill', name: 'Thrall' },
 		request,

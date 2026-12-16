@@ -2,6 +2,9 @@
 	import type { SearchResult } from '$lib/calculations/siteSearch';
 
 	// Results per query for this visit, shared by every search box on the page.
+	// A plain Map on purpose: nothing renders from it directly, so it needs no
+	// reactivity.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
 	const cache = new Map<string, SearchResult[]>();
 </script>
 
@@ -117,6 +120,8 @@
 	async function run(q: string): Promise<void> {
 		controller?.abort();
 		controller = new AbortController();
+		// Built and read once here to make the URL; it is not state.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value
 		const params = new URLSearchParams({ q });
 		if (region) params.set('r', region);
 		try {
@@ -170,6 +175,8 @@
 			if (open && trimmed) {
 				event.preventDefault();
 				open = false;
+				// Escape cancels: an Enter pressed while results loaded no longer counts.
+				enterFor = null;
 			} else if (query) {
 				event.preventDefault();
 				query = '';
@@ -189,7 +196,12 @@
 	}
 
 	function onfocusout(event: FocusEvent): void {
-		if (!root?.contains(event.relatedTarget as Node | null)) open = false;
+		if (!root?.contains(event.relatedTarget as Node | null)) {
+			open = false;
+			// Leaving the search drops a pending Enter, so a late answer can't
+			// pull the visitor away from wherever they went next.
+			enterFor = null;
+		}
 	}
 
 	function onWindowPointerDown(event: PointerEvent): void {

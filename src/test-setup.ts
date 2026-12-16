@@ -50,6 +50,7 @@ vi.mock('$app/state', () => {
 	};
 });
 
+// sveltekit-superforms imports $app/stores at runtime; apiForm.test.ts renders a superForm.
 vi.mock('$app/stores', () => {
 	const mockPage = {
 		url: {
@@ -68,20 +69,11 @@ vi.mock('$app/stores', () => {
 		form: undefined
 	};
 
-	const readable = (value: any) => ({
-		subscribe: (fn: any) => {
+	const readable = <T>(value: T) => ({
+		subscribe: (fn: (value: T) => void) => {
 			fn(value);
 			return () => {};
 		}
-	});
-
-	const writable = (value: any) => ({
-		subscribe: (fn: any) => {
-			fn(value);
-			return () => {};
-		},
-		set: vi.fn(),
-		update: vi.fn()
 	});
 
 	return {

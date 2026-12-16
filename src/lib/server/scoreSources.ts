@@ -6,6 +6,7 @@
  * per-attempt debug info; `resolveScore` walks a list of them.
  */
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
+import type { TokenGetter } from '$lib/auth/tokenCacheBase';
 import { realmSlug } from '$lib/realm';
 
 export type ScoreSourceName = 'blizzard';
@@ -26,9 +27,22 @@ export interface ScoreLookup {
 	attempts: ScoreAttempt[];
 }
 
+export interface ScoreLookupOptions {
+	/**
+	 * Retries after a 429 or 503 (default 2). A caller that counts its
+	 * subrequests passes 0 so each lookup costs exactly one.
+	 */
+	maxRetries?: number;
+}
+
 export interface ScoreSource {
 	readonly name: ScoreSourceName;
-	lookup(region: string, realm: string, name: string): Promise<ScoreLookup>;
+	lookup(
+		region: string,
+		realm: string,
+		name: string,
+		options?: ScoreLookupOptions
+	): Promise<ScoreLookup>;
 }
 
 const DEFAULT_TIMEOUT_MS = 7000;
@@ -143,6 +157,32 @@ export async function fetchWithRateLimit(
 	throw (lastError ?? new Error('fetchWithRateLimit failed unexpectedly')) as Error;
 }
 
+/**
+ * Sends a request with an app token (client credentials) and, when the
+ * provider answers 401, gets a new token and sends it once more. A token can
+ * be revoked or rotated before its local expiry; without this every request
+ * on the isolate would keep failing until that expiry.
+ *
+ * If another request already replaced the token, its new one is used rather
+ * than dropping it again, so parallel 401s share one token refresh. The cost
+ * of a 401 is at most two more subrequests: the token and the retry.
+ */
+export async function withAppTokenRetry(
+	getToken: TokenGetter,
+	send: (token: string) => Promise<Response>
+): Promise<Response> {
+	const token = await getToken();
+	const response = await send(token);
+	if (response.status !== 401) return response;
+	await discardBody(response);
+	let fresh = await getToken();
+	if (fresh === token) {
+		getToken.invalidate();
+		fresh = await getToken();
+	}
+	return send(fresh);
+}
+
 type BlizzardMythicKeystoneProfile = {
 	current_mythic_rating?: { rating?: number };
 };
@@ -153,22 +193,27 @@ function roundTenths(rating: number): number {
 
 export const blizzardScoreSource: ScoreSource = {
 	name: 'blizzard',
-	async lookup(region, realm, name) {
+	async lookup(region, realm, name, options = {}) {
 		const attempts: ScoreAttempt[] = [];
 		try {
-			const token = await getOrRefreshBlizzardAccessToken();
 			// Display names ("Tarren Mill", "Mal'Ganis") work too: Battle.net wants the slug.
 			const slug = realmSlug(realm);
 			const url =
 				`https://${region}.api.blizzard.com/profile/wow/character/` +
 				`${encodeURIComponent(slug)}/${encodeURIComponent(name.trim().toLowerCase())}` +
 				`/mythic-keystone-profile?namespace=profile-${region}&locale=en_US`;
-			const response = await fetchWithRateLimit(url, {
-				headers: {
-					Authorization: `Bearer ${token}`,
-					'Battlenet-Namespace': `profile-${region}`
-				}
-			});
+			const response = await withAppTokenRetry(getOrRefreshBlizzardAccessToken, (token) =>
+				fetchWithRateLimit(
+					url,
+					{
+						headers: {
+							Authorization: `Bearer ${token}`,
+							'Battlenet-Namespace': `profile-${region}`
+						}
+					},
+					options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }
+				)
+			);
 			attempts.push({ realm, name, status: response.status });
 			if (!response.ok) {
 				await discardBody(response);

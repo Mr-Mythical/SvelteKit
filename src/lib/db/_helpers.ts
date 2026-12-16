@@ -14,6 +14,15 @@
  * Errors are never silently translated to those empty values — callers are
  * responsible for catching and degrading UX (e.g. returning `apiError(...)`
  * from a route handler) so partial failures stay observable.
+ *
+ * Two reads in `playerCollection.ts` are documented exceptions:
+ *
+ *   - `fromSitemapList` (behind the sitemap and /character/top reads) falls
+ *     back to a direct read of known_characters, but only when the stored
+ *     list's table is missing (Postgres 42P01, before migration 0017). Any
+ *     other error is still thrown.
+ *   - `sitemapListing` answers 'unknown' instead of throwing, after logging,
+ *     so a crawler's character page still loads when the lookup fails.
  */
 export async function dbOperation<T>(label: string, fn: () => Promise<T>): Promise<T> {
 	try {

@@ -46,6 +46,12 @@ describe('cleaning input', () => {
 		expect(cleanTeamName(42)).toBeNull();
 	});
 
+	it('drops angle brackets, so a name never carries a tag', () => {
+		expect(cleanTeamName('</title><script>alert(1)</script>')).toBe('/titlescriptalert(1)/script');
+		expect(cleanTeamName('Tuesday <3 crew')).toBe('Tuesday 3 crew');
+		expect(cleanTeamName('<>')).toBeNull();
+	});
+
 	it('drops zero-width and bidi characters but keeps joiners', () => {
 		expect(cleanTeamName('\u200b')).toBeNull();
 		expect(cleanTeamName('\u2060\ufeff\u00ad')).toBeNull();

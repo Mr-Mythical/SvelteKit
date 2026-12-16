@@ -6,8 +6,21 @@
 		<meta name="author" content="Mr. Mythical" />
 
 		<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+		<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+		<link rel="mask-icon" href="/safari-pinned-tab.svg" color="#ec7990" />
 		<link rel="manifest" href="/site.webmanifest" />
 		<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+		<!--
+			Marks that scripts run, before the page paints. Styles that hide content
+			until it animates in (the /raid reveal sections) apply only under html.js,
+			so the page stays readable when JavaScript is off or fails to load. The
+			CSP allows inline scripts; under a nonce-based kit.csp this tag would
+			need nonce="%sveltekit.nonce%".
+		-->
+		<script>
+			document.documentElement.classList.add('js');
+		</script>
 
 		%sveltekit.head%
 	</head>

@@ -19,7 +19,11 @@
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { toast } from 'svelte-sonner';
-	import { myWowCharacters, type MyWowCharacter } from '$lib/data/myWowCharacters';
+	import {
+		myWowCharacters,
+		RosterRefreshError,
+		type MyWowCharacter
+	} from '$lib/data/myWowCharacters';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
 
@@ -37,6 +41,8 @@
 	let loaded = $state(false);
 	let hasAccount = $state(false);
 	let hasScope = $state(false);
+	/** Battle.net wants a fresh sign-in (expired, or no WoW profile scope). */
+	let needsReauth = $state(false);
 	/** The last roster load failed, so `hasAccount` cannot be trusted. */
 	let loadFailed = $state(false);
 	let listLoading = $state(false);
@@ -58,6 +64,7 @@
 		loaded = state.loaded;
 		hasAccount = state.hasAccount;
 		hasScope = state.hasScope;
+		needsReauth = state.needsReauth;
 		loadFailed = state.error;
 	});
 	const unsubLoading = myWowCharacters.loading.subscribe((v) => {
@@ -106,7 +113,7 @@
 			// refresh() rejects with a message fit for a toast when the roster
 			// could not be refreshed; anything else gets the generic one.
 			const message =
-				error instanceof Error && error.name === 'RosterRefreshError'
+				error instanceof RosterRefreshError
 					? error.message
 					: 'Failed to refresh Battle.net roster.';
 			logClientError('gearing/bnetPicker', 'roster refresh failed', error);
@@ -162,7 +169,7 @@
 			</div>
 		{:else if loadFailed && characters.length === 0}
 			<!-- A server error is not "no account": say so and offer a retry. -->
-			<p class="meta-line" role="alert">Could not load your roster. Try again.</p>
+			<p class="meta-line" role="alert">Could not load your characters. Try again.</p>
 			<Button
 				type="button"
 				variant="outline"
@@ -171,6 +178,19 @@
 				disabled={listLoading || disabled}
 			>
 				Try again
+			</Button>
+		{:else if needsReauth && !hasScope}
+			<!-- Checked before the expired wording: this sign-in never had the scope. -->
+			<p class="meta-line">Re-link Battle.net with the WoW profile scope to see your characters.</p>
+			<Button type="button" variant="outline" size="sm" onclick={login} disabled={signingIn}>
+				Re-link Battle.net
+			</Button>
+		{:else if needsReauth && characters.length === 0}
+			<p class="meta-line">
+				Your Battle.net sign-in has expired. Sign in again to load your characters.
+			</p>
+			<Button type="button" variant="outline" size="sm" onclick={login} disabled={signingIn}>
+				Sign in with Battle.net
 			</Button>
 		{:else if !hasAccount}
 			<p class="meta-line">
@@ -184,32 +204,41 @@
 			<Button type="button" variant="outline" size="sm" onclick={login} disabled={signingIn}>
 				Re-link Battle.net
 			</Button>
-		{:else if roster.length === 0}
-			<p class="meta-line">
-				No level {MIN_LEVEL}+ characters found. Refresh your roster or use Load manually.
-			</p>
 		{:else}
-			<ul class="bnet-char-list">
-				{#each roster as char (characterKey(char))}
-					<li>
-						<button type="button" class="bnet-char-btn" {disabled} onclick={() => pick(char)}>
-							<span class="bnet-char-main">
-								<span
-									class="bnet-char-name"
-									style={`color: ${classColorVar(char.className, 'inherit')};`}
-								>
-									{displayName(char.characterName)}
+			{#if needsReauth}
+				<!-- The saved roster still lists; only a refresh needs the new sign-in. -->
+				<p class="meta-line">Sign in to Battle.net again to refresh your characters.</p>
+				<Button type="button" variant="outline" size="sm" onclick={login} disabled={signingIn}>
+					Sign in with Battle.net
+				</Button>
+			{/if}
+			{#if roster.length === 0}
+				<p class="meta-line">
+					No level {MIN_LEVEL}+ characters found. Refresh your roster or use Load manually.
+				</p>
+			{:else}
+				<ul class="bnet-char-list">
+					{#each roster as char (characterKey(char))}
+						<li>
+							<button type="button" class="bnet-char-btn" {disabled} onclick={() => pick(char)}>
+								<span class="bnet-char-main">
+									<span
+										class="bnet-char-name"
+										style={`color: ${classColorVar(char.className, 'inherit')};`}
+									>
+										{displayName(char.characterName)}
+									</span>
+									<span class="bnet-char-meta">
+										{char.className || 'Unknown'} · Level {char.level} ·
+										{realmLabel(char.region, char.realm, char.realmName)}
+										({char.region.toUpperCase()})
+									</span>
 								</span>
-								<span class="bnet-char-meta">
-									{char.className || 'Unknown'} · Level {char.level} ·
-									{realmLabel(char.region, char.realm, char.realmName)}
-									({char.region.toUpperCase()})
-								</span>
-							</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		{/if}
 	</div>
 {/if}

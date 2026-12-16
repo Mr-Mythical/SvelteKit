@@ -101,3 +101,19 @@ export function searchNoUpgradeMessage(result: {
 	}
 	return 'Already optimal vs the season catalogue at this track.';
 }
+
+/**
+ * One farm re-rank's outcome. The error belongs to this pass alone: a later
+ * pass that works clears it, so one failed toggle does not leave the alert up
+ * for every toggle after it.
+ */
+export function farmRankOutcome<G>(
+	rank: () => G[],
+	errorText: string
+): { groups: G[]; error: string | null; failure?: unknown } {
+	try {
+		return { groups: rank(), error: null };
+	} catch (failure) {
+		return { groups: [], error: errorText, failure };
+	}
+}

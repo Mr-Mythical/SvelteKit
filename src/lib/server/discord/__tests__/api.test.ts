@@ -45,6 +45,19 @@ describe('Discord requests', () => {
 		}
 	});
 
+	it('give every call a time limit, so a hung Discord call cannot hold a job', async () => {
+		fetchMock.mockImplementation(async (url) =>
+			String(url).endsWith('/users/@me/channels') ? answer(200, { id: 'dm-1' }) : answer(200)
+		);
+		await editOriginalResponse('app', 'token', { content: 'x' });
+		await sendDirectMessage('bot', 'user-1', { content: 'x' });
+		await sendChannelMessage('bot', 'channel-1', { content: 'x' });
+		expect(fetchMock).toHaveBeenCalledTimes(4);
+		for (const [, init] of fetchMock.mock.calls) {
+			expect(init?.signal).toBeInstanceOf(AbortSignal);
+		}
+	});
+
 	it('send the bot token only on bot calls', async () => {
 		fetchMock.mockResolvedValue(answer(200));
 		await editOriginalResponse('app', 'token', { content: 'x' });

@@ -57,6 +57,9 @@
 		index = i;
 	}
 
+	// Arrow keys work on any of the carousel's own buttons. The region itself is
+	// not a tab stop: it holds no control of its own, and a focusable
+	// non-interactive element is an a11y error.
 	function onKeydown(e: KeyboardEvent) {
 		if (e.key === 'ArrowLeft') {
 			e.preventDefault();
@@ -95,8 +98,6 @@
 		role="region"
 		aria-roledescription="carousel"
 		aria-label={label}
-		tabindex="0"
-		onkeydown={onKeydown}
 		onmouseenter={() => (hovered = true)}
 		onmouseleave={() => (hovered = false)}
 		onfocusin={() => (focusWithin = true)}
@@ -134,7 +135,13 @@
 
 		{#if count > 1}
 			<div class="controls">
-				<button type="button" class="nav" onclick={prev} aria-label="Previous screenshot">
+				<button
+					type="button"
+					class="nav"
+					onclick={prev}
+					onkeydown={onKeydown}
+					aria-label="Previous screenshot"
+				>
 					<ChevronLeft size={18} aria-hidden="true" />
 				</button>
 				<div class="dots" role="group" aria-label="Choose screenshot">
@@ -146,6 +153,7 @@
 							aria-current={i === index ? 'true' : undefined}
 							aria-label={`Screenshot ${i + 1}: ${shot.caption}`}
 							onclick={() => goTo(i)}
+							onkeydown={onKeydown}
 						></button>
 					{/each}
 				</div>
@@ -154,6 +162,7 @@
 						type="button"
 						class="nav"
 						onclick={() => (userPaused = !userPaused)}
+						onkeydown={onKeydown}
 						aria-label={userPaused ? 'Play the slideshow' : 'Pause the slideshow'}
 					>
 						{#if userPaused}
@@ -163,7 +172,13 @@
 						{/if}
 					</button>
 				{/if}
-				<button type="button" class="nav" onclick={next} aria-label="Next screenshot">
+				<button
+					type="button"
+					class="nav"
+					onclick={next}
+					onkeydown={onKeydown}
+					aria-label="Next screenshot"
+				>
 					<ChevronRight size={18} aria-hidden="true" />
 				</button>
 			</div>
@@ -177,13 +192,6 @@
 		flex-direction: column;
 		gap: 10px;
 		min-width: 0;
-		outline: none;
-	}
-
-	.carousel:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 4px;
-		border-radius: 8px;
 	}
 
 	.frame {

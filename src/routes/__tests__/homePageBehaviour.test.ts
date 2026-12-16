@@ -52,12 +52,14 @@ describe('Home page boss preview rotation', () => {
 		expect(caption()).toContain(bosses[1].name);
 
 		await fireEvent.click(toggle);
+		// The label stays the same; only aria-pressed says it is paused.
 		expect(toggle).toHaveAttribute('aria-pressed', 'true');
-		expect(toggle).toHaveTextContent('Resume boss rotation');
+		expect(toggle).toHaveAccessibleName('Pause boss rotation');
 		await act(() => vi.advanceTimersByTime(45000));
 		expect(caption()).toContain(bosses[1].name);
 
 		await fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute('aria-pressed', 'false');
 		await act(() => vi.advanceTimersByTime(15000));
 		expect(caption()).toContain(bosses[2 % bosses.length].name);
 	});

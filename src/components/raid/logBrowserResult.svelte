@@ -17,6 +17,7 @@
 		TableRow
 	} from '$lib/components/ui/table';
 	import { Badge } from '$lib/components/ui/badge';
+	import { plural } from '$lib/ui/plural';
 
 	interface Props {
 		logs?: BrowsedLog[];
@@ -54,9 +55,14 @@
 		onanalyzeLog
 	}: Props = $props();
 
-	let heading = $derived(title ?? `Found logs (${totalLogs})`);
+	// The count only means something once a search has answered: before the
+	// first search, while one runs or after one fails it would read as
+	// "found nothing" and contradict the prompt or error underneath.
+	let heading = $derived(
+		title ?? (searched && !loading && !error ? `Found logs (${totalLogs})` : 'Search results')
+	);
 	let totalPages = $derived(Math.ceil(totalLogs / itemsPerPage));
-	let countLabel = $derived(`${totalLogs} ${totalLogs === 1 ? 'log' : 'logs'} in total`);
+	let countLabel = $derived(`${plural(totalLogs, 'log')} in total`);
 
 	function formatDuration(seconds: number): string {
 		const minutes = Math.floor(seconds / 60);

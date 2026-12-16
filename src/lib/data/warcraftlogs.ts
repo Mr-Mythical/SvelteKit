@@ -33,7 +33,7 @@ export function extractWarcraftLogsReportCode(rawInput: string): string | null {
 	}
 
 	// Fallback for malformed input that still contains a valid report slug.
-	const match = raw.match(/(?:^|\/reports\/)([a-zA-Z0-9]{16})(?=$|[\/?#])/);
+	const match = raw.match(/(?:^|\/reports\/)([a-zA-Z0-9]{16})(?=$|[/?#])/);
 	if (match?.[1] && WCL_REPORT_CODE.test(match[1])) return match[1];
 
 	return null;

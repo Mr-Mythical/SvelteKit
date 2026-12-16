@@ -5,6 +5,7 @@ import {
 	type CharacterUpsertInput,
 	type StoredCharacter
 } from '$lib/data/myWow/userCharacters';
+import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 import { statementChunks } from '$lib/db/_helpers';
 import { knownScores, type KnownScore } from '$lib/db/playerCollection';
 import { logServerError } from '$lib/server/logger';
@@ -68,11 +69,6 @@ export interface RosterResult {
 const REGIONS: readonly Region[] = ['us', 'eu', 'kr', 'tw'];
 const MEMORY_TTL_MS = 10 * 60 * 1000;
 
-/**
- * Only characters at the current max level are kept. Other places that
- * filter a roster by level use the same number.
- */
-const MAX_CHARACTER_LEVEL = 90;
 const GUILD_FETCH_CONCURRENCY = 5;
 const SCORE_FETCH_CONCURRENCY = 5;
 const SCORE_CACHE_TTL_MS = 30 * 60 * 1000;

@@ -16,8 +16,6 @@
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { isNavActive, NAV_GROUPS, NAV_LINKS, type NavGroup } from '$lib/data/siteNav';
 
-	type AppSession = Session & { user?: { battletag?: string } & NonNullable<Session['user']> };
-
 	/** Matches the CSS breakpoint where the desktop nav and search field show. */
 	const DESKTOP = '(min-width: 1024px)';
 
@@ -31,8 +29,10 @@
 	let menuButton: HTMLButtonElement | undefined = $state();
 
 	const pathname = $derived(page.url.pathname);
-	const session = $derived(page.data.session as AppSession | null | undefined);
-	const battletag = $derived(session?.user?.battletag ?? session?.user?.name ?? null);
+	const session = $derived(page.data.session as Session | null | undefined);
+	// Auth.js keeps the player's BattleTag in user.name; only the signed-in
+	// owner ever sees it here.
+	const battletag = $derived(session?.user?.name ?? null);
 	const supporter = $derived(Boolean(page.data.supporter));
 
 	const groupActive = (group: NavGroup) =>

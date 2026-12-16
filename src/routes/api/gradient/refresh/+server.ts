@@ -1,9 +1,20 @@
 import type { RequestHandler } from './$types';
+import type { CharacterKey } from '$lib/db/characterSnapshots';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { characterKeyFrom } from '$lib/server/characterProfile';
 import { refreshCharacterAccount, type CharacterAccountRefresh } from '$lib/server/publicProfile';
-import { logServerError } from '$lib/server/logger';
+import { handleApiError } from '$lib/server/logger';
+import { parseJsonBody } from '$lib/server/requestBody';
 import { isBotUserAgent } from '$lib/bots';
+
+/** The character the body names, or null when it names none. */
+function parseRefreshBody(body: unknown): { key: CharacterKey; name: string } | null {
+	const fields = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+	const text = (value: unknown) => (typeof value === 'string' ? value.slice(0, 64) : '');
+	const name = text(fields.name).trim();
+	const key = characterKeyFrom(text(fields.region), text(fields.realm), name);
+	return key ? { key, name } : null;
+}
 
 /**
  * POST /api/gradient/refresh  { region, realm, name }
@@ -21,16 +32,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (isBotUserAgent(request.headers.get('user-agent'))) {
 		return apiError('Not available to crawlers', 403);
 	}
-	let body: Record<string, unknown> | null = null;
-	try {
-		body = (await request.json()) as Record<string, unknown> | null;
-	} catch {
-		// Handled below.
-	}
-	const text = (value: unknown) => (typeof value === 'string' ? value.slice(0, 64) : '');
-	const name = text(body?.name).trim();
-	const key = characterKeyFrom(text(body?.region), text(body?.realm), name);
-	if (!key) return apiError('Unknown character', 400);
+	// parseJsonBody caps the body at 32 KB (413 past that) before parsing it.
+	const parsed = await parseJsonBody(request, parseRefreshBody, {
+		invalidMessage: 'Unknown character'
+	});
+	if (parsed instanceof Response) return parsed;
+	const { key, name } = parsed;
 
 	try {
 		const session = await locals.getSession?.();
@@ -40,7 +47,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		if (!refreshed) return apiError('No gradient for this character', 404);
 		return apiOk<CharacterAccountRefresh>(refreshed);
 	} catch (error) {
-		logServerError('gradient/refresh', 'lookups failed', error);
-		return apiError('Battle.net is not responding right now', 503);
+		// This also covers the session and the stored profile reads, so the
+		// message does not blame Battle.net for what may be the database.
+		return handleApiError(
+			'api/gradient/refresh',
+			error,
+			'Could not refresh this account. Try again shortly.',
+			503
+		);
 	}
 };

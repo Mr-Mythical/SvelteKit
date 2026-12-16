@@ -45,4 +45,14 @@ describe('currentState', () => {
 			})
 		);
 	});
+
+	it('keeps the save alive when it is sent as the page unloads', () => {
+		const fetchMock = vi.fn(async () => new Response('{}'));
+		vi.stubGlobal('fetch', fetchMock);
+		currentState.save('runs=AOF152');
+		expect(fetchMock).toHaveBeenCalledWith(
+			'/api/current-state',
+			expect.objectContaining({ keepalive: true })
+		);
+	});
 });

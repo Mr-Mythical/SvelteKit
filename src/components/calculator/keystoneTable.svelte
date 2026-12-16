@@ -192,11 +192,15 @@
 		} else {
 			// Never leave the previous character's portrait above these runs.
 			wowSummaryStore.set(null);
-			logClientError(
-				'keystoneTable',
-				'Failed to fetch WoW character summary',
-				summaryResult.status
-			);
+			// A 404 is a character that does not exist (usually a typo), not a
+			// fault worth logging.
+			if (summaryResult.status !== 404) {
+				logClientError(
+					'keystoneTable',
+					'Failed to fetch WoW character summary',
+					summaryResult.status
+				);
+			}
 		}
 
 		const characterExists = runsResult.kind === 'ok' || summaryResult.kind === 'ok';
@@ -731,6 +735,7 @@
 							{dungeons}
 							selectedValue={run.dungeon}
 							triggerId={`dungeon-combobox-trigger-${i}`}
+							label={`Dungeon for row ${i + 1}`}
 							onSelect={(newValue) => selectDungeon(i, newValue)}
 						/>
 					</div>

@@ -96,7 +96,9 @@ export interface AccessToken {
 
 export interface BrowseLogsParams {
 	bossId?: number;
+	/** Shortest fight, in whole seconds (at most 86400). */
 	minDuration?: number;
+	/** Longest fight, in whole seconds (at most 86400). */
 	maxDuration?: number;
 	healerSpecs?: string[];
 	page?: number;

@@ -14,9 +14,11 @@ import { KEYSTONE_SCORING, scoreFormula } from './keystoneCalculations';
 export const MAX_KEY_LEVEL = 99;
 
 /**
- * Highest target the planner can lay out: every dungeon at the highest level
- * `computeRunLevelsForScore` searches (8 × +29 = 4960). Above this it returns
- * no plan at all, so targets are capped here.
+ * Highest target the calculator pages plan: every dungeon at +29 (8 × +29 =
+ * 4960). Pages cap a target here and say it is the highest plan.
+ * `computeRunLevelsForScore` itself searches up to +30 and lays out anything
+ * above every dungeon at +30 as that, so it never returns an empty plan; this
+ * cap is the pages' choice, not a limit of the planner.
  */
 export const MAX_PLANNABLE_SCORE =
 	KEYSTONE_SCORING.DUNGEONS_PER_SEASON * scoreFormula(KEYSTONE_SCORING.MAX_LEVEL_SEARCH - 1);

@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	bonusIdsFromLink,
+	primeItemIconNames,
+	resetItemIconCacheForTests,
 	resolveItemIconName,
 	wowheadItemDataAttr,
 	wowheadItemHref,
@@ -38,41 +40,119 @@ describe('wowhead helpers', () => {
 	});
 });
 
+/** The shipped icon names the page loads once, before asking the server. */
+const SHIPPED = { version: 1, icons: { '900010': 'inv_shipped_helm', '900011': 'bad name!' } };
+
+/**
+ * A fetch that answers the shipped icons file with `shipped` (or a 404 when
+ * null) and every /api/gearing/item-icon request with `api`.
+ */
+function stubFetch(
+	api: (url: string) => Response,
+	shipped: object | null = { version: 1, icons: {} }
+) {
+	const apiCalls: string[] = [];
+	const fetchMock = vi.fn(async (url: string) => {
+		if (url.startsWith('/gearing/item-icons-v1.json')) {
+			return shipped
+				? new Response(JSON.stringify(shipped), { status: 200 })
+				: new Response('missing', { status: 404 });
+		}
+		apiCalls.push(url);
+		return api(url);
+	});
+	vi.stubGlobal('fetch', fetchMock);
+	return { fetchMock, apiCalls };
+}
+
 describe('resolveItemIconName', () => {
+	beforeEach(() => {
+		resetItemIconCacheForTests();
+	});
+
 	afterEach(() => {
 		vi.unstubAllGlobals();
 	});
 
 	it('caches icons and remembers items that have none', async () => {
-		const fetchMock = vi.fn(async (url: string) =>
+		const { apiCalls } = stubFetch((url) =>
 			url.includes('/900001')
 				? new Response(JSON.stringify({ icon: 'inv_test_icon' }), { status: 200 })
 				: new Response(JSON.stringify({ error: 'Icon not found' }), { status: 404 })
 		);
-		vi.stubGlobal('fetch', fetchMock);
 		expect(await resolveItemIconName(900001)).toBe('inv_test_icon');
 		expect(await resolveItemIconName(900001)).toBe('inv_test_icon');
 		expect(await resolveItemIconName(900002)).toBeNull();
 		expect(await resolveItemIconName(900002)).toBeNull();
-		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(apiCalls).toHaveLength(2);
 	});
 
 	it('asks again after a server error', async () => {
-		const fetchMock = vi.fn(async () => new Response('oops', { status: 502 }));
-		vi.stubGlobal('fetch', fetchMock);
+		const { apiCalls } = stubFetch(() => new Response('oops', { status: 502 }));
 		expect(await resolveItemIconName(900003)).toBeNull();
 		expect(await resolveItemIconName(900003)).toBeNull();
-		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(apiCalls).toHaveLength(2);
 	});
 
 	it('shares one request between callers that ask at the same time', async () => {
-		const fetchMock = vi.fn(
-			async () => new Response(JSON.stringify({ icon: 'inv_shared' }), { status: 200 })
+		const { apiCalls } = stubFetch(
+			() => new Response(JSON.stringify({ icon: 'inv_shared' }), { status: 200 })
 		);
-		vi.stubGlobal('fetch', fetchMock);
 		const [a, b] = await Promise.all([resolveItemIconName(900004), resolveItemIconName(900004)]);
 		expect(a).toBe('inv_shared');
 		expect(b).toBe('inv_shared');
-		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(apiCalls).toHaveLength(1);
+	});
+
+	it('uses the shipped icon names without asking the server, and loads them once', async () => {
+		const { fetchMock, apiCalls } = stubFetch(
+			() => new Response(JSON.stringify({ icon: 'inv_from_api' }), { status: 200 }),
+			SHIPPED
+		);
+		expect(await resolveItemIconName(900010)).toBe('inv_shipped_helm');
+		// Not a valid icon name in the file, so the server is asked.
+		expect(await resolveItemIconName(900011)).toBe('inv_from_api');
+		expect(await resolveItemIconName(900012)).toBe('inv_from_api');
+		expect(apiCalls.map((url) => url.split('?')[0])).toEqual([
+			'/api/gearing/item-icon/900011',
+			'/api/gearing/item-icon/900012'
+		]);
+		const fileLoads = fetchMock.mock.calls.filter(([url]) => url.startsWith('/gearing/'));
+		expect(fileLoads).toHaveLength(1);
+	});
+
+	it('falls back to the server when the shipped names cannot be loaded', async () => {
+		const { apiCalls } = stubFetch(
+			() => new Response(JSON.stringify({ icon: 'inv_from_api' }), { status: 200 }),
+			null
+		);
+		expect(await resolveItemIconName(900010)).toBe('inv_from_api');
+		expect(apiCalls).toHaveLength(1);
+	});
+
+	it('never sends an id that is not a positive whole number', async () => {
+		const { fetchMock } = stubFetch(() => new Response('{}', { status: 200 }));
+		for (const id of [0, -5, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+			expect(await resolveItemIconName(id)).toBeNull();
+		}
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('primeItemIconNames', () => {
+	beforeEach(() => {
+		resetItemIconCacheForTests();
+	});
+
+	it('keeps only whole positive ids with a plain icon name', () => {
+		expect(
+			primeItemIconNames({
+				'900020': 'inv_ok',
+				'0': 'inv_zero',
+				'1.5': 'inv_fraction',
+				'900021': 'has space',
+				'900022': 42
+			})
+		).toBe(1);
 	});
 });

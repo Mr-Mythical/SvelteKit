@@ -2,6 +2,9 @@
 
 export const DISCORD_URL = 'https://discord.gg/hvREYuvJ6w';
 
+/** The Patreon page, spelled once for the footer, the support and about pages and SEO. */
+export const PATREON_URL = 'https://www.patreon.com/MrMythical';
+
 export type AddonLinks = {
 	/** Left out until the CurseForge and Wago projects exist: pages say it is coming. */
 	curseforge?: string;

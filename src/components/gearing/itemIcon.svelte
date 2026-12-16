@@ -175,7 +175,7 @@
 			</span>
 		{/if}
 		{#if title}
-			<span id={descriptionId} class="sr-only">{title}</span>
+			<span id={descriptionId} hidden>{title}</span>
 		{/if}
 		{#if isToggle}
 			<!--

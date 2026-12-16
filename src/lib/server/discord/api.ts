@@ -8,6 +8,14 @@ const API = 'https://discord.com/api/v10';
  */
 const USER_AGENT = 'DiscordBot (https://mrmythical.com, 1.0)';
 
+/**
+ * How long one Discord call may take, its answer included. A hung call would
+ * otherwise hold a scheduled job or an interaction follow-up until the
+ * platform kills it; a timeout throws, and callers count it as "no answer"
+ * (status 0) and try again later.
+ */
+const DISCORD_TIMEOUT_MS = 8000;
+
 /** How much of Discord's error answer to keep for the logs. */
 const MAX_ERROR_DETAIL = 200;
 
@@ -67,7 +75,12 @@ export async function editOriginalResponse(
 ): Promise<DiscordResult> {
 	const response = await fetch(
 		`${API}/webhooks/${applicationId}/${interactionToken}/messages/@original`,
-		{ method: 'PATCH', headers: headers(), body: body(message) }
+		{
+			method: 'PATCH',
+			headers: headers(),
+			body: body(message),
+			signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS)
+		}
 	);
 	return finish(response);
 }
@@ -85,7 +98,8 @@ export async function sendDirectMessage(
 	const channelResponse = await fetch(`${API}/users/@me/channels`, {
 		method: 'POST',
 		headers: headers(botToken),
-		body: JSON.stringify({ recipient_id: discordUserId })
+		body: JSON.stringify({ recipient_id: discordUserId }),
+		signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS)
 	});
 	if (!channelResponse.ok) return finish(channelResponse);
 	const channel = (await channelResponse.json()) as { id?: string };
@@ -94,7 +108,8 @@ export async function sendDirectMessage(
 	const messageResponse = await fetch(`${API}/channels/${channel.id}/messages`, {
 		method: 'POST',
 		headers: headers(botToken),
-		body: body(message)
+		body: body(message),
+		signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS)
 	});
 	return finish(messageResponse);
 }
@@ -111,7 +126,8 @@ export async function sendChannelMessage(
 	const response = await fetch(`${API}/channels/${channelId}/messages`, {
 		method: 'POST',
 		headers: headers(botToken),
-		body: body(message)
+		body: body(message),
+		signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS)
 	});
 	return finish(response);
 }

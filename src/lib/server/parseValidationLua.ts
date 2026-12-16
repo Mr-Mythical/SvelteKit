@@ -20,7 +20,7 @@ function parseLuaValue(src: string, i: number): [unknown, number] {
 		return [s, i + 1];
 	}
 	const start = i;
-	while (i < src.length && /[A-Za-z0-9_.+\-]/.test(src[i]!)) i++;
+	while (i < src.length && /[A-Za-z0-9_.+-]/.test(src[i]!)) i++;
 	const tok = src.slice(start, i);
 	if (tok === 'true') return [true, i];
 	if (tok === 'false') return [false, i];

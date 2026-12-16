@@ -5,7 +5,7 @@
  * "played with" lists or the sitemap.
  */
 import { and, asc, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
-import { getUserDb } from './userDb';
+import { getUserDb, type UserDb, type UserDbOrTx } from './userDb';
 import {
 	collectorState,
 	knownCharacters,
@@ -14,9 +14,15 @@ import {
 	sitemapList
 } from './userSchema';
 import { dbOperation, rowsOf, statementChunks } from './_helpers';
-import type { CharacterKey, UserDb, UserDbOrTx } from './characterSnapshots';
+import type { CharacterKey } from './characterSnapshots';
 import type { LeaderboardRun } from '$lib/server/leaderboards';
 import { specById } from '$lib/data/specIds';
+
+/** The dungeons a realm has leaderboards for, as last read from Blizzard. */
+export interface CollectorDungeons {
+	realmId: number;
+	ids: number[];
+}
 
 export interface CollectorState {
 	period: number;
@@ -25,12 +31,18 @@ export interface CollectorState {
 	cursor: number;
 	/** Leaderboards of the realm at `cursor` already read (one per dungeon). */
 	board: number;
+	/**
+	 * The dungeon list of the realm being crawled, kept so a call that reads
+	 * only a board or two does not spend a Blizzard request reading it again.
+	 * Null when not read yet, or in rows written before it was kept.
+	 */
+	dungeons?: CollectorDungeons | null;
 	updatedAt: Date;
 }
 
 /**
- * `realm_ids` holds `{ ids, board }`. Rows written before boards were tracked
- * hold the bare array of realm ids, which is a crawl at board 0.
+ * `realm_ids` holds `{ ids, board, dungeons }`. Rows written before boards
+ * were tracked hold the bare array of realm ids, which is a crawl at board 0.
  */
 export function readRealmIds(value: unknown): { ids: number[]; board: number } {
 	if (Array.isArray(value)) return { ids: value as number[], board: 0 };
@@ -39,6 +51,24 @@ export function readRealmIds(value: unknown): { ids: number[]; board: number } {
 		ids: Array.isArray(stored?.ids) ? (stored.ids as number[]) : [],
 		board: Number.isSafeInteger(stored?.board) ? (stored!.board as number) : 0
 	};
+}
+
+/**
+ * The dungeon list kept in `realm_ids`, or null when there is none it can
+ * trust: rows written before it was kept, or a value of the wrong shape. A
+ * null list is read again from Blizzard, so guessing is never needed.
+ */
+export function readCollectorDungeons(value: unknown): CollectorDungeons | null {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	const dungeons = (value as { dungeons?: unknown }).dungeons as
+		| { realmId?: unknown; ids?: unknown }
+		| null
+		| undefined;
+	if (!dungeons || typeof dungeons !== 'object') return null;
+	const { realmId, ids } = dungeons;
+	if (!Number.isSafeInteger(realmId)) return null;
+	if (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id))) return null;
+	return { realmId: realmId as number, ids: ids as number[] };
 }
 
 export function getCollectorState(region: string): Promise<CollectorState | null> {
@@ -54,6 +84,7 @@ export function getCollectorState(region: string): Promise<CollectorState | null
 			realmIds: ids,
 			cursor: row.cursor,
 			board,
+			dungeons: readCollectorDungeons(row.realmIds),
 			updatedAt: row.updatedAt
 		};
 	});
@@ -63,7 +94,7 @@ export function saveCollectorState(region: string, state: CollectorState): Promi
 	return dbOperation('saveCollectorState', async () => {
 		const set = {
 			period: state.period,
-			realmIds: { ids: state.realmIds, board: state.board },
+			realmIds: { ids: state.realmIds, board: state.board, dungeons: state.dungeons ?? null },
 			cursor: state.cursor,
 			updatedAt: state.updatedAt
 		};
@@ -693,6 +724,13 @@ export interface DirectoryCharacter {
 	className: string | null;
 	specName: string | null;
 	score: number;
+	/**
+	 * Place in the sitemap's order, counted from 1. From the stored list this
+	 * is the list position, so a character hidden since the list was built
+	 * leaves a gap instead of shifting everyone after it onto the next page's
+	 * numbers.
+	 */
+	rank: number;
 }
 
 /**
@@ -723,7 +761,7 @@ export function directoryCharacters(
 			now,
 			(db) =>
 				db
-					.select(columns)
+					.select({ ...columns, rank: sitemapList.position })
 					.from(sitemapList)
 					.innerJoin(
 						knownCharacters,
@@ -741,8 +779,8 @@ export function directoryCharacters(
 						)
 					)
 					.orderBy(asc(sitemapList.position)),
-			(db) =>
-				db
+			async (db) => {
+				const read = await db
 					.select(columns)
 					.from(knownCharacters)
 					.where(sitemapWhere())
@@ -753,9 +791,12 @@ export function directoryCharacters(
 						asc(knownCharacters.name)
 					)
 					.offset(offset)
-					.limit(last - offset)
+					.limit(last - offset);
+				// Read live, without a list: the place on this page is the rank.
+				return read.map((row, index) => ({ ...row, rank: offset + index + 1 }));
+			}
 		);
-		return rows.map((row) => ({ ...row, score: Number(row.score) }));
+		return rows.map((row) => ({ ...row, score: Number(row.score), rank: Number(row.rank) }));
 	});
 }
 

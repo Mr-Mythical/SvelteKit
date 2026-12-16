@@ -43,6 +43,7 @@
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 	import { rankLine } from '$lib/calculations/characterRanks';
 	import { MAX_TARGET_SCORE } from '$lib/calculations/calculatorState';
+	import { longDate } from '$lib/ui/dates';
 	import { shortHash } from '$lib/calculations/shortHash';
 
 	import type { PageData } from './$types';
@@ -78,6 +79,8 @@
 	const milestone = $derived(nextMilestone(shownScore));
 	const titleScore = (n: number) =>
 		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+	/** A distance still to go, whole and rounded up, as Discord's /plan writes it. */
+	const gapScore = (n: number) => Math.max(1, Math.ceil(n)).toLocaleString('en-US');
 	const plan = $derived.by(() => {
 		// Plan on the run-sum scale: listed runs and the official score can differ slightly.
 		const runTotal = runs.reduce((sum, r) => sum + r.score, 0);
@@ -89,6 +92,7 @@
 	const enchantFixes = $derived(fixes.filter((f) => f.issue === 'missing_enchant'));
 	const socketFixes = $derived(fixes.filter((f) => f.issue === 'empty_sockets'));
 	const fixesBySlot = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value the $derived rebuilds
 		const map = new Map<string, GearFix[]>();
 		for (const fix of fixes) map.set(fix.slot, [...(map.get(fix.slot) ?? []), fix]);
 		return map;
@@ -106,7 +110,8 @@
 		// Needs a few weeks of history before a pace means anything.
 		if (!(weeks >= 2)) return null;
 		const perWeek = (last.score - first.score) / weeks;
-		if (perWeek <= 0) return null;
+		// Under half a point a week would print as '+0 a week'.
+		if (perWeek < 0.5) return null;
 		return { perWeek, weeksToMilestone: Math.ceil((milestone - score) / perWeek) };
 	});
 
@@ -196,7 +201,11 @@
 	let now = $state(Date.now());
 	let refreshing = $state(false);
 	const ageMs = $derived(now - new Date(profile.fetchedAt).getTime());
-	const canRefresh = $derived(ageMs >= data.refreshAfterMs);
+	// A page whose Mythic+ part failed saved nothing, so the server would fetch
+	// again on any visit anyway: no wait before Refresh.
+	const canRefresh = $derived(
+		profile.data.mythicPlusUnavailable === true || ageMs >= data.refreshAfterMs
+	);
 	const refreshMinutes = $derived(Math.round(data.refreshAfterMs / 60000));
 
 	// A stored copy that is due for a fetch comes as it is (`refreshDue`), so
@@ -219,11 +228,14 @@
 			? 'checking Battle.net for changes'
 			: refreshGone
 				? `${refreshGone} This is the last saved copy.`
-				: profile.stale || refreshFailed
-					? 'Battle.net did not respond, so this is the last saved copy'
-					: !canRefresh
-						? `can be refreshed again ${refreshMinutes} minutes after an update`
-						: ''
+				: profile.data.mythicPlusUnavailable
+					? // Nothing was saved before, so there is no older copy to point to.
+						'Battle.net did not return the Mythic+ score just now'
+					: profile.stale || refreshFailed
+						? 'Battle.net did not respond, so this is the last saved copy'
+						: !canRefresh
+							? `can be refreshed again ${refreshMinutes} minutes after an update`
+							: ''
 	);
 
 	async function refreshInBackground(id: string, path: string) {
@@ -273,16 +285,12 @@
 		return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 	}
 
-	// A fixed locale and time zone: the server and every browser write the same
-	// date, so the text does not change when the page hydrates.
-	function shortDate(iso: string): string {
-		return new Date(iso).toLocaleDateString('en-US', {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'short',
-			timeZone: 'UTC'
-		});
-	}
+	/**
+	 * This week's gain as the page prints it, a whole number. A gain under
+	 * half a point would read '+0' or '-0', so the line is left out then, as
+	 * on the share card.
+	 */
+	const weekGain = $derived(profile.week ? Math.round(profile.week.gain) : 0);
 
 	// ---- Farm picks (browser only: the DPS model loads after the page) ------------
 
@@ -419,10 +427,11 @@
 			<p class="score tabular">
 				{#if profile.data.hasMythicPlus}<ScoreColor {score}>{shownScore}</ScoreColor>{:else}—{/if}
 			</p>
-			{#if profile.week}
-				<p class="week tabular" class:week--down={profile.week.gain < 0}>
-					{profile.week.gain > 0 ? '+' : ''}{profile.week.gain.toFixed(0)}
-					{profile.week.fromReset ? 'this week' : `since ${shortDate(profile.week.since)}`}
+			{#if profile.week && weekGain !== 0}
+				<!-- longDate: the site's fixed format and time zone, so the server and every browser write the same date. -->
+				<p class="week tabular" class:week--down={weekGain < 0}>
+					{weekGain > 0 ? '+' : ''}{weekGain}
+					{profile.week.fromReset ? 'this week' : `since ${longDate(profile.week.since)}`}
 				</p>
 			{/if}
 			{#if ranks}
@@ -520,36 +529,41 @@
 			>
 				<span class="owner-label">Score goal</span>
 				<div class="owner-body">
-					{#if viewer.goal}
-						<span class="tabular">
-							<strong
-								><ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor
-								></strong
+					{#if viewer.goalUnknown}
+						<!-- The goals could not be read: offering 'Track goal' would act as if there were none. -->
+						<span class="muted">Could not load your goals right now.</span>
+					{:else}
+						{#if viewer.goal}
+							<span class="tabular">
+								<strong
+									><ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor
+									></strong
+								>
+								{#if shownScore < viewer.goal.targetScore}
+									· {viewer.goal.targetScore - shownScore} to go
+								{:else}
+									· reached
+								{/if}
+							</span>
+						{/if}
+						<input
+							class="control control--short tabular"
+							type="number"
+							name="target"
+							min={MIN_GOAL}
+							max={MAX_TARGET_SCORE}
+							step="1"
+							aria-label="Target score"
+							value={goalValue}
+							oninput={(e) => (goalText = e.currentTarget.value)}
+						/>
+						<button class="btn" type="submit">{viewer.goal ? 'Change' : 'Track goal'}</button>
+						{#if viewer.goal}
+							<!-- Removing ignores the target box, so its checks do not apply. -->
+							<button class="btn btn-quiet" type="submit" formaction="?/removeGoal" formnovalidate
+								>Remove</button
 							>
-							{#if shownScore < viewer.goal.targetScore}
-								· {viewer.goal.targetScore - shownScore} to go
-							{:else}
-								· reached
-							{/if}
-						</span>
-					{/if}
-					<input
-						class="control control--short tabular"
-						type="number"
-						name="target"
-						min={MIN_GOAL}
-						max={MAX_TARGET_SCORE}
-						step="1"
-						aria-label="Target score"
-						value={goalValue}
-						oninput={(e) => (goalText = e.currentTarget.value)}
-					/>
-					<button class="btn" type="submit">{viewer.goal ? 'Change' : 'Track goal'}</button>
-					{#if viewer.goal}
-						<!-- Removing ignores the target box, so its checks do not apply. -->
-						<button class="btn btn-quiet" type="submit" formaction="?/removeGoal" formnovalidate
-							>Remove</button
-						>
+						{/if}
 					{/if}
 				</div>
 			</form>
@@ -569,6 +583,9 @@
 								>{viewer.discord.reminders ? 'Turn off' : 'Turn on'}</button
 							>
 						</form>
+					{:else if viewer.discord === null}
+						<!-- This block is for signed-in visitors, where null means the link could not be read. -->
+						<span class="muted">Could not load your Discord link right now.</span>
 					{:else}
 						<span class="muted">
 							Get your goals in a weekly Discord message: run <code>/link</code> in the
@@ -631,7 +648,9 @@
 			<li class="next-item">
 				<span class="next-kind">Keys</span>
 				<p class="next-text">
-					{#if !profile.data.hasMythicPlus}
+					{#if profile.data.mythicPlusUnavailable}
+						Battle.net did not return the Mythic+ score just now. Refresh in a minute.
+					{:else if !profile.data.hasMythicPlus}
 						No Mythic+ runs this season yet. Any timed +2 adds score.
 					{:else if firstStep}
 						Run <strong>{firstStep.dungeon} +{firstStep.toLevel}</strong> next for
@@ -653,6 +672,7 @@
 						<span class="muted">Scoring season loot…</span>
 					{:else if topPick}
 						Farm <strong>{topPick.encounterName}</strong>
+						<!-- eslint-disable-next-line svelte/no-useless-mustaches -- Svelte trims a plain space at the start of a block -->
 						<span class="muted">({topPick.instanceName})</span> first.{#if topPick.item}{' '}
 							Best drop: {topPick.item.name},
 							<span class="tabular">{formatDelta(topPick.bestDps)}</span> DPS.{/if}
@@ -676,14 +696,16 @@
 							>, the top 0.1% in
 							{regionLabel}. Stay there until the season ends.
 						{:else}
-							<span class="tabular">{Math.round(data.title.gap).toLocaleString('en-US')}</span>
+							<!-- Rounded up: a gap of 0.3 is '1 below', never '0' while not in range. -->
+							<span class="tabular">{gapScore(data.title.gap)}</span>
 							below the season title cutoff of
 							<span class="tabular"
 								><ScoreColor score={data.title.cutoff}>{titleScore(data.title.cutoff)}</ScoreColor
 								></span
-							>{#if data.title.projectedGap !== null}, about <span class="tabular"
-									>{Math.round(data.title.projectedGap).toLocaleString('en-US')}</span
-								> below where it is heading{/if}.
+							>{#if data.title.projectedGap !== null && data.title.projectedGap > 0}, about <span
+									class="tabular">{gapScore(data.title.projectedGap)}</span
+								> below where it is heading{:else if data.title.projectedGap !== null}, but above
+								where it is heading{/if}.
 						{/if}
 						<a class="next-link" href={`/week?region=${key.region}`} data-track-label="week"
 							>Title cutoff this week</a
@@ -791,6 +813,7 @@
 								<div class="farm-copy">
 									<p class="farm-boss">{pick.encounterName}</p>
 									<p class="muted">
+										<!-- eslint-disable-next-line svelte/no-useless-mustaches -- Svelte trims the leading space of a block -->
 										{pick.instanceName}{#if pick.item}{' · '}best drop {pick.item.name} ({pick.item.slotLabel.toLowerCase()}){/if}
 									</p>
 								</div>

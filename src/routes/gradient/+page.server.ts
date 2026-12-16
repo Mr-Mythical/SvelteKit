@@ -3,6 +3,7 @@ import { parseScores, scoresText } from '$lib/calculations/gradientView';
 import { loadAccountScores, type ScoredCharacter } from '$lib/server/accountScores';
 import { loadOwnProfile } from '$lib/server/account';
 import { logServerError } from '$lib/server/logger';
+import { requestSession } from '$lib/server/requestSession';
 
 export interface GradientAccount {
 	/** Highest score first. */
@@ -38,17 +39,17 @@ const MAX_LINK_LENGTH = 400;
  * The page reloads this data after each batch of a score refresh
  * (`app:gradient`). Such a reload is a data request, and it reads the session
  * itself: `parent()` would run the layouts' loads (session, supporter status,
- * score colours, leaderboard) again on every reload. A full page load runs
- * those anyway, so it takes the session from them.
+ * score colours, leaderboard) again on every reload. On a data request that
+ * also runs the gradient layout (moving here from another page), the two share
+ * one lookup through requestSession. A full page load runs the layouts anyway,
+ * so it takes the session from them.
  */
 export const load: PageServerLoad = async ({ locals, depends, url, isDataRequest, parent }) => {
 	depends('app:account');
 	depends('app:gradient');
 	const inLink = url.searchParams.get('scores')?.slice(0, MAX_LINK_LENGTH);
 	const linked = scoresText(parseScores(inLink)) || null;
-	const session = isDataRequest
-		? await (locals.auth?.() ?? locals.getSession?.())
-		: (await parent()).session;
+	const session = isDataRequest ? await requestSession(locals) : (await parent()).session;
 	const userId = session?.user?.id ?? null;
 	if (!userId) {
 		return {

@@ -188,18 +188,23 @@ function bestSlotForVaultPiece(
 	return { skip: SKIP_PRIORITY.find((r) => reasons.has(r)) ?? 'unusable' };
 }
 
+/** "1 Great Vault item" / "2 Great Vault items". */
+function vaultCount(count: number, noun: 'item' | 'weapon' | 'trinket'): string {
+	return `${count} Great Vault ${noun}${count === 1 ? '' : 's'}`;
+}
+
 function skipWarning(reason: VaultSkipReason, count: number): string {
 	switch (reason) {
 		case 'noSlot':
-			return `Skipped ${count} vault item(s) with no known equipment slot.`;
+			return `Skipped ${vaultCount(count, 'item')} with no known equipment slot.`;
 		case 'noStats':
-			return `Skipped ${count} vault item(s) with no stat data to score.`;
+			return `Skipped ${vaultCount(count, 'item')} with no stat data to score.`;
 		case 'unusable':
-			return `Skipped ${count} vault item(s) unusable for this class/spec.`;
+			return `Skipped ${vaultCount(count, 'item')} that your class and spec can't use.`;
 		case 'unknownWorn':
-			return `Skipped ${count} vault item(s): the gear you wear in that slot has no stat data to compare against.`;
+			return `Skipped ${vaultCount(count, 'item')}: the gear you wear in that slot has no stat data to compare against.`;
 		case 'noWeaponPair':
-			return `Skipped ${count} vault weapon(s) that can't be used with the weapons you wear (for example an off-hand while you hold a two-hander).`;
+			return `Skipped ${vaultCount(count, 'weapon')} that can't be used with the weapons you wear (for example an off-hand while you hold a two-hander).`;
 	}
 }
 
@@ -226,8 +231,8 @@ export function rankVaultOptions(
 		return {
 			rows: [],
 			trinketCount: 0,
-			warnings: ['Select a trained spec profile before ranking vault options.'],
-			emptyReason: 'Missing spec profile.'
+			warnings: ['Pick your spec before ranking Great Vault items.'],
+			emptyReason: 'No spec picked.'
 		};
 	}
 
@@ -266,7 +271,7 @@ export function rankVaultOptions(
 
 	if (trinketCount > 0) {
 		warnings.push(
-			`${trinketCount} vault trinket${trinketCount === 1 ? '' : 's'} skipped (estimator does not model trinkets).`
+			`${vaultCount(trinketCount, 'trinket')} skipped: gear plans don't score trinkets.`
 		);
 	}
 	for (const [reason, count] of skipped) {
@@ -280,8 +285,8 @@ export function rankVaultOptions(
 			warnings,
 			emptyReason:
 				trinketCount > 0
-					? 'Only trinket vault rewards were present — nothing to score.'
-					: 'No scorable vault rewards in this export.'
+					? "The Great Vault only offers trinkets this week, and gear plans don't score trinkets."
+					: 'None of the Great Vault items in this export could be scored.'
 		};
 	}
 

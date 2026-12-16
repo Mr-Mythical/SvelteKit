@@ -49,6 +49,14 @@ describe('raid hub', () => {
 		vi.unstubAllGlobals();
 	});
 
+	it('says the boss profiles come from Heroic and Mythic kills, not Mythic alone', () => {
+		const { container } = render(RaidHub);
+		const text = (container.textContent ?? '').replace(/\s+/g, ' ');
+		expect(text).toMatch(/death hotspots from public Heroic and Mythic kills/);
+		expect(text).toMatch(/computed from public Heroic and Mythic kills/);
+		expect(text).not.toMatch(/Mythic progression kills/);
+	});
+
 	it('opens a report on the log page without asking Warcraft Logs first', async () => {
 		render(RaidHub);
 		const input = screen.getByLabelText('Warcraft Logs link or code');
@@ -118,6 +126,7 @@ describe('raid hub', () => {
 	it('does not claim "no logs found" before any search', () => {
 		render(RaidHub);
 		expect(screen.queryByText(/No logs found/)).not.toBeInTheDocument();
+		expect(screen.queryByText(/Found logs/)).not.toBeInTheDocument();
 	});
 
 	it('names the guide panel after the current raid', () => {

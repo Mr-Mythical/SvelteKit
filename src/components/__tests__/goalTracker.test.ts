@@ -97,6 +97,24 @@ describe('GoalTracker', () => {
 		expect(screen.getByRole('button', { name: /Track goal/ })).toBeDisabled();
 	});
 
+	it('writes the week dates in British order, in UTC', async () => {
+		const withWeek = {
+			...goal(1, 3000, 1600),
+			week: { gain: 100, since: '2026-12-01T23:30:00.000Z' }
+		} as ScoreGoal;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: unknown) =>
+				String(input).startsWith('/api/score-goals')
+					? json({ goals: [withWeek] })
+					: json({ runs: [] })
+			)
+		);
+		render(GoalTracker, { props: { initialGoals: [withWeek] } });
+		// The same text on the server and in any browser, whatever its locale.
+		expect(await screen.findByText('+100 since 1 Dec')).toBeInTheDocument();
+	});
+
 	it('fetches runs once per character and plans from the newest score', async () => {
 		let releaseRuns: (r: Response) => void = () => {};
 		const runsFetch = vi.fn(() => new Promise<Response>((resolve) => (releaseRuns = resolve)));

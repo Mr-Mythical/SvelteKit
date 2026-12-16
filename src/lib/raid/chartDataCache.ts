@@ -50,8 +50,9 @@ export function deathHotspotsCacheKey(bossId: number, difficultyId: number): str
 }
 
 /**
- * Reads a cached array. Returns null on a miss, an expired entry, a broken
- * entry or a stored empty array.
+ * Reads a cached array. Returns null on a miss, an entry older than its ttl
+ * or RAID_CHART_CACHE_TTL_MS (whichever is shorter), a broken entry or a
+ * stored empty array.
  */
 export function readCachedArray<T>(key: string, now = Date.now()): T[] | null {
 	try {
@@ -61,7 +62,10 @@ export function readCachedArray<T>(key: string, now = Date.now()): T[] | null {
 		if (!parsed || typeof parsed !== 'object') return null;
 		const { ts, ttl, value } = parsed as { ts?: unknown; ttl?: unknown; value?: unknown };
 		if (typeof ts !== 'number' || typeof ttl !== 'number' || !ts || !ttl) return null;
-		if (now - ts > ttl) {
+		// The stored ttl is capped at today's lifetime: older code wrote some of
+		// these keys with a week-long ttl, and those entries must not outlive
+		// the daily rebuild either.
+		if (now - ts > Math.min(ttl, RAID_CHART_CACHE_TTL_MS)) {
 			localStorage.removeItem(key);
 			return null;
 		}

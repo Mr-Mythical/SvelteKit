@@ -58,34 +58,44 @@ export async function hiddenTeamKeys(
 
 /**
  * Current score and best run per dungeon for each character, looked up in
- * parallel. A character whose page is hidden is reported as missing, and if
- * the hidden check itself fails every character counts as failed: nothing
- * is shown that might belong to a hidden page.
+ * parallel. The hidden check runs first, so a character whose page is hidden
+ * is reported as missing without a Battle.net lookup. If the hidden check
+ * itself fails, nothing is looked up and every character counts as failed:
+ * nothing is shown that might belong to a hidden page.
  */
 export async function loadTeamMembers(
 	characters: CharacterRequest[],
 	opts: { db?: UserDb } = {}
 ): Promise<LoadedTeam> {
-	const [hidden, results] = await Promise.all([
-		hiddenTeamKeys(characters, opts.db).catch((error) => {
-			logServerError('teamMembers', 'hidden check failed', error);
-			return null;
-		}),
-		Promise.all(
-			characters.map(async (request) => ({
-				request,
-				found: await lookupCharacterRuns(request.region, request.realm, request.name)
-			}))
-		)
-	]);
-
 	const members: TeamMember[] = [];
 	const missing: string[] = [];
 	const failed: string[] = [];
+
+	let hidden: Set<string>;
+	try {
+		hidden = await hiddenTeamKeys(characters, opts.db);
+	} catch (error) {
+		logServerError('teamMembers', 'hidden check failed', error);
+		for (const request of characters) {
+			const key = memberKey(request);
+			failed.push(key);
+			missing.push(key);
+		}
+		return { members, missing, failed };
+	}
+
+	const results = await Promise.all(
+		characters.map(async (request) =>
+			hidden.has(memberKey(request))
+				? { request, found: null }
+				: { request, found: await lookupCharacterRuns(request.region, request.realm, request.name) }
+		)
+	);
+
 	for (const { request, found } of results) {
 		const key = memberKey(request);
-		if (hidden !== null && hidden.has(key)) missing.push(key);
-		else if (hidden === null || found.status === 'error') {
+		if (found === null) missing.push(key);
+		else if (found.status === 'error') {
 			failed.push(key);
 			missing.push(key);
 		} else if (found.status === 'none') missing.push(key);

@@ -75,7 +75,7 @@ export const GET: RequestHandler = async ({ params, url, platform }) => {
 	if (cache && kept) {
 		// Its own copy of the bytes, with the header the cache accepts.
 		const put = cache.put(kept, png(image, KEPT_CACHE)).catch(() => undefined);
-		platform?.context?.waitUntil(put);
+		platform?.ctx?.waitUntil(put);
 	}
 	return response;
 };

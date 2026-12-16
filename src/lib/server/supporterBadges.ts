@@ -11,7 +11,7 @@
 import { memberKey } from '$lib/calculations/teamPlan';
 import { BADGE_PREFERENCE, getPatreonLink, listSupporterCharacters } from '$lib/db/patreonLinks';
 import { memoryCacheDelete, memoryCacheGetOrSet } from './memoryCache';
-import { refreshSupporterStatus } from './supporter';
+import { recheckInBackground } from './supporter';
 import { logServerError, logServerWarn } from './logger';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -25,11 +25,17 @@ const RECHECKS_PER_READ = 3;
 
 type WaitUntil = (promise: Promise<unknown>) => void;
 
+/**
+ * Re-checks go through the same guard as a supporter's own page views: a
+ * user whose last re-check failed within the hour, or who is being
+ * re-checked now, is skipped, so a Patreon outage does not cost Patreon
+ * calls on every read of the list.
+ */
 async function recheck(userIds: string[]): Promise<void> {
 	for (const userId of userIds) {
 		try {
 			const link = await getPatreonLink(userId);
-			if (link) await refreshSupporterStatus(link);
+			if (link) await recheckInBackground(link);
 		} catch (error) {
 			logServerWarn('supporterBadges', `re-check failed for ${userId}`, error);
 		}
@@ -38,11 +44,22 @@ async function recheck(userIds: string[]): Promise<void> {
 
 async function readBadges(now: number, waitUntil?: WaitUntil): Promise<Set<string>> {
 	const rows = await listSupporterCharacters(new Date(now - BADGE_MAX_AGE_MS));
-	const stale = new Set<string>();
+	// The oldest confirmation per stale user: one row per character, one link per user.
+	const stale = new Map<string, number>();
 	for (const row of rows) {
-		if (now - row.checkedAt.getTime() > RECHECK_AFTER_MS) stale.add(row.userId);
+		const checkedAt = row.checkedAt.getTime();
+		if (now - checkedAt <= RECHECK_AFTER_MS) continue;
+		const known = stale.get(row.userId);
+		if (known === undefined || checkedAt < known) stale.set(row.userId, checkedAt);
 	}
-	if (stale.size > 0 && waitUntil) waitUntil(recheck([...stale].slice(0, RECHECKS_PER_READ)));
+	if (stale.size > 0 && waitUntil) {
+		// Oldest first, so the pledges closest to losing their badge are asked about first.
+		const oldest = [...stale]
+			.sort((a, b) => a[1] - b[1])
+			.slice(0, RECHECKS_PER_READ)
+			.map(([userId]) => userId);
+		waitUntil(recheck(oldest));
+	}
 	return new Set(rows.map((row) => memberKey(row)));
 }
 

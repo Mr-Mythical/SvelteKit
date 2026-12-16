@@ -68,6 +68,14 @@ Most of the database's disk IO went to a few statements. They are written so tha
 
 Apply `drizzle/user/0015_drop_unneeded_indexes.sql` (three indexes the site does not need; its header says why for each and has a query to check them on the live database), `drizzle/user/0017_sitemap_list.sql` and `drizzle/user/0018_sitemap_list_character_index.sql` (after 0017: finds a character on the list for a crawler's request). `drizzle/user/0019_gradient_leaderboard.sql` adds the stored Gradient Grinder leaderboard. The site works before and after each of them.
 
+`drizzle/user/0020_unused_indexes_and_tokens.sql` drops six indexes no query uses (its header has a query to check them first), empties the Battle.net token columns of `user_profiles` that the site no longer reads or writes, and stops with an error if the database's `lower()` does not lowercase accented letters as JavaScript does (the Gradient Grinder leaderboard depends on that). The site works before and after it.
+
+`src/lib/db/__tests__/sql.integration.test.ts` runs the database modules' SQL against a real Postgres when `TEST_DATABASE_URL` is set: a server where the tests may create and drop a database, never production. It creates a database, applies every migration in `drizzle/user`, and drops it again. CI runs it against a throwaway Postgres 16.
+
+```bash
+TEST_DATABASE_URL=postgres://postgres@localhost/postgres TZ=America/New_York npx vitest run src/lib/db
+```
+
 Before adding an index, check the plan of the query it is for with `explain (analyze, buffers)` on data of a realistic size: every index on `known_characters` and `guild_members` is written on most updates of those tables. To see what the live database spends its IO on, read `pg_stat_statements` twice, some hours or a day apart, and compare:
 
 ```sql
@@ -86,7 +94,7 @@ limit 25;
 - **`src/lib/db/`** — schemas, connection factory, shared data access.
 - **`src/lib/data/`** — feature-scoped data access (e.g. `myWowRoster`).
 - **`src/lib/server/`** — server-only helpers (logger, API responses, WCL client, score sources).
-- **Cloudflare's cache** (`platform.caches.default`) — what it hands back has read-only headers, and `src/hooks.server.ts` sets the security headers on every response. A route that returns a kept response reads it with `keptResponse` from `$lib/server/edgeCache`, which hands out a copy that can still be changed; the hook also copies a response that refuses its headers.
+- **Cloudflare's cache** (`platform.caches.default`) — what it hands back has read-only headers, and `src/hooks.server.ts` sets the security headers on every response from the server function; static files (`static/` and `/_app`) take theirs, and the `/gearing/*` Cache-Control, from the `_headers` file in the project root. A route that returns a kept response reads it with `keptResponse` from `$lib/server/edgeCache`, which hands out a copy that can still be changed; the hook also copies a response that refuses its headers.
 - **`src/lib/clientLog.ts`** — client-side logging seam (`logClientError`).
 
 ## Local dev
@@ -95,6 +103,8 @@ limit 25;
 npm install
 npm run dev          # start the dev server
 npm run check        # svelte-kit sync + svelte-check (type check)
+npm run lint         # Prettier
+npm run lint:js      # ESLint
 npm run test         # vitest
 npm run build        # production build
 ```
@@ -154,7 +164,7 @@ Setup:
 4. In the portal, set **Interactions Endpoint URL** to `https://mrmythical.com/api/discord/interactions`. Discord verifies it on save.
 5. Run `npm run discord:register` to publish the commands (re-run when `src/lib/server/discord/commands.json` changes).
 
-Weekly message: `POST /api/discord/weekly?region=<us|eu|kr|tw>` with `Authorization: Bearer $DISCORD_CRON_SECRET` DMs each linked user with an unreached goal in that region, at most once per week. It only sends in the first 24 hours after the region's reset (US Tuesday 15:00 UTC, EU Wednesday 04:00 UTC, KR/TW Wednesday 23:00 UTC), so it can be called every hour; the [scheduled jobs](#scheduled-jobs) workflow does that. From another scheduler, call it after each reset and repeat while the response has `"remaining": true`, since each call handles a small batch:
+Weekly message: `POST /api/discord/weekly?region=<us|eu|kr|tw>` with `Authorization: Bearer $DISCORD_CRON_SECRET` DMs each linked user with an unreached goal in that region, at most once per week. It only sends in the first 24 hours after the region's reset (US Tuesday 15:00 UTC, EU Wednesday 04:00 UTC, KR/TW Wednesday 23:00 UTC), so it can be called every hour; the [scheduled jobs](#scheduled-jobs) workflow does that. From another scheduler, call it after each reset and repeat while the response has `"remaining": true`, since each call handles a small batch: at most 10 users (`&limit=` up to 10), and it stops before about 40 subrequests, counting Battle.net retries. A user whose goals would not fit is left for the next call (`"remaining": true`). A user is marked before the DM is sent, so a call cut off part-way can't send it twice. A Discord rate limit or outage leaves the user due for a later call within the 24 hours; so does a user whose goals can't be read (a database error, or Battle.net failing for every goal), who gets no message, so that a later call sends real numbers. A Discord rate limit, or two such failures in a row, answers `"remaining": false` with `"retryLater": true`: wait for the next scheduled call. The response also has `"postponed"`, the number of users left due after a brief failure.
 
 ```bash
 while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
@@ -163,7 +173,7 @@ while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
 
 Discord only delivers the DM to users who share a server with the bot and allow DMs from it.
 
-Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with the same secret posts last week's biggest gains and the top scores to every channel set up with `/guild-post set`, once per week per channel. A channel's post waits until every max-level member of its guild has been looked up since the reset, since that first lookup closes last week's score, or until 12 hours after the reset, whichever comes first. Call it every hour after each reset, after the guild refresh job below, and repeat while `"remaining": true` (10 channels per call; `&limit=` up to 20). A channel the bot can't post in is skipped and its error is stored in `discord_guild_posts.last_error`.
+Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with the same secret posts last week's biggest gains and the top scores to every channel set up with `/guild-post set`, once per week per channel. A channel's post waits until every max-level member of its guild has been looked up since the reset, since that first lookup closes last week's score, or until 12 hours after the reset, whichever comes first. Call it every hour after each reset, after the guild refresh job below, and repeat while `"remaining": true` (10 channels per call; `&limit=` up to 20). A channel Discord refuses for good (the bot can't post there) is skipped for the week with its error in `discord_guild_posts.last_error`; after a rate limit or outage it gets one more try on the next scheduled call (`last_error` is `retry_http_<status>` meanwhile, and the response has `"retryLater": true`).
 
 ## Player collection
 
@@ -177,17 +187,18 @@ Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with th
 Schedule two jobs per region (the [scheduled jobs](#scheduled-jobs) workflow runs both every 3 hours). Repeat leaderboard batches while `remaining` is true. For scores, repeat only while `status` is `pending`. A `stalled` batch still has due scores, but should wait for a later run instead of immediately retrying. A character Battle.net did not answer for (a rate limit or an outage) goes back in the queue an hour later, behind the rest, so a few characters that keep failing cannot hold up a region.
 
 ```bash
-# Leaderboards: up to 16 dungeon leaderboards per call. A finished crawl restarts
+# Leaderboards: up to 2 dungeon leaderboards per call. A finished crawl restarts
 # after 12 hours or at the weekly reset, so running this every few hours is enough.
 while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
-	"https://mrmythical.com/api/collect/leaderboards?region=eu&boards=16" | grep -q '"remaining":true'; do sleep 2; done
+	"https://mrmythical.com/api/collect/leaderboards?region=eu&boards=2" | grep -q '"remaining":true'; do sleep 2; done
 
-# Scores: Blizzard Mythic+ score for collected characters with none or one older than 3 days.
+# Scores: Blizzard Mythic+ score for collected characters with none or one older than 3 days
+# (`limit` at most 12 per call).
 while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/scores?region=eu&limit=5" | grep -q '"status":"pending"'; do sleep 2; done
 ```
 
-A call reads dungeon leaderboards one at a time and stores its place after each one, so a call that is cut off loses at most the leaderboard it was on. It reads up to `boards` of them (at most 40, which keeps it under the Workers free plan's 50 subrequests) and starts none after 15 seconds; with the slowest leaderboards that keeps a call within the runner's 45 seconds. Each leaderboard is one Blizzard request, and each realm one more for its list of dungeons. Leaderboards differ a lot in size: a US realm's is about 50 KB, but Korea and Taiwan have five or six connected realms whose leaderboards hold 500 runs each, about 1 MB, so a whole realm there does not fit in one call. The older `realms=N` parameter still works and means `boards=8N`. Blizzard allows 36,000 requests an hour per client. Runs older than 8 weeks are pruned when a crawl starts. Hidden characters are left out of "Played with" and the sitemap.
+A call reads dungeon leaderboards one at a time and stores its place after each one, so a call that is cut off loses at most the leaderboard it was on. It reads up to `boards` of them (at most 2, so a call stays within the free plan's 10 ms of CPU; with retries that is at most 19 subrequests) and starts none after 15 seconds; with the slowest leaderboards that keeps a call within the runner's 45 seconds. Each leaderboard is one Blizzard request and each realm one more for its list of dungeons; a call also reads the token and the current period, and the realm index when a crawl starts, and each of these is tried up to 2 more times when Blizzard asks for a retry. Leaderboards differ a lot in size: a US realm's is about 50 KB, but Korea and Taiwan have five or six connected realms whose leaderboards hold 500 runs each, about 1 MB, so a whole realm there does not fit in one call. The older `realms=N` parameter still works and means `boards=8N`, so it is capped at 2 leaderboards too. Blizzard allows 36,000 requests an hour per client. Runs older than 8 weeks are pruned when a crawl starts. Hidden characters are left out of "Played with" and the sitemap.
 
 ## Guild pages
 
@@ -232,7 +243,7 @@ The Mr. Mythical addons cannot go online, so what they show from the site reache
 
 ## Scheduled jobs
 
-`.github/workflows/scheduled-jobs.yml` calls the site's jobs every hour from GitHub Actions: the guild refresh for every region, then the weekly Discord messages, and every 3 hours the player collection. The runner gives each phase its own wall-clock budget: 14 minutes for guilds, 4 for Discord, and 29 for players. It rotates through the regional queues with one request at a time. The Actions summary distinguishes drained queues, budget or call-cap deferrals, and errors or stalls. Deferrals are logged without failing the run, and so is a call the phase deadline cuts off. A timeout, a dropped connection or a 5xx is tried again on the queue's next turn; three in a row end the queue. Those, other HTTP errors, partial results and stalled or unverified score responses fail the run after the other queues get their turn.
+`.github/workflows/scheduled-jobs.yml` calls the site's jobs every hour from GitHub Actions: the guild refresh for every region, then the weekly Discord messages, and every 3 hours the player collection. The runner gives each phase its own wall-clock budget: 14 minutes for guilds, 4 for Discord, and 29 for players. It rotates through the regional queues with one request at a time, with a pause of a second after each call. A queue that is still pending after 300 calls is deferred, except the leaderboard queues: at 2 leaderboards a call a US or EU crawl takes about 350 calls, which have to fit in the four player runs before the crawl restarts after 12 hours, so those wait only 200 ms after a call that left work and stop at 1,000 calls. The Actions summary distinguishes drained queues, budget or call-cap deferrals, and errors or stalls. Deferrals are logged without failing the run, and so is a call the phase deadline cuts off. A timeout, a dropped connection or a 5xx is tried again on the queue's next turn; three in a row end the queue. Those, other HTTP errors, partial results and stalled or unverified score responses fail the run after the other queues get their turn.
 
 1. Add the repository secrets `COLLECTOR_SECRET` and `DISCORD_CRON_SECRET` (Settings → Secrets and variables → Actions) with the same values as in Cloudflare. A phase whose secret is missing is skipped.
 2. Optional: the repository variable `SITE_URL` (default `https://mrmythical.com`).

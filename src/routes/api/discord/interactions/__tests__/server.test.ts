@@ -36,7 +36,7 @@ async function call(body: unknown) {
 		body: text
 	});
 	const background: Promise<unknown>[] = [];
-	const platform = { context: { waitUntil: (p: Promise<unknown>) => background.push(p) } };
+	const platform = { ctx: { waitUntil: (p: Promise<unknown>) => background.push(p) } };
 	const response = await POST({ request, platform } as unknown as Event);
 	await Promise.all(background);
 	return response;

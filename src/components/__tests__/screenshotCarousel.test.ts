@@ -84,6 +84,23 @@ describe('ScreenshotCarousel', () => {
 		expect(dots.map((d) => d.getAttribute('aria-current'))).toEqual([null, null, 'true']);
 	});
 
+	it('moves with the arrow keys from its buttons, and the region itself is not a tab stop', async () => {
+		render(ScreenshotCarousel, { shots });
+		const region = screen.getByRole('region', { name: 'Addon screenshots' });
+		expect(region).not.toHaveAttribute('tabindex');
+
+		await fireEvent.keyDown(screen.getByRole('button', { name: 'Next screenshot' }), {
+			key: 'ArrowRight'
+		});
+		expect(position()).toBe('2 / 3');
+		await fireEvent.keyDown(screen.getByRole('button', { name: 'Screenshot 1: Caption 1' }), {
+			key: 'ArrowLeft'
+		});
+		expect(position()).toBe('1 / 3');
+		// Moving by hand pauses the slides, as the buttons do.
+		expect(screen.getByRole('button', { name: 'Play the slideshow' })).toBeInTheDocument();
+	});
+
 	it('does not rotate or offer a pause button under reduced motion', async () => {
 		vi.mocked(window.matchMedia).mockImplementationOnce(
 			(query: string) => ({ matches: true, media: query }) as MediaQueryList

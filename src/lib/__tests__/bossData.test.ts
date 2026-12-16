@@ -136,7 +136,7 @@ describe('raid boss catalog', () => {
 		}
 	});
 
-	it("publishes a live Ula'tek walkthrough instead of the PTR stub", () => {
+	it("publishes an Ula'tek walkthrough instead of the PTR stub", () => {
 		const boss = currentSeasonBosses().find((entry) => entry.slug === 'ulatek');
 		expect(boss).toBeDefined();
 		expect(hasSplitGuides(boss!), 'ulatek').toBe(true);
@@ -196,8 +196,8 @@ describe('raid boss catalog', () => {
 		expect(mythic?.inFeed).toBe(false);
 		const ulatekHeroic = SITE_ROUTES.find((route) => route.path === '/raid/boss/ulatek');
 		const ulatekMythic = SITE_ROUTES.find((route) => route.path === '/raid/boss/ulatek/mythic');
-		expect(ulatekHeroic?.lastmod).toBe('2026-09-06');
-		expect(ulatekMythic?.lastmod).toBe('2026-09-06');
+		expect(ulatekHeroic?.lastmod).toBe('2026-12-16');
+		expect(ulatekMythic?.lastmod).toBe('2026-12-16');
 		expect(ulatekHeroic?.description).toMatch(/Venomous Heart/);
 		expect(ulatekMythic?.description).toMatch(/Hardened/);
 		expect(ulatekHeroic?.description).not.toMatch(/PTR/);

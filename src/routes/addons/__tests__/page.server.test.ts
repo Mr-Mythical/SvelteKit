@@ -105,7 +105,7 @@ describe('/addons/[id] load', () => {
 });
 
 describe('/addons load', () => {
-	it('cuts features to four and keeps only store links', async () => {
+	it('cuts features to four and keeps the store and GitHub links', async () => {
 		const result = (await indexRoute.load({ platform: undefined } as unknown as IndexEvent)) as {
 			addons: { id: string; features: string[]; links: Record<string, unknown> }[];
 			validation: { upgrade_size_error_pct: number } | null;
@@ -113,8 +113,14 @@ describe('/addons load', () => {
 		expect(result.addons.map((a) => a.id)).toEqual(ADDONS.map((a) => a.id));
 		for (const addon of result.addons) {
 			expect(addon.features.length).toBeLessThanOrEqual(4);
-			expect(Object.keys(addon.links).sort()).toEqual(['curseforge', 'wago']);
+			expect(Object.keys(addon.links).sort()).toEqual(['curseforge', 'github', 'wago']);
 		}
+		// An addon that is only on GitHub keeps its download link.
+		const githubOnly = ADDONS.find((a) => !a.links.curseforge && !a.links.wago && a.links.github);
+		expect(githubOnly).toBeDefined();
+		expect(result.addons.find((a) => a.id === githubOnly!.id)?.links.github).toBe(
+			githubOnly!.links.github
+		);
 		expect(result.validation?.upgrade_size_error_pct).toBe(0.123);
 	});
 

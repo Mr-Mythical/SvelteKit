@@ -46,6 +46,8 @@ describe('loadTeamMembers', () => {
 		// One query for the whole team.
 		expect(profiles.hiddenAmong).toHaveBeenCalledTimes(1);
 		expect(profiles.hiddenAmong.mock.calls[0][0]).toEqual([ondra, vesh]);
+		// The hidden character is not looked up on Battle.net at all.
+		expect(runs.lookupCharacterRuns.mock.calls.map((call) => call[2])).toEqual(['ondra']);
 	});
 
 	it('tells a failed lookup from a character Battle.net does not have', async () => {
@@ -69,6 +71,7 @@ describe('loadTeamMembers', () => {
 		expect(team.members).toEqual([]);
 		expect(team.failed).toEqual(['eu:tarren-mill:ondra', 'eu:tarren-mill:vesh']);
 		expect(team.missing).toEqual(team.failed);
+		expect(runs.lookupCharacterRuns).not.toHaveBeenCalled();
 		expect(logger.logServerError).toHaveBeenCalledWith(
 			'teamMembers',
 			'hidden check failed',

@@ -11,6 +11,7 @@ vi.mock('$lib/db/patreonLinks', () => links);
 vi.mock('../patreon', () => patreon);
 
 import {
+	checkSupporterStatus,
 	clearRecheckState,
 	FAILED_RECHECK_BACKOFF_MS,
 	getSupporterStatus,
@@ -114,5 +115,41 @@ describe('refreshSupporterStatus', () => {
 		patreon.fetchPatreonIdentity.mockRejectedValueOnce(new Error('timeout'));
 		await expect(refreshSupporterStatus(link())).rejects.toThrow('timeout');
 		expect((await view()).started).toBe(0);
+	});
+});
+
+describe('checkSupporterStatus', () => {
+	it('says Patreon answered, with its answer', async () => {
+		patreon.fetchPatreonIdentity.mockResolvedValue({
+			kind: 'ok',
+			identity: { patronStatus: 'former_patron', isSupporter: false }
+		});
+		expect(await checkSupporterStatus(link())).toEqual({ isSupporter: false, kind: 'ok' });
+	});
+
+	it('tells revoked access apart from no pledge', async () => {
+		patreon.fetchPatreonIdentity.mockResolvedValue({ kind: 'unauthorized' });
+		expect(await checkSupporterStatus(link())).toEqual({
+			isSupporter: false,
+			kind: 'unauthorized'
+		});
+		expect(links.updatePatreonLink).toHaveBeenCalledWith('user-1', { isSupporter: false });
+	});
+
+	it('keeps the stored answer and says Patreon was not reached when it is down', async () => {
+		patreon.fetchPatreonIdentity.mockResolvedValue({ kind: 'error' });
+		expect(await checkSupporterStatus(link({ isSupporter: true }))).toEqual({
+			isSupporter: true,
+			kind: 'unavailable'
+		});
+	});
+
+	it('says Patreon was not reached when it is not configured', async () => {
+		patreon.getPatreonConfig.mockReturnValueOnce(null);
+		expect(await checkSupporterStatus(link({ isSupporter: false }))).toEqual({
+			isSupporter: false,
+			kind: 'unavailable'
+		});
+		expect(patreon.fetchPatreonIdentity).not.toHaveBeenCalled();
 	});
 });

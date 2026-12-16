@@ -135,8 +135,11 @@
 				target="_blank"
 				rel="sponsored noopener noreferrer"
 				class="block h-full transition-transform hover:scale-105"
-				aria-label="Ad: RestedXP levelling guides, 10% off (affiliate link, opens in a new tab)"
 			>
+				<!-- The link is named by its contents, so the words on the banner (the
+				     image's alt) are in its name for voice control, with the ad and
+				     new-tab notes around them for screen readers. -->
+				<span class="sr-only">Ad:</span>
 				<img
 					src={currentContent.src}
 					alt={AD_ALT}
@@ -146,6 +149,7 @@
 					class="block h-full w-full"
 					style="aspect-ratio: 728/90;"
 				/>
+				<span class="sr-only">(RestedXP affiliate link, opens in a new tab)</span>
 			</a>
 			<span
 				class="pointer-events-none absolute top-0 left-0 rounded-br-md bg-black/70 px-1.5 text-[10px] leading-4 font-semibold tracking-wide text-white uppercase"

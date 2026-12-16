@@ -12,16 +12,26 @@ vi.mock('$app/environment', () => ({
 	}
 }));
 
-// Auth.js answers its own routes without calling resolve, like this.
-const authAnswer = vi.hoisted(() => ({ response: null as Response | null }));
+// Auth.js answers its own routes without calling resolve, like this. Like the
+// real handle, it sets locals.auth and makes getSession the same function.
+const authAnswer = vi.hoisted(() => ({
+	response: null as Response | null,
+	lookup: null as (() => Promise<unknown>) | null
+}));
 vi.mock('../auth', () => ({
 	handle: async ({
 		event,
 		resolve
 	}: {
-		event: unknown;
+		event: { locals: Record<string, unknown> };
 		resolve: (event: unknown) => Promise<Response>;
-	}) => authAnswer.response ?? resolve(event)
+	}) => {
+		if (authAnswer.lookup) {
+			event.locals.auth ??= authAnswer.lookup;
+			event.locals.getSession ??= event.locals.auth;
+		}
+		return authAnswer.response ?? resolve(event);
+	}
 }));
 
 // The real sequence() needs SvelteKit's request store; this one keeps only
@@ -42,11 +52,17 @@ vi.mock('@sveltejs/kit/hooks', () => ({
 		}
 }));
 
-import { __securityHandlerForTests, __cspHeaderForTests, handle } from '../hooks.server';
+import {
+	__securityHandlerForTests,
+	__cspHeaderForTests,
+	handle,
+	shareSessionLookup
+} from '../hooks.server';
 
 afterEach(() => {
 	environment.dev = false;
 	authAnswer.response = null;
+	authAnswer.lookup = null;
 });
 
 const baseEvent = () =>
@@ -174,6 +190,79 @@ describe('handle', () => {
 		});
 		expect(await response.text()).toBe('page');
 		expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+	});
+});
+
+describe('session lookup', () => {
+	// A made-up signed-in visitor.
+	const session = { expires: '2027-01-01T00:00:00.000Z', user: { id: 'user-1', name: 'Testname' } };
+
+	it('lets every load and endpoint of a request share one Auth.js lookup', async () => {
+		const lookup = vi.fn(async () => session);
+		authAnswer.lookup = lookup;
+		const results: unknown[] = [];
+		await handle({
+			event: baseEvent(),
+			resolve: async (event) => {
+				const { locals } = event as { locals: App.Locals };
+				// The root layout, a page load and requireSession, side by side.
+				results.push(
+					...(await Promise.all([locals.auth?.(), locals.getSession?.(), locals.auth?.()]))
+				);
+				results.push(await locals.getSession?.());
+				return new Response('page');
+			}
+		});
+		expect(lookup).toHaveBeenCalledTimes(1);
+		expect(results).toEqual([session, session, session, session]);
+	});
+
+	it('does not share a lookup between requests', async () => {
+		const lookup = vi.fn(async () => null);
+		authAnswer.lookup = lookup;
+		const page = async (event: unknown) => {
+			await (event as { locals: App.Locals }).locals.auth?.();
+			return new Response('page');
+		};
+		await handle({ event: baseEvent(), resolve: page });
+		await handle({ event: baseEvent(), resolve: page });
+		expect(lookup).toHaveBeenCalledTimes(2);
+	});
+
+	it('shares a failed lookup instead of retrying it for each caller', async () => {
+		const locals = {} as App.Locals;
+		const lookup = vi.fn(async () => {
+			throw new Error('database down');
+		});
+		locals.auth = lookup;
+		locals.getSession = lookup;
+		shareSessionLookup(locals);
+		await expect(locals.auth?.()).rejects.toThrow('database down');
+		await expect(locals.getSession?.()).rejects.toThrow('database down');
+		expect(lookup).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps a separate getSession its own single lookup', async () => {
+		const locals = {} as App.Locals;
+		const auth = vi.fn(async () => session);
+		const getSession = vi.fn(async () => session);
+		locals.auth = auth;
+		locals.getSession = getSession;
+		shareSessionLookup(locals);
+		await Promise.all([
+			locals.auth?.(),
+			locals.auth?.(),
+			locals.getSession?.(),
+			locals.getSession?.()
+		]);
+		expect(auth).toHaveBeenCalledTimes(1);
+		expect(getSession).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves locals alone when Auth.js set nothing', () => {
+		const locals = {} as App.Locals;
+		shareSessionLookup(locals);
+		expect(locals).toEqual({});
 	});
 });
 

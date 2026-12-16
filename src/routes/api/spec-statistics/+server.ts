@@ -4,24 +4,34 @@ import { specStatistics } from '$lib/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { handleApiError } from '$lib/server/logger';
+import { parsePositiveId } from '$lib/server/positiveId';
 
 export const GET: RequestHandler = async ({ url }) => {
+	const encounterIdParam = url.searchParams.get('encounterId');
+	const difficultyParam = url.searchParams.get('difficulty');
+	const fightFilter = url.searchParams.get('fightFilter');
+
+	if (!encounterIdParam) {
+		return apiError('No encounterId provided', 400);
+	}
+	// "abc" would reach Postgres as NaN and fail there with a 500.
+	const encounterId = parsePositiveId(encounterIdParam);
+	if (encounterId === null) {
+		return apiError('encounterId must be a whole number', 400);
+	}
+	const difficulty = difficultyParam ? parsePositiveId(difficultyParam) : null;
+	if (difficultyParam && difficulty === null) {
+		return apiError('difficulty must be a whole number', 400);
+	}
+
 	try {
-		const encounterId = url.searchParams.get('encounterId');
-		const difficulty = url.searchParams.get('difficulty');
-		const fightFilter = url.searchParams.get('fightFilter');
-
-		if (!encounterId) {
-			return apiError('No encounterId provided', 400);
-		}
-
 		const database = getRaidDb();
 
 		// Build where conditions
-		const conditions = [eq(specStatistics.encounterId, parseInt(encounterId))];
+		const conditions = [eq(specStatistics.encounterId, encounterId)];
 
-		if (difficulty) {
-			conditions.push(eq(specStatistics.difficulty, parseInt(difficulty)));
+		if (difficulty !== null) {
+			conditions.push(eq(specStatistics.difficulty, difficulty));
 		}
 
 		// Only apply fight filtering if fightFilter is provided
@@ -81,10 +91,8 @@ export const GET: RequestHandler = async ({ url }) => {
 
 		return apiOk(data);
 	} catch (error) {
-		return handleApiError(
-			'api/spec-statistics',
-			error,
-			error instanceof Error ? error.message : 'Database connection failed'
-		);
+		// The full error is logged; the visitor gets a plain message, never
+		// Postgres or connection details.
+		return handleApiError('api/spec-statistics', error, 'Could not load the spec statistics.');
 	}
 };

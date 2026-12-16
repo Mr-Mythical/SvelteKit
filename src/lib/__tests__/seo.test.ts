@@ -34,6 +34,18 @@ describe('canonicalUrl', () => {
 		).toBe('https://mrmythical.com/rating-calculator');
 	});
 
+	it('reads the score the way the calculator does', () => {
+		const url = (score: string) =>
+			canonicalUrl('/rating-calculator', new URLSearchParams(`score=${score}`));
+		// Leading zeros fold into the plain number, as the page title reads it.
+		expect(url('02500')).toBe('https://mrmythical.com/rating-calculator?score=2500');
+		// Zero, and anything above the highest plan the calculator makes, is no score.
+		expect(url('0')).toBe('https://mrmythical.com/rating-calculator');
+		expect(url('4960')).toBe('https://mrmythical.com/rating-calculator?score=4960');
+		expect(url('4961')).toBe('https://mrmythical.com/rating-calculator');
+		expect(url('1500.5')).toBe('https://mrmythical.com/rating-calculator');
+	});
+
 	it('keeps the score only on the calculator, the one page with score landings', () => {
 		expect(canonicalUrl('/gearing', new URLSearchParams('score=3000'))).toBe(
 			'https://mrmythical.com/gearing'
@@ -161,7 +173,7 @@ describe('SEO copy bounds', () => {
 		expect(bossSeoTitle('Lightblinded Vanguard').length).toBeLessThanOrEqual(60);
 		expect(bossSeoTitle("Nek'zali the Soulcoiler", 'heroic').length).toBeLessThanOrEqual(60);
 		expect(bossSeoDescription('Lightblinded Vanguard').length).toBeLessThanOrEqual(160);
-		expect(PAGE_SEO.raidBoss.description).toMatch(/Ula'tek/);
+		expect(PAGE_SEO.raidBoss.description).toMatch(/Heroic and Mythic/);
 		expect(PAGE_SEO.raidBoss.description).not.toMatch(/PTR/);
 		expect(
 			bossSeoDescription(

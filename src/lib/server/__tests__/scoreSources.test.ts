@@ -8,8 +8,10 @@ import {
 	blizzardScoreSource,
 	fetchWithRateLimit,
 	fetchWithTimeout,
-	MAX_RETRY_WAIT_MS
+	MAX_RETRY_WAIT_MS,
+	withAppTokenRetry
 } from '../scoreSources';
+import type { TokenGetter } from '$lib/auth/tokenCacheBase';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -150,5 +152,98 @@ describe('blizzardScoreSource', () => {
 		const lookup = await blizzardScoreSource.lookup('eu', "Example Realm's", 'Testchar');
 		expect(lookup.result).toEqual({ score: 2501.3, source: 'blizzard' });
 		expect(String(fetchMock.mock.calls[0][0])).toContain('/character/example-realms/testchar/');
+	});
+});
+
+describe('blizzardScoreSource retries', () => {
+	it('passes maxRetries on, so a caller that counts subrequests pays for one', async () => {
+		vi.useFakeTimers();
+		const fetchMock = vi.fn(async () => new Response('', { status: 503 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const pending = blizzardScoreSource.lookup('eu', 'example-realm', 'Testchar', {
+			maxRetries: 0
+		});
+		await vi.advanceTimersByTimeAsync(MAX_RETRY_WAIT_MS * 3);
+		const lookup = await pending;
+		expect(lookup.result).toBeNull();
+		expect(lookup.attempts).toEqual([{ realm: 'example-realm', name: 'Testchar', status: 503 }]);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('withAppTokenRetry', () => {
+	/** A token cache stand-in: invalidate() makes the next call hand out a new token. */
+	function tokenCache(): TokenGetter & { invalidate: ReturnType<typeof vi.fn> } {
+		let issued = 1;
+		let cached: string | null = 'token-1';
+		const getter = vi.fn(async () => {
+			if (!cached) {
+				issued += 1;
+				cached = `token-${issued}`;
+			}
+			return cached;
+		});
+		return Object.assign(getter, {
+			invalidate: vi.fn(() => {
+				cached = null;
+			})
+		});
+	}
+
+	it('sends once when the token is accepted', async () => {
+		const getToken = tokenCache();
+		const send = vi.fn(async () => new Response('ok', { status: 200 }));
+		const response = await withAppTokenRetry(getToken, send);
+		expect(response.status).toBe(200);
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(getToken.invalidate).not.toHaveBeenCalled();
+	});
+
+	it('drops the token after a 401 and sends once more with a new one', async () => {
+		const getToken = tokenCache();
+		let cancelled = false;
+		const rejected = new Response(
+			new ReadableStream({
+				cancel() {
+					cancelled = true;
+				}
+			}),
+			{ status: 401 }
+		);
+		const send = vi
+			.fn<(token: string) => Promise<Response>>()
+			.mockResolvedValueOnce(rejected)
+			.mockResolvedValueOnce(new Response('ok', { status: 200 }));
+		const response = await withAppTokenRetry(getToken, send);
+		expect(response.status).toBe(200);
+		expect(send.mock.calls.map(([token]) => token)).toEqual(['token-1', 'token-2']);
+		expect(getToken.invalidate).toHaveBeenCalledTimes(1);
+		expect(cancelled).toBe(true);
+	});
+
+	it('hands back the second 401 rather than looping', async () => {
+		const getToken = tokenCache();
+		const send = vi.fn(async () => new Response('', { status: 401 }));
+		const response = await withAppTokenRetry(getToken, send);
+		expect(response.status).toBe(401);
+		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	it('uses a token another request already replaced instead of dropping it again', async () => {
+		const getToken = tokenCache();
+		const send = vi
+			.fn<(token: string) => Promise<Response>>()
+			.mockImplementationOnce(async () => {
+				// Another request saw a 401 meanwhile and fetched token-2.
+				getToken.invalidate();
+				await getToken();
+				getToken.invalidate.mockClear();
+				return new Response('', { status: 401 });
+			})
+			.mockResolvedValueOnce(new Response('ok', { status: 200 }));
+		const response = await withAppTokenRetry(getToken, send);
+		expect(response.status).toBe(200);
+		expect(send.mock.calls.map(([token]) => token)).toEqual(['token-1', 'token-2']);
+		expect(getToken.invalidate).not.toHaveBeenCalled();
 	});
 });

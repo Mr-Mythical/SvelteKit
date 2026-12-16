@@ -18,6 +18,7 @@
 	import type { Chart as ChartInstance, ChartData, ChartOptions, Plugin } from 'chart.js';
 	import { backgroundColorPlugin } from '$lib/ui/chartCanvasPlugin';
 	import { createChartZoom, loadZoomPlugin } from '$lib/ui/chartZoom';
+	import { chartAnimation } from '$lib/ui/reducedMotion';
 	import { logClientError } from '$lib/clientLog';
 	import { RaidDifficulty, type ChartDifficulty } from '$lib/raidDifficulty';
 	import {
@@ -26,6 +27,7 @@
 		loadDeathHotspots,
 		type DeathHotspotRow
 	} from '$lib/raid/chartDataCache';
+	import { deathRateBySecond } from '$lib/raid/hotspots';
 
 	interface Props {
 		encounterId: number;
@@ -33,7 +35,7 @@
 		difficulty?: ChartDifficulty | number;
 	}
 
-	let { encounterId, encounterName = 'Unknown Encounter', difficulty = 'heroic' }: Props = $props();
+	let { encounterId, encounterName = 'Unknown encounter', difficulty = 'heroic' }: Props = $props();
 	let difficultyId = $derived(RaidDifficulty.resolve(difficulty).id);
 
 	const DEATH_LINE_COLOR = 'hsl(348, 75%, 81%)';
@@ -70,7 +72,7 @@
 	let error: string | null = $state(null);
 	let activeFetchId = 0;
 
-	let zoomLabelElement = $state<HTMLSpanElement>();
+	let zoomLabel = $state('Zoom 100%');
 	let zoomAnnouncement = $state('');
 	let chartInstance = $state<ChartInstance<'line' | 'bar'> | null>(null);
 	let zoomStatus = $state<'loading' | 'ready' | 'failed'>('loading');
@@ -79,7 +81,7 @@
 		// The visible label follows every frame; screen readers hear the
 		// level once the gesture ends.
 		onLevel: (label) => {
-			if (zoomLabelElement) zoomLabelElement.textContent = label;
+			zoomLabel = label;
 		},
 		onSettled: (label) => {
 			zoomAnnouncement = label;
@@ -108,6 +110,9 @@
 	const options: ChartOptions<'line' | 'bar'> = $state({
 		responsive: true,
 		maintainAspectRatio: false,
+		// Chart.js animates the canvas itself, which the site's reduced-motion
+		// CSS cannot reach.
+		animation: chartAnimation(),
 		plugins: {
 			title: {
 				display: true,
@@ -138,9 +143,9 @@
 							case 0:
 								return `Average: ${formatAmount(value)}`;
 							case 1:
-								return `Standard Deviation Range: ${formatAmount(data[2].data[context.dataIndex])} - ${formatAmount(value)}`;
+								return `Standard deviation range: ${formatAmount(data[2].data[context.dataIndex])} - ${formatAmount(value)}`;
 							case 3:
-								return `Confidence Interval Range: ${formatAmount(data[4].data[context.dataIndex])} - ${formatAmount(value)}`;
+								return `Confidence interval range: ${formatAmount(data[4].data[context.dataIndex])} - ${formatAmount(value)}`;
 							default:
 								return '';
 						}
@@ -178,7 +183,7 @@
 			y: {
 				title: {
 					display: true,
-					text: 'Damage Taken',
+					text: 'Damage taken',
 					color: '#FFF9F5'
 				},
 				ticks: {
@@ -260,11 +265,7 @@
 			if (fetchId !== activeFetchId) return;
 
 			const filteredData = keepSampledPoints(averages);
-			const deathBySecond = new Map<number, number>();
-			for (const record of deathRecords) {
-				const samples = record.sample_count || 1;
-				deathBySecond.set(record.time_seconds, record.death_count / samples);
-			}
+			const deathBySecond = deathRateBySecond(deathRecords);
 
 			const windowSize = 10;
 
@@ -281,7 +282,7 @@
 				labels: filteredData.map((d) => d.time_seconds.toString()),
 				datasets: [
 					{
-						label: 'Average Damage',
+						label: 'Average damage',
 						data: smoothedAvg,
 						borderColor: '#4299e1',
 						backgroundColor: '#4299e1',
@@ -290,7 +291,7 @@
 						tension: 0.4
 					},
 					{
-						label: 'Standard Deviation',
+						label: 'Standard deviation',
 						data: smoothedAvg.map((avg, index) => Math.max(0, avg + smoothedStd[index])),
 						borderColor: 'transparent',
 						backgroundColor: 'rgba(66, 153, 225, 0.4)',
@@ -311,7 +312,7 @@
 						tension: 0.4
 					},
 					{
-						label: 'Confidence Interval',
+						label: 'Confidence interval',
 						data: smoothedAvg.map((avg, index) => Math.max(0, avg + smoothedCi[index])),
 						borderColor: 'transparent',
 						backgroundColor: 'rgba(245, 101, 101, 0.6)',
@@ -392,7 +393,7 @@
 						title="Zoom out"
 						aria-label="Zoom out">−</button
 					>
-					<span bind:this={zoomLabelElement} class="zoom-label">Zoom 100%</span>
+					<span class="zoom-label">{zoomLabel}</span>
 					<button
 						class="zoom-btn"
 						onclick={() => chartZoom.zoomIn(chartInstance)}

@@ -10,6 +10,8 @@ const accounts = vi.hoisted(() => ({ loadCharacterAccount: vi.fn() }));
 const season = vi.hoisted(() => ({ getScoreTiersWithin: vi.fn() }));
 const known = vi.hoisted(() => ({ getKnownCharacter: vi.fn() }));
 const db = vi.hoisted(() => ({ connection: 'one' }));
+const env = vi.hoisted(() => ({ AUTH_SECRET: 'test-secret' as string | undefined }));
+const card = vi.hoisted(() => ({ canRenderName: vi.fn() }));
 
 vi.mock('$lib/server/characterProfile', () => profileData);
 vi.mock('$lib/db/characterSnapshots', () => snapshots);
@@ -17,6 +19,12 @@ vi.mock('$lib/db/userDb', () => ({ getUserDb: () => db }));
 vi.mock('$lib/server/publicProfile', () => accounts);
 vi.mock('$lib/server/raiderioSeason', () => season);
 vi.mock('$lib/db/playerCollection', () => known);
+vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('$lib/server/og/characterCard', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/server/og/characterCard')>();
+	card.canRenderName.mockImplementation(actual.canRenderName);
+	return { ...actual, canRenderName: card.canRenderName };
+});
 vi.mock('$lib/server/siteSearch', () => ({
 	realmName: (_region: string, slug: string) => (slug === 'tarren-mill' ? 'Tarren Mill' : slug)
 }));
@@ -39,6 +47,7 @@ const TIERS = [
 	[200, 'ffffff']
 ];
 const CARD = '/character/eu/tarren-mill/thrall/card.png';
+const ADDRESS = 'https://mrmythical.com/character/eu/tarren-mill/thrall/gradient.png?v=abc';
 
 /** Cloudflare's cache, as far as the route uses it. */
 function edgeCache() {
@@ -49,17 +58,19 @@ function edgeCache() {
 			const hit = kept.get(key)?.clone();
 			return hit && readOnly(hit);
 		}),
-		put: vi.fn(async (key: string, response: Response) => void kept.set(key, response))
+		put: vi.fn(async (key: string, response: Response) => {
+			// Cloudflare's cache refuses responses marked private.
+			if (/private/.test(response.headers.get('cache-control') ?? '')) {
+				throw new TypeError('Cache.put: private response');
+			}
+			kept.set(key, response);
+		})
 	};
 }
 
 function call(cache?: ReturnType<typeof edgeCache>, region = 'eu') {
-	const url = new URL(
-		`https://mrmythical.com/character/${region}/tarren-mill/thrall/gradient.png?v=abc`
-	);
-	const platform = cache
-		? { caches: { default: cache }, context: { waitUntil: vi.fn() } }
-		: undefined;
+	const url = new URL(ADDRESS.replace('/eu/', `/${region}/`));
+	const platform = cache ? { caches: { default: cache }, ctx: { waitUntil: vi.fn() } } : undefined;
 	return GET({
 		params: { region, realm: 'tarren-mill', name: 'Thrall' },
 		url,
@@ -71,6 +82,7 @@ const bytes = async (response: Response) => new Uint8Array(await response.arrayB
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	env.AUTH_SECRET = 'test-secret';
 	snapshots.isCharacterHidden.mockResolvedValue(false);
 	profileData.loadCharacterProfile.mockResolvedValue(PROFILE);
 	accounts.loadCharacterAccount.mockResolvedValue(ACCOUNT);
@@ -144,6 +156,66 @@ describe('GET /character/…/gradient.png', () => {
 		accounts.loadCharacterAccount.mockResolvedValue({ ...ACCOUNT, scores: [3300, 2900, 2100] });
 		await call(cache);
 		expect(cache.put).toHaveBeenCalledTimes(2);
+	});
+
+	it('tells browsers and the adapter’s cache the image is private', async () => {
+		const response = await call(edgeCache());
+		expect(response.headers.get('cache-control')).toBe('private, max-age=86400');
+	});
+
+	it('keeps the image under a key no visitor can work out, as public, and hands it out as private', async () => {
+		const cache = edgeCache();
+		await call(cache);
+		const [keptUnder, keptCopy] = cache.put.mock.calls[0];
+		// Never the request's own address, which the adapter's worker looks up before any route runs.
+		expect(keptUnder).not.toBe(ADDRESS);
+		expect(String(keptUnder)).toMatch(
+			/^https:\/\/mrmythical\.com\/character\/eu\/tarren-mill\/thrall\/gradient\.png\?kept=[0-9a-f]{32}$/
+		);
+		expect(keptCopy.headers.get('cache-control')).toBe('public, max-age=86400');
+		for (const guess of [ADDRESS, ADDRESS.replace('?v=abc', '?k=abc')]) {
+			expect(await cache.match(guess)).toBeUndefined();
+		}
+
+		const again = await call(cache);
+		expect(again.headers.get('cache-control')).toBe('private, max-age=86400');
+		expect(again.headers.get('content-type')).toBe('image/png');
+
+		// Another secret gives another key.
+		env.AUTH_SECRET = 'another-secret';
+		await call(cache);
+		expect(cache.put).toHaveBeenCalledTimes(2);
+		expect(String(cache.put.mock.calls[1][0])).not.toBe(String(keptUnder));
+	});
+
+	it('keeps nothing when the server has no secret to sign the key with', async () => {
+		env.AUTH_SECRET = undefined;
+		const cache = edgeCache();
+		const response = await call(cache);
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toBe('private, max-age=86400');
+		expect(cache.match).not.toHaveBeenCalled();
+		expect(cache.put).not.toHaveBeenCalled();
+	});
+
+	it('hands out no kept image once the profile is private', async () => {
+		const cache = edgeCache();
+		await call(cache);
+		accounts.loadCharacterAccount.mockResolvedValue(null);
+		cache.match.mockClear();
+		await expect(call(cache)).rejects.toMatchObject({ status: 302, location: CARD });
+		expect(cache.match).not.toHaveBeenCalled();
+	});
+
+	it('checks whether the name can be drawn only when nothing is kept', async () => {
+		const cache = edgeCache();
+		await call(cache);
+		expect(card.canRenderName).toHaveBeenCalledTimes(1);
+		await call(cache);
+		expect(card.canRenderName).toHaveBeenCalledTimes(1);
+
+		card.canRenderName.mockReturnValueOnce(false);
+		await expect(call()).rejects.toMatchObject({ status: 302, location: CARD });
 	});
 
 	it('answers 404 for an address that is no character', async () => {

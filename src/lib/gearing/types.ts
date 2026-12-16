@@ -56,7 +56,7 @@ export type CharacterIdentity = {
 
 /**
  * Internal character state used by Compare / Bags / Vault.
- * Populated from addon export (authoritative for bags/vault), SimC paste, or Armory later.
+ * Populated from the add-on export or Battle.net.
  */
 export type CharacterState = {
 	profileKey: string;
@@ -97,12 +97,4 @@ export function emptyCharacterState(profileKey = ''): CharacterState {
 		bags: [],
 		vault: []
 	};
-}
-
-export function hasBagExport(state: CharacterState | null | undefined): boolean {
-	return (state?.bags?.length ?? 0) > 0 || (state?.exportMeta?.schemaVersion ?? 0) >= 1;
-}
-
-export function hasVaultExport(state: CharacterState | null | undefined): boolean {
-	return (state?.vault?.length ?? 0) > 0;
 }

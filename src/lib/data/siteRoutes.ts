@@ -188,14 +188,14 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	{
 		path: '/privacy',
-		lastmod: '2026-12-08',
+		lastmod: '2026-12-16',
 		changefreq: 'yearly',
 		priority: 0.3,
 		...PAGE_SEO.privacy
 	},
 	{
 		path: '/cookie',
-		lastmod: '2026-08-16',
+		lastmod: '2026-12-16',
 		changefreq: 'yearly',
 		priority: 0.3,
 		...PAGE_SEO.cookie

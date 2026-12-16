@@ -4,7 +4,6 @@ const charactersDb = vi.hoisted(() => ({ getStoredCharacters: vi.fn() }));
 const usersDb = vi.hoisted(() => ({ setUserPreference: vi.fn() }));
 vi.mock('$lib/data/myWow/userCharacters', () => charactersDb);
 vi.mock('$lib/db/users', () => usersDb);
-vi.mock('$lib/server/dashboard', () => ({ MAIN_PREFERENCE: 'mainCharacter' }));
 vi.mock('$lib/server/logger', () => ({
 	handleApiError: vi.fn(() => new Response('{}', { status: 500 }))
 }));

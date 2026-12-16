@@ -1,11 +1,13 @@
-﻿<script lang="ts">
+<script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { replaceState } from '$app/navigation';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
 	import WowheadScripts from '../../components/wowheadScripts.svelte';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import ItemLink from '../../components/gearing/itemLink.svelte';
+	import SeasonUpgradeList from '../../components/gearing/seasonUpgradeList.svelte';
 	import ItemIcon from '../../components/gearing/itemIcon.svelte';
 	import RealmCombobox from '../../components/combobox/realmCombobox.svelte';
 	import BnetCharacterPicker, {
@@ -51,6 +53,7 @@
 	import {
 		farmEmptyMessage,
 		gearingCharacterUrl,
+		farmRankOutcome,
 		searchNoUpgradeMessage,
 		seasonDisplayName,
 		withoutSeasonLootWarning
@@ -80,8 +83,11 @@
 		{ value: 'tw', label: 'TW' }
 	];
 
-	let model = $state<LoadedModel | null>(null);
-	let itemDb = $state<ItemDbJson | null>(null);
+	// Raw state: loadGearingGameData shares one game-data object for the whole page
+	// session, so it is read-only here, and deep proxies of the large artifacts are
+	// needless work.
+	let model = $state.raw<LoadedModel | null>(null);
+	let itemDb = $state.raw<ItemDbJson | null>(null);
 	let seasonLoot = $state<SeasonLootJson | null>(null);
 	let loadError = $state<string | null>(null);
 	let loading = $state(true);
@@ -136,6 +142,8 @@
 	let seasonFarmRankGroups = $state<RankedSeasonSlotGroup[]>([]);
 	let seasonLootLoading = $state(false);
 	let seasonLootError = $state<string | null>(null);
+	/** The farm re-rank's own failure, so a later successful toggle can clear it. */
+	let seasonFarmError = $state<string | null>(null);
 	let seasonSearchError = $state<string | null>(null);
 	let seasonLootEpoch = 0;
 	/**
@@ -159,7 +167,7 @@
 	 */
 	let seasonSearchEpoch = 0;
 	/** Farm rows showing every upgrade, not only the first few. */
-	let expandedFarmBosses = $state<Set<string>>(new Set());
+	const expandedFarmBosses = new SvelteSet<string>();
 	/** Read by the always-present live region, so screen readers hear changes. */
 	let liveMessage = $state('');
 	/** The season's name from the loot file, e.g. "Midnight Season 2". */
@@ -194,6 +202,7 @@
 	const seasonBrowseInstances = $derived.by(() => {
 		const pieces = seasonProfileLoot?.pieces ?? [];
 		if (!pieces.length) return [];
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value the $derived rebuilds
 		const counts = new Map<
 			string,
 			{ instanceName: string; instanceKind: string; itemCount: number }
@@ -225,6 +234,7 @@
 		});
 	});
 	const seasonBisBySlot = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value the $derived rebuilds
 		const map = new Map<number, GearPiece | null>();
 		if (!seasonResult) return map;
 		for (const row of seasonResult.slotRows) {
@@ -283,6 +293,7 @@
 
 	const seasonFarmGroupedRanks = $derived.by((): FarmInstanceGroup[] | null => {
 		if (!farmGroupByInstance) return null;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value the $derived rebuilds
 		const map = new Map<string, FarmInstanceGroup>();
 		for (const boss of seasonFarmPriorityRanks) {
 			const key = `${boss.instanceKind}\0${boss.instanceName}`;
@@ -344,7 +355,7 @@
 	);
 	const farmEmptyText = $derived(
 		farmEmptyMessage({
-			scoreError: Boolean(seasonLootError),
+			scoreError: Boolean(seasonLootError || seasonFarmError),
 			scoring: seasonLootLoading || seasonFarmRanking,
 			gearReadable: equippedGearReadable,
 			itemCount: seasonBrowsePieces.length,
@@ -493,25 +504,27 @@
 		if (!inputs) {
 			seasonFarmRankGroups = [];
 			seasonFarmRanking = false;
+			seasonFarmError = null;
 			return;
 		}
 		seasonFarmRanking = true;
 		// Deferred so the toggle that caused it paints first.
 		const timer = window.setTimeout(() => {
 			if (epoch !== seasonFarmEpoch) return;
-			try {
-				const farmPieces = filterSeasonPiecesByDeselection(inputs.pieces, deselected);
-				seasonFarmRankGroups = rankSeasonSlotGroups(inputs.model, inputs.state, farmPieces, {
-					bisBySlot: inputs.bisBySlot,
-					itemDb: inputs.itemDb
-				});
-			} catch (err) {
-				logClientError('gearing', 'farm ranking failed', err);
-				seasonFarmRankGroups = [];
-				seasonLootError = SEASON_SCORE_ERROR;
-			} finally {
-				seasonFarmRanking = false;
-			}
+			const outcome = farmRankOutcome(
+				() =>
+					rankSeasonSlotGroups(
+						inputs.model,
+						inputs.state,
+						filterSeasonPiecesByDeselection(inputs.pieces, deselected),
+						{ bisBySlot: inputs.bisBySlot, itemDb: inputs.itemDb }
+					),
+				SEASON_SCORE_ERROR
+			);
+			if (outcome.error) logClientError('gearing', 'farm ranking failed', outcome.failure);
+			seasonFarmRankGroups = outcome.groups;
+			seasonFarmError = outcome.error;
+			seasonFarmRanking = false;
 		}, 0);
 		return () => window.clearTimeout(timer);
 	});
@@ -598,6 +611,7 @@
 	$effect(() => {
 		const ids = new Set((seasonProfileLoot?.pieces ?? []).map((p) => p.itemId));
 		let changed = false;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale, never mutated once assigned
 		const next = new Set<number>();
 		for (const id of seasonDeselectedIds) {
 			if (ids.has(id)) next.add(id);
@@ -614,6 +628,7 @@
 		const duplicates = collectEquippedDuplicateItemIds(pieces, equipped, specKey || undefined);
 		if (!duplicates.size) return;
 		let changed = false;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale, never mutated once assigned
 		const next = new Set(seasonDeselectedIds);
 		for (const id of duplicates) {
 			if (!next.has(id)) {
@@ -637,6 +652,7 @@
 
 	function setSeasonItemSelected(itemId: number, selected: boolean) {
 		if (selected && seasonEquippedDuplicates.has(itemId)) return;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale, never mutated once assigned
 		const next = new Set(seasonDeselectedIds);
 		if (selected) next.delete(itemId);
 		else next.add(itemId);
@@ -654,6 +670,7 @@
 	}
 
 	function setSeasonSlotSelected(pieces: GearPiece[], selected: boolean) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale, never mutated once assigned
 		const next = new Set(seasonDeselectedIds);
 		for (const piece of pieces) {
 			if (selected) {
@@ -681,10 +698,8 @@
 
 	function toggleFarmBossExpanded(boss: SeasonBossFarmRank) {
 		const key = farmBossKey(boss);
-		const next = new Set(expandedFarmBosses);
-		if (next.has(key)) next.delete(key);
-		else next.add(key);
-		expandedFarmBosses = next;
+		if (expandedFarmBosses.has(key)) expandedFarmBosses.delete(key);
+		else expandedFarmBosses.add(key);
 	}
 
 	function formatComboEstimate(n: number): string {
@@ -734,7 +749,7 @@
 			seasonFarmInputs = null;
 			seasonFarmRankGroups = [];
 			seasonLootLoading = Boolean(seasonLoot && itemDb);
-			expandedFarmBosses = new Set();
+			expandedFarmBosses.clear();
 			await tick();
 
 			const result = resolveArmoryEquipment(itemDb, armoryChar, model.specKeys);
@@ -1262,8 +1277,10 @@
 
 							{#if seasonPanelTab === 'farm'}
 								<div class="season-tab-panel">
-									{#if seasonLootError}
-										<p class="status status--error" role="alert">{seasonLootError}</p>
+									{#if seasonLootError || seasonFarmError}
+										<p class="status status--error" role="alert">
+											{seasonLootError ?? seasonFarmError}
+										</p>
 									{/if}
 									{#if seasonFarmPriorityRanks.length > 0}
 										<div
@@ -1447,9 +1464,7 @@
 										<p class="meta-line">
 											{seasonSelectedCount.toLocaleString('en-US')} /
 											{seasonBrowsePieces.length.toLocaleString('en-US')} selected for
-											{' '}{seasonSpecLabel || 'this spec'} · {formatComboEstimate(
-												seasonComboEstimate
-											)}
+											{seasonSpecLabel || 'this spec'} · {formatComboEstimate(seasonComboEstimate)}
 											combos · {seasonTrack}
 											{seasonRank}/6 · ilvl {seasonProfileLoot.ilvl}
 											{#if seasonBrowseInstance}
@@ -1689,27 +1704,7 @@
 										{/if}
 
 										{#if seasonResult.slotRows.some((r) => r.isUpgrade)}
-											<ul class="result-list">
-												{#each seasonResult.slotRows.filter((r) => r.isUpgrade) as row (row.slotId)}
-													<li>
-														<span class="result-slot">{row.slotLabel}</span>
-														<span class="result-name">
-															<ItemLink
-																piece={row.chosen}
-																fallback={String(row.chosen?.itemId ?? '—')}
-															/>
-														</span>
-														<span class="result-vs">
-															{row.chosen?.sourceLabel || 'Season'} · vs
-															{#if row.equipped}
-																<ItemLink piece={row.equipped} fallback="empty" />
-															{:else}
-																empty
-															{/if}
-														</span>
-													</li>
-												{/each}
-											</ul>
+											<SeasonUpgradeList rows={seasonResult.slotRows.filter((r) => r.isUpgrade)} />
 										{:else if searchNoUpgradeMessage(seasonResult)}
 											<p class="meta-line">{searchNoUpgradeMessage(seasonResult)}</p>
 										{/if}

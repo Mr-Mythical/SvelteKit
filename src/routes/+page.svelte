@@ -7,10 +7,11 @@
 	import { Input } from '$lib/components/ui/input';
 	import BossPreviewChart from '../components/charts/bossPreviewChart.svelte';
 	import ScorePlanner from '../components/calculator/scorePlanner.svelte';
-	import { currentSeasonBosses } from '$lib/types/bossData';
+	import { currentSeasonBosses, defaultChartDifficulty } from '$lib/types/bossData';
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
 	import { ADDONS, DISCORD_URL } from '$lib/data/addons';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import { BOSS_GUIDES, GEARING, SCORE_CALCULATOR, TEAM_PLANNER } from '$lib/data/siteNav';
 	import Dashboard from '../components/home/dashboard.svelte';
 	import type { Dashboard as DashboardData } from '$lib/account/types';
 	import type { PageData } from './$types';
@@ -158,7 +159,7 @@
 		<!-- Mythic+ score planner. Title left, tool right. -->
 		<article class="tool-row tool-row--planner">
 			<div class="tool-copy">
-				<p class="tool-eyebrow">Mythic+ score calculator</p>
+				<p class="tool-eyebrow">{SCORE_CALCULATOR.label}</p>
 				<h2 class="tool-title">See the keys you need.</h2>
 				<p class="tool-body">Set a target rating and see the keystones that get you there.</p>
 				<a href="/rating-calculator" class="tool-link">
@@ -189,7 +190,7 @@
 				</ul>
 			</div>
 			<div class="tool-copy">
-				<p class="tool-eyebrow">Team planner</p>
+				<p class="tool-eyebrow">{TEAM_PLANNER.label}</p>
 				<h2 class="tool-title">Find the key that lifts the whole group.</h2>
 				<p class="tool-body">
 					Add your group and see which dungeon gives the most score across everyone at your key
@@ -213,7 +214,7 @@
 		<!-- Gearing dashboard. Title left, tool right. -->
 		<article class="tool-row">
 			<div class="tool-copy">
-				<p class="tool-eyebrow">Farm priority</p>
+				<p class="tool-eyebrow">{GEARING.label}</p>
 				<h2 class="tool-title">See what to farm first, instantly.</h2>
 				<p class="tool-body">
 					Load a character from Battle.net, then rank season dungeon and raid loot in the browser.
@@ -326,7 +327,7 @@
 		<!-- Boss damage and death profile. Title left, tool right. -->
 		<article class="tool-row tool-row--featured">
 			<div class="tool-copy">
-				<p class="tool-eyebrow">Boss damage and deaths</p>
+				<p class="tool-eyebrow">{BOSS_GUIDES.label}</p>
 				<h2 class="tool-title">Read the spikes that decide pulls.</h2>
 				<p class="tool-body">
 					Averaged damage taken and death hotspots from public Heroic and Mythic kills, with the
@@ -354,19 +355,24 @@
 			>
 				<div class="tool-preview-frame">
 					{#key previewBoss.id}
-						<BossPreviewChart bossId={previewBoss.id} difficulty="heroic" />
+						<BossPreviewChart
+							bossId={previewBoss.id}
+							difficulty={defaultChartDifficulty(previewBoss)}
+						/>
 					{/key}
 				</div>
 				<figcaption class="tool-preview-caption">
 					<span>Heroic and Mythic {previewBoss.name}</span>
 					{#if rotating}
+						<!-- A toggle button keeps one label and lets aria-pressed carry the
+						     state; changing the words too would make "pressed" ambiguous. -->
 						<button
 							type="button"
 							class="preview-toggle"
 							aria-pressed={rotationPaused}
 							onclick={() => (rotationPaused = !rotationPaused)}
 						>
-							{rotationPaused ? 'Resume' : 'Pause'} boss rotation
+							Pause boss rotation
 						</button>
 					{/if}
 				</figcaption>

@@ -68,6 +68,13 @@ describe('/discord/link action', () => {
 		expect(waitUntil).toHaveBeenCalledWith(expect.any(Promise));
 	});
 
+	it('uses the adapter’s current ctx name too', async () => {
+		links.redeemLinkCode.mockResolvedValue(true);
+		const waitUntil = vi.fn();
+		expect(await submit({ ctx: { waitUntil } })).toEqual({ linked: true });
+		expect(waitUntil).toHaveBeenCalledWith(expect.any(Promise));
+	});
+
 	it('waits for the count itself where there is no waitUntil', async () => {
 		links.redeemLinkCode.mockResolvedValue(true);
 		let counted = false;

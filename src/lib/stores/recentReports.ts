@@ -37,13 +37,23 @@ function createRecentReportsStore() {
 		})
 	);
 
-	function addReport(
+	/**
+	 * Adds a report. A report with no owner name (Warcraft Logs can leave it
+	 * out) is stored under 'Unknown', as the API does, so every entry has one.
+	 */
+	async function addReport(
 		code: string,
 		title: string,
 		guild: { name: string } | undefined,
-		owner: { name: string }
+		owner: { name: string } | null | undefined
 	): Promise<void> {
-		return store.add({ code, timestamp: Date.now(), title, guild, owner });
+		await store.add({
+			code,
+			timestamp: Date.now(),
+			title,
+			guild,
+			owner: owner?.name ? owner : { name: 'Unknown' }
+		});
 	}
 
 	return {

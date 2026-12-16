@@ -181,7 +181,7 @@ async function loadUncached(platform?: App.Platform): Promise<ValidationExport |
 		// A file that does not parse is not kept at the edge, so a fixed file is
 		// picked up within minutes rather than after the hour.
 		if (fromEdge && cache) {
-			platform?.context?.waitUntil?.(cache.delete(cacheKey).catch(() => false));
+			platform?.ctx?.waitUntil?.(cache.delete(cacheKey).catch(() => false));
 		}
 		memoryCacheSet(MEMORY_KEY, NO_EXPORT, FAILURE_TTL_MS);
 		return null;
@@ -200,7 +200,7 @@ async function loadUncached(platform?: App.Platform): Promise<ValidationExport |
 				})
 			)
 			.catch(() => {});
-		platform?.context?.waitUntil?.(put);
+		platform?.ctx?.waitUntil?.(put);
 	}
 
 	// No validation run yet: a real answer that holds until the file changes.

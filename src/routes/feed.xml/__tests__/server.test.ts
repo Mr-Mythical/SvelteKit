@@ -12,6 +12,15 @@ describe('GET /feed.xml', () => {
 		expect(rss).toContain('<language>en-gb</language>');
 	});
 
+	it('describes the site in plain words', async () => {
+		const rss = await route.GET().text();
+		const channel = rss.match(
+			/<channel>\s*<title>[^<]*<\/title>\s*<link>[^<]*<\/link>\s*<description>([^<]*)<\/description>/
+		);
+		expect(channel?.[1]).toMatch(/^Mythic\+ score plans, what to farm next/);
+		expect(channel?.[1]).not.toMatch(/immediately/);
+	});
+
 	it('has one escaped item per page in the feed', async () => {
 		const rss = await route.GET().text();
 		expect(rss.match(/<item>/g)).toHaveLength(feedRoutes().length);

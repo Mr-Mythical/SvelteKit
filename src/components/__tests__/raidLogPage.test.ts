@@ -14,6 +14,7 @@ vi.mock('../charts/damageChart.svelte', async () => ({
 
 import LogPage from '../../routes/raid/logs=[reportcode]/+page.svelte';
 import { recentReports } from '$lib/stores/recentReports';
+import { resetChartDataRequests } from '$lib/raid/chartDataCache';
 
 type Navigate = (navigation: {
 	type: string;
@@ -60,7 +61,12 @@ const averageRow = { time_seconds: 0, avg: 1000, std: 1, n: 10, ci: 1, encounter
 /** A fetch stub answering every endpoint the log page calls. */
 function stubApi(
 	fights: Fight[],
-	options: { fightsStatus?: number; fightsBody?: unknown; averages?: Record<string, unknown> } = {}
+	options: {
+		fightsStatus?: number;
+		fightsBody?: unknown;
+		averages?: Record<string, unknown>;
+		deaths?: unknown[];
+	} = {}
 ) {
 	const calls: { url: string; body: Record<string, unknown> | null }[] = [];
 	vi.mocked(fetch).mockImplementation(async (input, init) => {
@@ -83,6 +89,7 @@ function stubApi(
 			if (answer instanceof Promise) return answer as Promise<Response>;
 			return json(answer ?? []);
 		}
+		if (url === '/api/death-events') return json({ deathEvents: options.deaths ?? [] });
 		if (url === '/api/browse-logs') return json({ logs: [], total: 0, page: 1, limit: 5 });
 		return json({});
 	});
@@ -92,6 +99,7 @@ function stubApi(
 describe('raid log page', () => {
 	beforeEach(() => {
 		localStorage.clear();
+		resetChartDataRequests();
 		vi.mocked(recentReports.addReport).mockImplementation(async () => {});
 	});
 
@@ -215,7 +223,9 @@ describe('raid log page', () => {
 		);
 	});
 
-	it('does not reload when the address change is its own', async () => {
+	// The page's own replaceState updates come back through afterNavigate.
+	// They must be no-ops because the report and fight they name are on screen.
+	it('does nothing when its own fight address update comes back', async () => {
 		const calls = stubApi([fight({ id: 1 })]);
 		pageMock.params = { reportcode: 'AaAaAaAaAaAaAaA9' };
 		render(LogPage);
@@ -229,6 +239,24 @@ describe('raid log page', () => {
 		navigate('AaAaAaAaAaAaAaA9', 1, 'goto');
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(calls.length).toBe(before);
+	});
+
+	it('stays on the fight list when its own "Back to fights" address update comes back', async () => {
+		const calls = stubApi([fight({ id: 1 })]);
+		pageMock.params = { reportcode: 'AaAaAaAaAaAaAaB9' };
+		render(LogPage);
+		navigate('AaAaAaAaAaAaAaB9', 1);
+		await screen.findByTestId('damage-chart');
+
+		await fireEvent.click(screen.getByRole('button', { name: /Back to fights/ }));
+		const target = String(vi.mocked(goto).mock.calls.at(-1)?.[0]);
+		expect(target).toBe('/raid/logs=AaAaAaAaAaAaAaB9');
+		const before = calls.length;
+		navigate('AaAaAaAaAaAaAaB9', undefined, 'goto');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(calls.length).toBe(before);
+		expect(screen.queryByTestId('damage-chart')).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /Kill - 4:05/ })).toBeInTheDocument();
 	});
 
 	it('keeps a late average from an earlier pull off the current one', async () => {
@@ -271,6 +299,50 @@ describe('raid log page', () => {
 		render(LogPage);
 		navigate('CcCcCcCcCcCcCcC3', 1);
 		expect(await screen.findByText(/0\s+deaths in total/)).toBeInTheDocument();
+	});
+
+	it('says "1 death" for a single death, timed from the start of the pull', async () => {
+		stubApi([fight({ id: 1 })], {
+			deaths: [{ timestamp: 65_000, targetID: 7, targetName: 'Madeupname', targetClass: 'Mage' }]
+		});
+		pageMock.params = { reportcode: 'CcCcCcCcCcCcCcC5' };
+		render(LogPage);
+		navigate('CcCcCcCcCcCcCcC5', 1);
+		expect(await screen.findByText(/^1 death in total$/)).toBeInTheDocument();
+		expect(screen.getByText('Madeupname')).toBeInTheDocument();
+		expect(screen.getByText('1:05')).toBeInTheDocument();
+	});
+
+	it('does not keep an empty average, so the next pull asks again', async () => {
+		const calls = stubApi([fight({ id: 1 })]);
+		pageMock.params = { reportcode: 'CcCcCcCcCcCcCcC6' };
+		render(LogPage);
+		navigate('CcCcCcCcCcCcCcC6', 1);
+		await screen.findByTestId('damage-chart');
+		await waitFor(() =>
+			expect(calls.some((call) => call.url.startsWith('/api/damage-average'))).toBe(true)
+		);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(localStorage.getItem('damage-average:9001:4')).toBeNull();
+	});
+
+	it('keeps a real average under the key the boss pages use and draws it', async () => {
+		stubApi([fight({ id: 1 })], {
+			averages: {
+				'/api/damage-average?bossId=9001&difficulty=4': [
+					averageRow,
+					// Averaged over too few kills to draw.
+					{ ...averageRow, time_seconds: 1, n: 2 }
+				]
+			}
+		});
+		pageMock.params = { reportcode: 'CcCcCcCcCcCcCcC7' };
+		render(LogPage);
+		navigate('CcCcCcCcCcCcCcC7', 1);
+		await waitFor(() =>
+			expect(screen.getByTestId('damage-chart')).toHaveAttribute('data-average-points', '1')
+		);
+		expect(JSON.parse(localStorage.getItem('damage-average:9001:4') ?? '{}').value).toHaveLength(2);
 	});
 
 	it('clears whole fights the old localStorage cache left behind', () => {

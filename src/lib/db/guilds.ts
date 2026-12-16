@@ -6,7 +6,7 @@
  */
 import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import { getUserDb } from './userDb';
+import { getUserDb, type UserDb } from './userDb';
 import {
 	characterScoreWeeks,
 	discordGuildPosts,
@@ -16,7 +16,7 @@ import {
 } from './userSchema';
 import { dbOperation, statementChunks } from './_helpers';
 import { hiddenFilter, saveSeenCharacters, type SeenCharacter } from './playerCollection';
-import type { CharacterKey, UserDb } from './characterSnapshots';
+import type { CharacterKey } from './characterSnapshots';
 import type { BestRun } from '$lib/calculations/goalPlan';
 import type { FetchedGuild, GuildKey } from '$lib/server/guildRoster';
 import type { GuildMemberData } from '$lib/calculations/guildView';
@@ -490,9 +490,32 @@ const sitemapGuildOrder = [
 	asc(guilds.slug)
 ];
 
+/**
+ * Guilds in one page of a paged guild sitemap. Building a URL costs CPU, and a
+ * Cloudflare request has 10 ms of it, so a cache miss builds at most this many
+ * rather than all `SITEMAP_GUILDS_MAX` at once.
+ */
+export const SITEMAP_GUILDS_PER_PAGE = 2_000;
+
 /** Stored guilds for the sitemap, most recently viewed first. */
 export function sitemapGuilds(limit: number, db: UserDb = getUserDb()): Promise<SitemapGuild[]> {
+	return sitemapGuildPage(0, limit, limit, db);
+}
+
+/**
+ * `limit` guilds of the sitemap after the first `offset`, never past `cap`,
+ * in the same order as `sitemapGuilds`. With `countSitemapGuilds` this serves
+ * a sitemap index and its pages. Pages built at different times can repeat
+ * or skip a guild, as /guild/all's can (see `sitemapGuildOrder`).
+ */
+export function sitemapGuildPage(
+	offset: number,
+	limit: number,
+	cap: number = SITEMAP_GUILDS_MAX,
+	db: UserDb = getUserDb()
+): Promise<SitemapGuild[]> {
 	return dbOperation('sitemapGuilds', async () => {
+		if (limit <= 0 || offset < 0 || offset >= cap) return [];
 		return db
 			.select({
 				region: guilds.region,
@@ -502,7 +525,8 @@ export function sitemapGuilds(limit: number, db: UserDb = getUserDb()): Promise<
 			})
 			.from(guilds)
 			.orderBy(...sitemapGuildOrder)
-			.limit(limit);
+			.offset(offset)
+			.limit(Math.min(limit, cap - offset));
 	});
 }
 
