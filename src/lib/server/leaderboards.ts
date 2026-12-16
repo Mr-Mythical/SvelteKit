@@ -4,7 +4,7 @@
  * The collector walks every connected realm of a region to find characters.
  */
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
-import { fetchWithRateLimit } from './scoreSources';
+import { discardBody, fetchWithRateLimit } from './scoreSources';
 
 export interface LeaderboardMember {
 	/** Display name as Blizzard returns it. */
@@ -21,7 +21,7 @@ export interface LeaderboardRun {
 	members: LeaderboardMember[];
 }
 
-/** Reads one Game Data path (`/data/wow/...`) as JSON; null on 404. */
+/** Reads one Battle.net API path (`/data/wow/...` or `/profile/wow/...`) as JSON; null on 404. */
 export type GameDataGet = (path: string) => Promise<unknown | null>;
 
 type Obj = Record<string, unknown>;
@@ -123,19 +123,6 @@ export async function fetchLeaderboardRuns(
 	);
 }
 
-/** All runs on one connected realm's leaderboards for one week. */
-export async function fetchRealmRuns(
-	get: GameDataGet,
-	connectedRealmId: number,
-	period: number
-): Promise<LeaderboardRun[]> {
-	const dungeonIds = await fetchLeaderboardDungeons(get, connectedRealmId);
-	const boards = await Promise.all(
-		dungeonIds.map((dungeonId) => fetchLeaderboardRuns(get, connectedRealmId, dungeonId, period))
-	);
-	return boards.flat();
-}
-
 /** Game Data reader for a region, with the site's Blizzard client token. */
 export function blizzardGameData(region: string): GameDataGet {
 	return blizzardReader(region, 'dynamic');
@@ -144,18 +131,29 @@ export function blizzardGameData(region: string): GameDataGet {
 /**
  * Reader for one Blizzard API namespace of a region (`dynamic` for game data
  * such as leaderboards, `profile` for characters and guilds). Resolves null on
- * 404 and throws on other errors.
+ * 404 and throws on other errors. `maxRetries` caps the retries after a 429
+ * or 503: a job that counts its subrequests passes 0 and tries again later.
  */
-export function blizzardReader(region: string, namespace: 'dynamic' | 'profile'): GameDataGet {
+export function blizzardReader(
+	region: string,
+	namespace: 'dynamic' | 'profile',
+	options: { maxRetries?: number } = {}
+): GameDataGet {
 	return async (path) => {
 		const token = await getOrRefreshBlizzardAccessToken();
 		const sep = path.includes('?') ? '&' : '?';
 		const url = `https://${region}.api.blizzard.com${path}${sep}namespace=${namespace}-${region}&locale=en_US`;
-		const response = await fetchWithRateLimit(url, {
-			headers: { Authorization: `Bearer ${token}` }
-		});
-		if (response.status === 404) return null;
-		if (!response.ok) throw new Error(`Blizzard ${response.status} for ${path}`);
+		const response = await fetchWithRateLimit(
+			url,
+			{ headers: { Authorization: `Bearer ${token}` } },
+			options.maxRetries === undefined ? undefined : { maxRetries: options.maxRetries }
+		);
+		if (!response.ok) {
+			// Unread bodies keep their connection open until garbage collected.
+			await discardBody(response);
+			if (response.status === 404) return null;
+			throw new Error(`Blizzard ${response.status} for ${path}`);
+		}
 		return response.json();
 	};
 }

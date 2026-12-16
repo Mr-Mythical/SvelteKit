@@ -1,23 +1,41 @@
 import { ADDONS, DISCORD_URL } from '$lib/data/addons';
+import {
+	ADDONS_PAGE,
+	BOSS_GUIDES,
+	CHARACTER_LOOKUP,
+	GEARING,
+	GRADIENT_GRINDER,
+	GUILD_LOOKUP,
+	LOG_VISUALIZER,
+	SCORE_CALCULATOR,
+	TEAM_PLANNER,
+	THIS_WEEK
+} from '$lib/data/siteNav';
 import { bosses } from '$lib/types/bossData';
 
 export const SITE_ORIGIN = 'https://mrmythical.com';
 export const SITE_NAME = 'Mr. Mythical';
 export const SITE_LOGO = `${SITE_ORIGIN}/Logo.png`;
 
+/** Breadcrumb names. Pages in the site menu use their menu name, so one page has one name. */
 const SEGMENT_LABELS: Record<string, string> = {
-	'rating-calculator': 'Mythic+ calculator',
-	gearing: 'Farm priority',
-	addons: 'Addons',
-	raid: 'Raid',
-	boss: 'Bosses',
+	'rating-calculator': SCORE_CALCULATOR.label,
+	team: TEAM_PLANNER.label,
+	week: THIS_WEEK.label,
+	gradient: GRADIENT_GRINDER.label,
+	gearing: GEARING.label,
+	addons: ADDONS_PAGE.label,
+	character: CHARACTER_LOOKUP.label,
+	guild: GUILD_LOOKUP.label,
+	raid: LOG_VISUALIZER.label,
+	boss: BOSS_GUIDES.label,
 	about: 'About',
 	privacy: 'Privacy',
 	cookie: 'Cookies',
+	support: 'Support',
+	profile: 'Your profile',
 	mythic: 'Mythic',
 	heroic: 'Heroic',
-	week: 'This week in Mythic+',
-	gradient: 'Gradient Grinder',
 	top: 'Top characters',
 	all: 'All guilds'
 };
@@ -42,14 +60,39 @@ function numericScore(value: string | null): string | null {
 	return score > 0 ? value : null;
 }
 
-/** Canonical URL: pathname plus a numeric `score` query only. */
+/** The one page with score landings (`/rating-calculator?score=2500`). */
+const SCORE_LANDING_PATH = '/rating-calculator';
+
+/**
+ * Canonical URL: the pathname, plus a numeric `score` query on the calculator
+ * only. Elsewhere a stray `?score=` folds into the bare page, so an outside
+ * link cannot make a duplicate indexable URL.
+ */
 export function canonicalUrl(pathname: string, searchParams?: URLSearchParams): string {
 	const path = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-	const score = numericScore(searchParams?.get('score') ?? null);
+	const score =
+		path === SCORE_LANDING_PATH ? numericScore(searchParams?.get('score') ?? null) : null;
 	return score ? `${SITE_ORIGIN}${path}?score=${score}` : `${SITE_ORIGIN}${path}`;
 }
 
-function labelForSegment(segment: string): string {
+/** Pathnames arrive percent-encoded ("%C3%A9"). A malformed escape is kept as it is. */
+function decodeSegment(segment: string): string {
+	try {
+		return decodeURIComponent(segment);
+	} catch {
+		return segment;
+	}
+}
+
+/** Upper-cases the first letter of each word, accented letters included. */
+function titleCase(text: string): string {
+	return text.replace(/(^|\s)(\p{L})/gu, (_, space: string, letter: string) => {
+		return space + letter.toLocaleUpperCase();
+	});
+}
+
+function labelForSegment(raw: string): string {
+	const segment = decodeSegment(raw);
 	if (SEGMENT_LABELS[segment]) return SEGMENT_LABELS[segment];
 	const addon = ADDONS.find((entry) => entry.id === segment);
 	if (addon) return addon.name;
@@ -57,8 +100,24 @@ function labelForSegment(segment: string): string {
 	if (boss) return boss.name;
 	if (segment.startsWith('logs=')) return 'Log';
 	if (/^\d+$/.test(segment)) return `Page ${segment}`;
-	return segment.replace(/[-_]/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+	return titleCase(segment.replace(/[-_]/g, ' '));
 }
+
+/**
+ * Character and guild pages live at /<kind>/<region>/<realm>/<name>. The
+ * region and realm levels have no page, so the crumbs skip from the lookup
+ * page straight to the character or guild.
+ */
+const REGION_REALM_KINDS = new Set(['character', 'guild']);
+
+/**
+ * Paths with no page of their own. A saved team (/t/<code>) sits under the
+ * team planner; /discord only holds the account-link page.
+ */
+const PARENT_FOR_PATH: Record<string, BreadcrumbItem | null> = {
+	'/t': { name: TEAM_PLANNER.label, url: `${SITE_ORIGIN}${TEAM_PLANNER.href}` },
+	'/discord': null
+};
 
 /** Empty on `/` so the homepage does not emit a BreadcrumbList. */
 export function breadcrumbItems(pathname: string): BreadcrumbItem[] {
@@ -66,9 +125,31 @@ export function breadcrumbItems(pathname: string): BreadcrumbItem[] {
 	if (segments.length === 0) return [];
 
 	const items: BreadcrumbItem[] = [{ name: 'Home', url: `${SITE_ORIGIN}/` }];
+	const [first] = segments;
+
+	if (REGION_REALM_KINDS.has(first) && segments.length === 4) {
+		const name = decodeSegment(segments[3]);
+		items.push({ name: SEGMENT_LABELS[first], url: `${SITE_ORIGIN}/${first}` });
+		items.push({
+			// Character names are capitalised in game; guild slugs read as words.
+			name: first === 'character' ? titleCase(name) : titleCase(name.replace(/-/g, ' ')),
+			url: `${SITE_ORIGIN}/${segments.join('/')}`
+		});
+		return items;
+	}
+
 	segments.forEach((segment, index) => {
 		const path = `/${segments.slice(0, index + 1).join('/')}`;
-		items.push({ name: labelForSegment(segment), url: `${SITE_ORIGIN}${path}` });
+		if (path in PARENT_FOR_PATH) {
+			const parent = PARENT_FOR_PATH[path];
+			if (parent) items.push(parent);
+			return;
+		}
+		// Boss guides have their own menu entry, apart from the log visualizer at /raid.
+		if (path === '/raid' && segments[1] === 'boss') return;
+		// A team's share code means nothing to a reader.
+		const name = first === 't' && index === 1 ? 'Saved team' : labelForSegment(segment);
+		items.push({ name, url: `${SITE_ORIGIN}${path}` });
 	});
 	return items;
 }

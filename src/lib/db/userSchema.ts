@@ -4,7 +4,11 @@
  * All app data (raid aggregates + user/auth) lives in one database behind
  * `DATABASE_USER_URL`. Domain modules stay split for clarity:
  *
- * - This file → Auth.js accounts/sessions, profiles, recents, characters.
+ * - This file → everything except the raid aggregates: Auth.js tables, account
+ *   data (profiles, recents, characters, score goals, Discord and Patreon
+ *   links, saved teams), character pages (snapshots, weekly scores, hidden
+ *   pages), the player collection, guilds, the usage counters and the stored
+ *   lists (sitemap, Gradient Grinder leaderboard).
  * - `schema.ts` → raid aggregates.
  *
  * Connection factories: `getUserDb()` / `getRaidDb()` both use `DATABASE_USER_URL`
@@ -85,6 +89,7 @@ export const sessions = pgTable(
 	},
 	(table) => ({
 		userIdx: index('idx_sessions_user').on(table.userId),
+		// Expired sessions are deleted by it (deleteExpiredSessions).
 		expiresIdx: index('idx_sessions_expires').on(table.expires)
 	})
 );
@@ -128,16 +133,14 @@ export const userProfiles = pgTable(
 		lastSeenAt: timestamp('last_seen_at', { mode: 'date' }).defaultNow().notNull(),
 		isActive: boolean('is_active').default(true).notNull(),
 		preferences: jsonb('preferences').default('{}').notNull(),
-		// Battle.net OAuth tokens
+		// No longer written or read: Battle.net tokens are not kept. Migration
+		// 0020 emptied them; they can be dropped once no running version of
+		// the site names them in its inserts.
 		battlenetAccessToken: text('battlenet_access_token'),
 		battlenetRefreshToken: text('battlenet_refresh_token'),
 		battlenetExpiresAt: timestamp('battlenet_expires_at', { mode: 'date' })
-	},
-	(table) => ({
-		battletagIdx: index('idx_profiles_battletag').on(table.battletag),
-		activeIdx: index('idx_profiles_active').on(table.isActive),
-		lastSeenIdx: index('idx_profiles_last_seen').on(table.lastSeenAt)
-	})
+	}
+	// No index besides the primary key: every read is by id (migration 0020).
 ).enableRLS();
 
 // =============================================================================
@@ -152,7 +155,7 @@ export const userRecents = pgTable(
 		userId: text('userId')
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),
-		type: text('type').notNull(), // 'character', 'report', 'guild', 'dungeon_run'
+		type: text('type').notNull(), // 'character', 'report' or 'current_state'
 		entityId: text('entity_id').notNull(), // Character name, report code, etc.
 		entityData: jsonb('entity_data').notNull(), // Full entity details for quick access
 		title: text('title').notNull(), // Display title
@@ -162,10 +165,8 @@ export const userRecents = pgTable(
 		createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull()
 	},
 	(table) => ({
-		userIdx: index('idx_user_recents_user').on(table.userId),
-		typeIdx: index('idx_user_recents_type').on(table.type),
+		// Every read and trim is by account and type (migration 0020 dropped the others).
 		userTypeIdx: index('idx_user_recents_user_type').on(table.userId, table.type),
-		lastAccessedIdx: index('idx_user_recents_last_accessed').on(table.lastAccessedAt),
 		uniqueUserEntity: uniqueIndex('idx_user_recents_unique').on(
 			table.userId,
 			table.type,
@@ -416,8 +417,9 @@ export const characterHidden = pgTable(
 // PLAYER COLLECTION (Mythic+ leaderboards)
 // =============================================================================
 
-// Characters the site knows about, from Blizzard's Mythic+ leaderboards and
-// from profile visits, with their latest score for ranks and the sitemap.
+// Characters the site knows about, from Blizzard's Mythic+ leaderboards, guild
+// rosters and profile visits, with their latest score: for the sitemap, site
+// search, guild pages and the Gradient Grinder leaderboard.
 export const knownCharacters = pgTable(
 	'known_characters',
 	{
@@ -429,6 +431,10 @@ export const knownCharacters = pgTable(
 		className: text('class_name'),
 		specName: text('spec_name'),
 		score: real('score'),
+		/**
+		 * When the score was last looked up, or when a lookup Battle.net did not
+		 * answer counts as made (see deferKnownScore). The sitemap's last-modified date.
+		 */
 		scoreAt: timestamp('score_at', { mode: 'date' }),
 		/**
 		 * When a roster or a leaderboard last listed the character, to within
@@ -510,11 +516,12 @@ export const collectorState = pgTable('collector_state', {
 // The character sitemap's list: the highest-scored characters in order, as
 // they were at `builtAt`. Built again once a day (see sitemapCharacters in
 // playerCollection), so a crawler reading the sitemap reads these few rows and
-// not every known character.
+// not every known character. Position 0 is a marker row that says when the
+// list was built, so an empty list is not built again on every request.
 export const sitemapList = pgTable(
 	'sitemap_characters',
 	{
-		/** 1 for the highest score. */
+		/** 1 for the highest score; 0 for the marker row, whose key is empty. */
 		position: integer('position').primaryKey(),
 		region: text('region').notNull(),
 		realm: text('realm').notNull(),

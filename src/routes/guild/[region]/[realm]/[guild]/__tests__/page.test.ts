@@ -294,6 +294,10 @@ describe('the guild leaderboard, with players', () => {
 		expect(
 			board().getByText(/A gradient bar marks a member whose player signed in here/)
 		).toHaveTextContent("opens their main character's page");
+		// The two sentences are kept apart by a space.
+		expect(board().getByText(/A gradient bar marks a member/)).toHaveTextContent(
+			/are left out\. A gradient bar/
+		);
 	});
 
 	it('names the account by a main that is in another guild', () => {
@@ -490,5 +494,102 @@ describe('the players of a guild, for someone who is not listed', () => {
 		expect(rowOf(section, /^Sylvanas/).queryByText('you')).toBeNull();
 		expect(section.queryByRole('link', { name: 'Profile settings' })).toBeNull();
 		expect(section.queryByText(/In this guild\?/)).toBeNull();
+	});
+});
+
+describe('the guild page, small gains and dates', () => {
+	/** The page data with this leaderboard, every gainer also in "Who pushed most". */
+	function withGains(leaderboard: LeaderboardEntry[]) {
+		return {
+			...pageData([]),
+			view: { ...view, leaderboard, gainers: leaderboard.filter((e) => e.weekGain !== null) }
+		} as never;
+	}
+
+	it('leaves out a gain under half a point instead of showing "+0"', () => {
+		render(Page, {
+			props: { data: withGains([entry('Thrall', 3250, 12.4), entry('Jaina', 2900, 0.3)]) }
+		});
+		const week = within(
+			screen.getByRole('heading', { name: 'Who pushed most this week' }).closest('section')!
+		);
+		expect(week.getByRole('link', { name: 'Thrall' })).toBeInTheDocument();
+		expect(week.queryByRole('link', { name: 'Jaina' })).toBeNull();
+		expect(week.queryByText('+0')).toBeNull();
+
+		const jaina = rowOf(board(), /^Jaina/).getAllByRole('cell');
+		expect(jaina.map((cell) => cell.textContent?.trim())).not.toContain('+0');
+		expect(jaina.at(-2)).toHaveTextContent('—');
+	});
+
+	it('says there is no gain yet when every gain is under half a point', () => {
+		render(Page, { props: { data: withGains([entry('Jaina', 2900, 0.4)]) } });
+		expect(screen.getByText(/No score gained yet this week/)).toBeInTheDocument();
+	});
+
+	it('shows a player who gained under half a point with no gain', () => {
+		render(Page, {
+			props: {
+				data: {
+					...(withGains([entry('Thrall', 3250, 0.2), entry('Jaina', 2900, 0.1)]) as object),
+					players: [player()]
+				} as never
+			}
+		});
+		const cells = rowOf(playersSection(), /^Thrall/)
+			.getAllByRole('cell')
+			.map((cell) => cell.textContent?.trim());
+		expect(cells.at(-1)).toBe('—');
+	});
+
+	it('writes the reset day in British English and UTC, so it is the same on the server and in any browser', () => {
+		// The EU reset on Wednesday 04:00 UTC is still Tuesday in America. The
+		// test runner's time zone can't be changed from here, so the options are
+		// checked: every day the page writes is in UTC.
+		const dates = vi.spyOn(Date.prototype, 'toLocaleDateString');
+		render(Page, {
+			props: {
+				data: {
+					...pageData([]),
+					view: {
+						...view,
+						leaderboard: [
+							{ ...entry('Jaina', 2900, 30), gainSince: new Date('2026-12-03T23:30:00Z') }
+						]
+					}
+				} as never
+			}
+		});
+		expect(screen.getByText(/Since\s+the reset on\s+Wed 2 Dec/)).toBeInTheDocument();
+		expect(screen.getByText('since Thu')).toBeInTheDocument();
+		const weekdays = dates.mock.calls.filter(([, options]) => options?.weekday);
+		expect(weekdays.length).toBeGreaterThanOrEqual(2);
+		for (const [locale, options] of weekdays) {
+			expect(locale).toBe('en-GB');
+			expect(options?.timeZone).toBe('UTC');
+		}
+	});
+});
+
+describe('the guild page, with nobody at max level', () => {
+	it('says so instead of counting "0 of 0" members', () => {
+		render(Page, {
+			props: {
+				data: {
+					...pageData([]),
+					view: {
+						...view,
+						maxLevelCount: 0,
+						checkedCount: 0,
+						pendingCount: 0,
+						leaderboard: [],
+						gainers: []
+					}
+				} as never
+			}
+		});
+		expect(screen.queryByText(/0 of 0/)).toBeNull();
+		expect(screen.getAllByText('No member is at max level yet.')).toHaveLength(2);
+		expect(screen.queryByText(/No max-level member has a Mythic\+ score yet/)).toBeNull();
 	});
 });

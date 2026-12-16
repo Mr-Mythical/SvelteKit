@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/svelte';
+import { render, screen, cleanup, fireEvent } from '@testing-library/svelte';
 import DungeonCombobox from '../combobox/dungeonCombobox.svelte';
 
 describe('DungeonCombobox', () => {
@@ -26,7 +26,7 @@ describe('DungeonCombobox', () => {
 		});
 
 		// Use getAllByText to handle multiple elements (desktop and mobile versions)
-		const elements = screen.getAllByText('Select a dungeon...');
+		const elements = screen.getAllByText('Pick a dungeon…');
 		expect(elements.length).toBeGreaterThan(0);
 	});
 
@@ -45,7 +45,7 @@ describe('DungeonCombobox', () => {
 		expect(screen.getByText('Mythic+ Dungeon 1')).toBeDefined();
 	});
 
-	it('should render combobox role', () => {
+	it('renders a button that opens the list', () => {
 		const mockOnSelect = vi.fn();
 
 		render(DungeonCombobox, {
@@ -57,9 +57,11 @@ describe('DungeonCombobox', () => {
 			}
 		});
 
-		const trigger = screen.getByRole('combobox');
-		expect(trigger).toBeDefined();
+		const trigger = screen.getByRole('button');
 		expect(trigger.getAttribute('id')).toBe('test-trigger-3');
+		// A popover button, not a combobox that promises a listbox of its own.
+		expect(trigger.getAttribute('role')).toBeNull();
+		expect(trigger.getAttribute('aria-haspopup')).not.toBe('listbox');
 	});
 
 	it('should handle empty dungeons array gracefully', () => {
@@ -74,7 +76,42 @@ describe('DungeonCombobox', () => {
 			}
 		});
 
-		const elements = screen.getAllByText('Select a dungeon...');
+		const elements = screen.getAllByText('Pick a dungeon…');
 		expect(elements.length).toBeGreaterThan(0);
+	});
+
+	it('is named by the label it is given, then its value', () => {
+		render(DungeonCombobox, {
+			props: {
+				dungeons: mockDungeons,
+				selectedValue: 'dungeon2',
+				onSelect: vi.fn(),
+				triggerId: 'row-2-dungeon',
+				label: 'Dungeon for row 2'
+			}
+		});
+		const trigger = screen.getByRole('button');
+		expect(trigger.getAttribute('aria-labelledby')).toBe('row-2-dungeon-name row-2-dungeon-label');
+		expect(document.getElementById('row-2-dungeon-name')?.textContent).toBe('Dungeon for row 2');
+	});
+
+	it('puts its options in a listbox the search box controls', async () => {
+		render(DungeonCombobox, {
+			props: {
+				dungeons: mockDungeons,
+				selectedValue: '',
+				onSelect: vi.fn(),
+				triggerId: 'test-trigger-5'
+			}
+		});
+		// jsdom has no scrollIntoView; the command menu calls it on the highlighted item.
+		Element.prototype.scrollIntoView = vi.fn();
+		await fireEvent.click(screen.getByRole('button'));
+		const listbox = await screen.findByRole('listbox');
+		expect(listbox.querySelectorAll('[role="option"]')).toHaveLength(3);
+		const input = screen.getByLabelText('Search dungeons');
+		const controlled = document.getElementById(input.getAttribute('aria-controls') ?? '');
+		expect(controlled).not.toBeNull();
+		expect(listbox.contains(controlled)).toBe(true);
 	});
 });

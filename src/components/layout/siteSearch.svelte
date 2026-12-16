@@ -48,7 +48,11 @@
 	let failed = $state(false);
 	let open = $state(false);
 	let active = $state(-1);
-	let enterPending = false;
+	/**
+	 * The query Enter was pressed for while its results were still loading.
+	 * Only that query's results are opened, never a later one's.
+	 */
+	let enterFor: string | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let controller: AbortController | null = null;
 
@@ -74,6 +78,7 @@
 		if (q.length < 2) {
 			controller?.abort();
 			loading = false;
+			enterFor = null;
 			return;
 		}
 		const cached = cache.get(q.toLowerCase());
@@ -81,6 +86,8 @@
 			show(q, cached);
 			return;
 		}
+		// A new query gets a fresh try: an earlier failure says nothing about it.
+		failed = false;
 		loading = true;
 		timer = setTimeout(() => {
 			timer = undefined;
@@ -100,9 +107,10 @@
 		failed = false;
 		loading = false;
 		active = list.length ? 0 : -1;
-		if (enterPending) {
-			enterPending = false;
-			if (list[0]) choose(list[0]);
+		if (enterFor !== null) {
+			const confirmed = enterFor === q;
+			enterFor = null;
+			if (confirmed && list[0]) choose(list[0]);
 		}
 	}
 
@@ -123,7 +131,7 @@
 			answered = q;
 			failed = true;
 			loading = false;
-			enterPending = false;
+			enterFor = null;
 		}
 	}
 
@@ -151,7 +159,7 @@
 				choose(results[Math.max(active, 0)]);
 			} else if (trimmed.length >= 2 && !failed) {
 				// Still searching: open the first result once it arrives.
-				enterPending = true;
+				enterFor = trimmed;
 				if (timer) {
 					clearTimeout(timer);
 					timer = undefined;
@@ -165,6 +173,7 @@
 			} else if (query) {
 				event.preventDefault();
 				query = '';
+				enterFor = null;
 			} else {
 				input?.blur();
 			}
@@ -188,6 +197,7 @@
 	}
 
 	function clear(): void {
+		enterFor = null;
 		query = '';
 		results = [];
 		answered = '';
@@ -244,7 +254,11 @@
 		{/if}
 	</form>
 
-	<div class="popup" class:is-open={showPopup}>
+	<!-- Clicking in the popup must not take focus from the field: Safari does not
+	     focus a plain link on mousedown, so the field's focusout would close the
+	     popup before the click reached the character or guild lookup link. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="popup" class:is-open={showPopup} onmousedown={(event) => event.preventDefault()}>
 		<ul id={listId} role="listbox" aria-label="Search results" class="options">
 			{#if showPopup && current}
 				{#each results as result, i (result.href)}
@@ -302,7 +316,7 @@
 			{#if !showPopup}
 				<!-- Nothing to announce while closed. -->
 			{:else if trimmed.length < 2}
-				Type a character or guild name. <span class="status-example"
+				Type a character or guild name, or paste a team link. <span class="status-example"
 					>Thrall-TarrenMill, Pugs Anonymous, or a Raider.IO or Armory link.</span
 				>
 			{:else if failed && current}

@@ -79,6 +79,23 @@ describe('parseSearch: names with realms', () => {
 	});
 });
 
+describe('parseSearch: a guild slug followed by its realm', () => {
+	it('finds the realm after a pasted guild slug', () => {
+		const query = text(parseSearch('pugs-anonymous tarren mill', index, 'eu'));
+		expect(query.name).toBe('pugs-anonymous');
+		expect(realmsOf(query)).toEqual(['eu/tarren-mill']);
+		expect(guildSlug(query.name)).toBe('pugs-anonymous');
+	});
+
+	it('still reads a character with a hyphenated realm through the hyphen', () => {
+		for (const input of ['Thrall-TarrenMill', 'thrall-tarren-mill']) {
+			const query = text(parseSearch(input, index, 'eu'));
+			expect(query.name.toLowerCase(), input).toBe('thrall');
+			expect(realmsOf(query), input).toContain('eu/tarren-mill');
+		}
+	});
+});
+
 describe('parseSearch: names alone', () => {
 	it('keeps a name without a realm whole', () => {
 		expect(text(parseSearch('Draenor', index))).toMatchObject({ name: 'Draenor', realms: [] });
@@ -149,7 +166,20 @@ describe('helpers', () => {
 		['Australia/Sydney', 'us'],
 		['Asia/Seoul', 'kr'],
 		['Asia/Taipei', 'tw'],
+		['Asia/Hong_Kong', 'tw'],
+		['Asia/Macau', 'tw'],
+		['Asia/Dubai', 'eu'],
+		['Asia/Jerusalem', 'eu'],
+		['Asia/Riyadh', 'eu'],
+		['Asia/Qatar', 'eu'],
+		['Asia/Beirut', 'eu'],
+		['Asia/Tbilisi', 'eu'],
+		['Asia/Yerevan', 'eu'],
+		['Asia/Baku', 'eu'],
+		['Asia/Almaty', 'eu'],
+		['Atlantic/Azores', 'eu'],
 		['Asia/Tokyo', null],
+		['Asia/Shanghai', null],
 		[undefined, null]
 	])('guesses the region for %s', (zone, region) => {
 		expect(regionForTimeZone(zone)).toBe(region);

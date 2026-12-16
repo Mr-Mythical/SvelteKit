@@ -72,13 +72,19 @@ export async function loadGradientLeaderboard(opts: {
 				at !== null &&
 				at.colours === colours &&
 				now.getTime() - at.builtAt.getTime() < GRADIENT_LEADERBOARD_MS;
-			// Its own connection: a connection serves one statement at a time, and
-			// the read below must not wait for the build.
-			const rebuild = () =>
-				rebuildLeaderboard({ isCurrent, bar, colours, now }, opts.db ?? getUserDb());
+			// The request's own client, which has two connections: the build runs in
+			// a transaction that holds one of them, so the read below can use the
+			// other instead of waiting for the build.
+			const rebuild = () => rebuildLeaderboard({ isCurrent, bar, colours, now }, db);
 			if (stamp === null) {
-				// Never built: this view waits for it.
-				await rebuild();
+				// Never built: this view waits for it. A failed build is logged as
+				// such, not as a failed read.
+				try {
+					await rebuild();
+				} catch (error) {
+					logServerError('gradient', 'leaderboard first build failed', error);
+					return null;
+				}
 				stamp = await leaderboardStamp(db);
 			} else if (!isCurrent(stamp)) {
 				const build = rebuild().catch((error) =>

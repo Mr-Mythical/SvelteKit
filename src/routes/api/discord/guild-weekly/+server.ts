@@ -2,17 +2,29 @@ import type { RequestHandler } from './$types';
 import { env } from '$env/dynamic/private';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { handleApiError, logServerWarn } from '$lib/server/logger';
-import { hasCronSecret } from '$lib/server/cronAuth';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { dueGuildPosts, markGuildPost } from '$lib/db/discordGuildPosts';
-import { sendChannelMessage } from '$lib/server/discord/api';
+import {
+	isRetryableDiscordStatus,
+	sendChannelMessage,
+	type DiscordResult
+} from '$lib/server/discord/api';
 import { buildGuildWeekly } from '$lib/server/discord/guildPost';
+import { hasCronSecret } from '$lib/server/cronAuth';
 
 const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const DEFAULT_BATCH = 10;
+// One Discord request per channel; the message itself is built from stored
+// data. Stays well under the free plan's 50 subrequests.
 const MAX_BATCH = 20;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** A guild whose members aren't all checked since the reset is posted anyway after this long. */
 const MAX_WAIT_MS = 12 * 60 * 60 * 1000;
+/**
+ * Marks a post whose last try failed briefly (a rate limit, a Discord outage)
+ * and is waiting for its one more try.
+ */
+const RETRY_PREFIX = 'retry_';
 
 /**
  * POST /api/discord/guild-weekly?region=eu[&limit=10]
@@ -22,9 +34,16 @@ const MAX_WAIT_MS = 12 * 60 * 60 * 1000;
  * `/guild-post set` in the region, once every max-level member of the guild
  * has been looked up since the reset (that closes last week's numbers), or 12
  * hours after the reset. Call it every hour or so after the reset, with
- * /api/collect/guilds, and keep calling while `remaining` is true. Each
- * channel gets one attempt per week; failures are kept in `last_error` (e.g.
- * `http_403` when the bot may not post there).
+ * /api/collect/guilds, and keep calling while `remaining` is true.
+ *
+ * A channel is marked as posted for the week before the message is sent, so a
+ * failed write afterwards or a call cut off part-way can't post it twice.
+ * When Discord refuses for good, the error is kept in `last_error` (e.g.
+ * `http_403` when the bot may not post there). When it is rate limited or
+ * briefly fails, the mark is undone and the channel gets one more try on
+ * the next scheduled call: the response then has `remaining` false and
+ * `retryLater` true. A rate limit, or two such failures in a row, also ends
+ * the batch there.
  */
 export const POST: RequestHandler = async ({ request, url }) => {
 	const secret = env.DISCORD_CRON_SECRET;
@@ -49,26 +68,88 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		});
 		let posted = 0;
 		let failed = 0;
-		for (const post of due.slice(0, limit)) {
-			let error: string | null = null;
+		let retryLater = false;
+		let failuresInARow = 0;
+
+		/** Record the channel's week; false (and logged) when the write fails. */
+		const mark = async (channelId: string, week: Date, error: string | null) => {
 			try {
-				const message = await buildGuildWeekly(post.key, weekStart, now);
-				if (!message) {
-					error = 'guild_missing';
-				} else {
-					const result = await sendChannelMessage(botToken, post.channelId, message);
-					if (!result.ok) error = `http_${result.status}`;
-				}
+				await markGuildPost(channelId, week, error);
+				return true;
+			} catch (err) {
+				logServerWarn('api/discord/guild-weekly', `could not mark ${channelId}`, err);
+				return false;
+			}
+		};
+
+		for (const post of due.slice(0, limit)) {
+			let message;
+			try {
+				message = await buildGuildWeekly(post.key, weekStart, now);
+			} catch (err) {
+				// Marked so one broken channel can't stall the queue.
+				logServerWarn('api/discord/guild-weekly', `post failed for ${post.channelId}`, err);
+				await mark(post.channelId, weekStart, 'failed');
+				failed += 1;
+				continue;
+			}
+			if (!message) {
+				await mark(post.channelId, weekStart, 'guild_missing');
+				failed += 1;
+				continue;
+			}
+
+			// Claim the channel first; without the claim nothing is posted.
+			if (!(await mark(post.channelId, weekStart, null))) {
+				retryLater = true;
+				break;
+			}
+			let result: DiscordResult;
+			try {
+				result = await sendChannelMessage(botToken, post.channelId, message);
 			} catch (err) {
 				logServerWarn('api/discord/guild-weekly', `post failed for ${post.channelId}`, err);
-				error = 'failed';
+				result = { ok: false, status: 0 };
 			}
-			// Marked either way, so one broken channel can't stall the queue.
-			await markGuildPost(post.channelId, weekStart, error);
-			if (error) failed += 1;
-			else posted += 1;
+			if (result.ok) {
+				posted += 1;
+				failuresInARow = 0;
+				continue;
+			}
+
+			const error = `http_${result.status}`;
+			const retryable = isRetryableDiscordStatus(result.status);
+			const triedAgain = post.lastError?.startsWith(RETRY_PREFIX) ?? false;
+			if (retryable && !triedAgain) {
+				logServerWarn(
+					'api/discord/guild-weekly',
+					`Discord answered ${result.status}; trying ${post.channelId} again later`,
+					result.detail
+				);
+				// Back to the week it had, so it is due again.
+				const previous = post.lastPostedWeek ?? new Date(weekStart.getTime() - WEEK_MS);
+				await mark(post.channelId, previous, `${RETRY_PREFIX}${error}`);
+				retryLater = true;
+			} else {
+				// Refused for good, or failed again on its second try: done for the week.
+				await mark(post.channelId, weekStart, error);
+				failed += 1;
+			}
+			if (!retryable) {
+				failuresInARow = 0;
+				continue;
+			}
+			// One channel's failure moves on to the next; a rate limit or a second
+			// failure in a row means Discord itself, so stop for now.
+			failuresInARow += 1;
+			if (result.status === 429 || failuresInARow >= 2) {
+				retryLater = true;
+				break;
+			}
 		}
-		return apiOk({ posted, failed, remaining: due.length > limit });
+		// After a brief failure the next try waits for the next scheduled call,
+		// rather than come straight back to Discord.
+		return apiOk({ posted, failed, retryLater, remaining: !retryLater && due.length > limit });
 	} catch (error) {
 		return handleApiError('api/discord/guild-weekly', error, 'Weekly guild posts failed');
 	}

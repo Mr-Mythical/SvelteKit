@@ -1,8 +1,10 @@
 /**
  * Shared shape + validation for anonymous usage events.
  *
- * Events are counted per day, per page path and per label. Nothing here
- * identifies a visitor: no id, cookie, IP or user agent is sent or stored.
+ * Events are counted per day, per page path and per label. Nothing that
+ * identifies a visitor is read or stored: no id, cookie, IP or user agent.
+ * (The browser still sends its cookies, address and user agent with the
+ * request, as with any request; /api/usage ignores them.)
  */
 
 export const USAGE_EVENTS = [
@@ -44,6 +46,31 @@ export const USAGE_EVENTS = [
 ] as const;
 
 export type UsageEventName = (typeof USAGE_EVENTS)[number];
+
+/**
+ * The events the browser sends. The rest (sign_in, sign_up, discord_*,
+ * patreon_linked) are recorded by server code when the thing itself happens,
+ * so /api/usage refuses a batch that names one: anyone could otherwise
+ * inflate those counters with a hand-made request.
+ */
+export const CLIENT_USAGE_EVENTS = [
+	'pageview',
+	'outbound',
+	'sign_in_click',
+	'character_import',
+	'share_link',
+	'goal_saved',
+	'goal_removed',
+	'patreon_connect_click',
+	'team_plan',
+	'team_saved',
+	'site_search',
+	'profile_visibility',
+	'next_step',
+	'arrival'
+] as const satisfies readonly UsageEventName[];
+
+export type ClientUsageEventName = (typeof CLIENT_USAGE_EVENTS)[number];
 
 export interface UsageEvent {
 	event: UsageEventName;
@@ -90,7 +117,7 @@ export function withoutArrivalParam(search: string): string {
 export const MAX_EVENTS_PER_BATCH = 30;
 const MAX_PATH_LEN = 120;
 const MAX_LABEL_LEN = 64;
-const EVENT_SET: ReadonlySet<string> = new Set(USAGE_EVENTS);
+const CLIENT_EVENT_SET: ReadonlySet<string> = new Set(CLIENT_USAGE_EVENTS);
 
 /**
  * Reduce a pathname to a stable, low-cardinality key: no query string, and
@@ -119,7 +146,10 @@ export function normalizeLabel(raw: unknown): string {
 		.slice(0, MAX_LABEL_LEN);
 }
 
-/** Validate a POST body of `{ events: [...] }`. Returns null when malformed. */
+/**
+ * Validate a POST body of `{ events: [...] }` from the browser. Returns null
+ * when malformed or when it names an event only the server records.
+ */
 export function parseUsageBatch(body: unknown): UsageEvent[] | null {
 	if (!body || typeof body !== 'object') return null;
 	const { events } = body as Record<string, unknown>;
@@ -131,10 +161,10 @@ export function parseUsageBatch(body: unknown): UsageEvent[] | null {
 	for (const item of events) {
 		if (!item || typeof item !== 'object') return null;
 		const { event, path, label } = item as Record<string, unknown>;
-		if (typeof event !== 'string' || !EVENT_SET.has(event)) return null;
+		if (typeof event !== 'string' || !CLIENT_EVENT_SET.has(event)) return null;
 		if (typeof path !== 'string' || path.length === 0 || path.length > 512) return null;
 		parsed.push({
-			event: event as UsageEventName,
+			event: event as ClientUsageEventName,
 			path: normalizePath(path),
 			label: normalizeLabel(label)
 		});

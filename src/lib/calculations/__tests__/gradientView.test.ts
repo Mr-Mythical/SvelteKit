@@ -5,12 +5,14 @@ import {
 	gainPoints,
 	gradientView,
 	MAX_TYPED_SCORES,
+	NEW_CHARACTER_SCORES,
 	parseScores,
 	points,
 	scoresText,
 	unlitParts
 } from '../gradientView';
 import { parseScoreTiers } from '../scoreColor';
+import { KEYSTONE_ACHIEVEMENTS } from '../titleCutoff';
 import { SCORE_TIER_PAIRS } from './fixtures/raiderioScoreTiers';
 
 const tiers = parseScoreTiers(SCORE_TIER_PAIRS.map(([score, rgbHex]) => ({ score, rgbHex })))!;
@@ -28,6 +30,13 @@ describe('parseScores', () => {
 		expect(parseScores('3,250,2,900')).toEqual([3250, 2900]);
 		expect(parseScores('250,300')).toEqual([250, 300]);
 		expect(parseScores('2900,265')).toEqual([2900, 265]);
+		expect(parseScores('(3,250) x2,900')).toEqual([3250, 2900]);
+		// Not after a decimal point: "3456.7,250" is two scores.
+		expect(parseScores('3456.7,250')).toEqual([3456.7, 250]);
+	});
+
+	it('uses no lookbehind, which Safari before 16.4 cannot parse', () => {
+		expect(parseScores.toString()).not.toContain('(?<');
 	});
 
 	it('leaves out what is not a score', () => {
@@ -170,5 +179,16 @@ describe('axisMarks', () => {
 		const narrow = marks.filter((m) => m.narrow);
 		expect(narrow.map((m) => m.score)).toEqual([200, 2500, 3000, 3500, 4350]);
 		expect(Math.min(...gaps(narrow))).toBeGreaterThanOrEqual(0.16);
+	});
+});
+
+describe('NEW_CHARACTER_SCORES', () => {
+	it('takes Keystone Master, Hero and Legend from the achievement list', () => {
+		const score = (name: string) => KEYSTONE_ACHIEVEMENTS.find((a) => a.name === name)!.score;
+		expect(NEW_CHARACTER_SCORES).toEqual([
+			{ label: 'Keystone Master', score: score('Keystone Master') },
+			{ label: 'Keystone Hero', score: score('Keystone Hero') },
+			{ label: 'Keystone Legend', score: score('Keystone Legend') }
+		]);
 	});
 });

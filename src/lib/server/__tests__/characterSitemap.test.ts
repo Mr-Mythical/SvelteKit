@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const env = vi.hoisted(() => ({}) as Record<string, string | undefined>);
 vi.mock('$env/dynamic/private', () => ({ env }));
 
-import { characterUrlsetXml, sitemapCharacterLimit, sitemapIndexXml } from '../characterSitemap';
+import {
+	characterUrlsetXml,
+	sitemapCharacterLimit,
+	sitemapFileCount,
+	sitemapIndexXml,
+	URLS_PER_FILE
+} from '../characterSitemap';
 
 afterEach(() => {
 	delete env.CHARACTER_SITEMAP_MAX;
@@ -18,6 +24,14 @@ describe('character sitemap', () => {
 		expect(sitemapCharacterLimit()).toBe(25000);
 		env.CHARACTER_SITEMAP_MAX = 'lots';
 		expect(sitemapCharacterLimit()).toBe(5000);
+	});
+
+	it('keeps a file small enough to build within a request’s CPU time', () => {
+		expect(URLS_PER_FILE).toBe(2000);
+		expect(sitemapFileCount(0)).toBe(0);
+		expect(sitemapFileCount(1)).toBe(1);
+		expect(sitemapFileCount(2000)).toBe(1);
+		expect(sitemapFileCount(5000)).toBe(3);
 	});
 
 	it('lists one file per page', () => {

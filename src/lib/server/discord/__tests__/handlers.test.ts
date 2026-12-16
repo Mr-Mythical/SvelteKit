@@ -34,8 +34,16 @@ vi.mock('$lib/server/dashboard', () => dashboard);
 vi.mock('../digest', () => digest);
 vi.mock('$lib/server/characterRuns', async (original) => ({
 	...(await original<typeof import('$lib/server/characterRuns')>()),
-	fetchCharacterRuns: runs.fetchCharacterRuns
+	fetchCharacterRuns: runs.fetchCharacterRuns,
+	// Team lookups tell "not found" from "failed"; here a miss is always "not found".
+	lookupCharacterRuns: async (region: string, realm: string, name: string) => {
+		const character = await runs.fetchCharacterRuns(region, realm, name);
+		return character ? { status: 'ok', character } : { status: 'none' };
+	}
 }));
+// No hidden pages among the team's characters.
+vi.mock('$lib/db/publicProfiles', () => ({ hiddenAmong: vi.fn(async () => new Set<string>()) }));
+vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 
 import {
 	canManageServer,
@@ -98,7 +106,7 @@ describe('/plan', () => {
 		const result = handleCommand(command('plan', args));
 		expect(result?.kind).toBe('deferred');
 		const message = await reply(result);
-		expect(runs.fetchCharacterRuns).toHaveBeenCalledWith('eu', 'Tarren Mill', 'Thrall');
+		expect(runs.fetchCharacterRuns).toHaveBeenCalledWith('eu', 'tarren-mill', 'thrall');
 		expect(message.content).toContain('2960 → 3000 (40 to go)');
 		expect(message.content).toContain('Keys to time: **+13**');
 		expect(message.content).toContain('realm=tarren-mill');
@@ -129,6 +137,61 @@ describe('/plan', () => {
 		);
 	});
 
+	it('looks the realm up by its Battle.net slug, whatever the spelling', async () => {
+		runs.fetchCharacterRuns.mockResolvedValue(null);
+		await reply(handleCommand(command('plan', { ...args, realm: 'Mal Ganis', region: 'us' })));
+		expect(runs.fetchCharacterRuns).toHaveBeenLastCalledWith('us', 'malganis', 'thrall');
+		await reply(handleCommand(command('plan', { ...args, realm: 'tarrenmill' })));
+		expect(runs.fetchCharacterRuns).toHaveBeenLastCalledWith('eu', 'tarren-mill', 'thrall');
+	});
+
+	it('links the calculator with the canonical realm', async () => {
+		runs.fetchCharacterRuns.mockResolvedValue({
+			name: 'Thrall',
+			className: 'Shaman',
+			score: 2960,
+			runs: []
+		});
+		const message = await reply(
+			handleCommand(command('plan', { ...args, realm: "Mal'Ganis", region: 'us' }))
+		);
+		expect(message.content).toContain('realm=malganis');
+	});
+
+	it('never shows a score that rounds up to an unreached target', async () => {
+		runs.fetchCharacterRuns.mockResolvedValue({
+			name: 'Thrall',
+			className: 'Shaman',
+			score: 2999.6,
+			runs: []
+		});
+		expect((await reply(handleCommand(command('plan', args)))).content).toContain(
+			'2999 → 3000 (1 to go)'
+		);
+	});
+
+	it('says "reached" at the target and "past" only above it', async () => {
+		const at = (score: number) =>
+			runs.fetchCharacterRuns.mockResolvedValueOnce({
+				name: 'Thrall',
+				className: 'Shaman',
+				score,
+				runs: []
+			});
+		at(3000);
+		expect((await reply(handleCommand(command('plan', args)))).content).toContain(
+			'is at 3000, target reached.'
+		);
+		at(3000.7);
+		expect((await reply(handleCommand(command('plan', args)))).content).toContain(
+			'is at 3000, target reached.'
+		);
+		at(3012.2);
+		expect((await reply(handleCommand(command('plan', args)))).content).toContain(
+			'is at 3012, already past 3000.'
+		);
+	});
+
 	it('explains when the character is not found', async () => {
 		runs.fetchCharacterRuns.mockResolvedValue(null);
 		const message = await reply(handleCommand(command('plan', args)));
@@ -155,21 +218,50 @@ describe('linked commands', () => {
 
 	it('/goals shows the digest for the linked site account', async () => {
 		db.getLinkByDiscordUser.mockResolvedValue({ userId: 'u1', discordUserId: '42' });
-		digest.buildGoalDigest.mockResolvedValue([
-			{
-				characterName: 'thrall',
-				realm: 'tarren-mill',
-				region: 'eu',
-				score: 2812,
-				targetScore: 3000,
-				gain: null,
-				gainLabel: 'this week',
-				plan: null
-			}
-		]);
+		digest.buildGoalDigest.mockResolvedValue({
+			goals: [
+				{
+					characterName: 'thrall',
+					realm: 'tarren-mill',
+					region: 'eu',
+					score: 2812,
+					targetScore: 3000,
+					gain: null,
+					gainLabel: 'this week',
+					plan: null
+				}
+			],
+			total: 1
+		});
 		const message = await reply(handleCommand(command('goals')));
 		expect(digest.buildGoalDigest).toHaveBeenCalledWith('u1', { compare: 'this-week' });
 		expect(message.content).toContain('**Thrall**');
+		expect(message.content).not.toContain('more goal');
+	});
+
+	it('/goals says how many goals it left out', async () => {
+		db.getLinkByDiscordUser.mockResolvedValue({ userId: 'u1', discordUserId: '42' });
+		const goal = {
+			characterName: 'brindlewick',
+			realm: 'tarren-mill',
+			region: 'eu',
+			score: 2812,
+			targetScore: 3000,
+			gain: null,
+			gainLabel: 'this week',
+			plan: null
+		};
+		digest.buildGoalDigest.mockResolvedValue({ goals: Array(5).fill(goal), total: 8 });
+		const message = await reply(handleCommand(command('goals')));
+		expect(message.content).toContain('And 3 more goals on the site.');
+	});
+
+	it('/goals points to the calculator when there are no goals', async () => {
+		db.getLinkByDiscordUser.mockResolvedValue({ userId: 'u1', discordUserId: '42' });
+		digest.buildGoalDigest.mockResolvedValue({ goals: [], total: 0 });
+		expect((await reply(handleCommand(command('goals')))).content).toContain(
+			'You have no score goals yet.'
+		);
 	});
 
 	it('/link returns a one-time URL for the invoking user', async () => {
@@ -258,6 +350,34 @@ describe('/guild-post', () => {
 		);
 		expect(message.content).toContain('**Pugs Anonymous** (Tarren Mill EU)');
 		expect(message.content).toContain('/guild/eu/tarren-mill/pugs-anonymous>');
+	});
+
+	it("saves the realm's stored slug, however it was typed", async () => {
+		guildService.loadGuild.mockResolvedValue({ kind: 'ok', guild: stored, stale: false });
+		guildPosts.setGuildPost.mockResolvedValue('saved');
+		// The game's squashed spelling, with no hyphen.
+		await reply(handleCommand(guildPost('set', { ...args, realm: 'tarrenmill' })));
+		expect(guildService.loadGuild).toHaveBeenLastCalledWith(key);
+		expect(guildPosts.setGuildPost).toHaveBeenLastCalledWith(
+			expect.objectContaining({ key }),
+			expect.any(Date)
+		);
+
+		// A US realm whose slug has no hyphen for its space or apostrophe.
+		const usKey = { region: 'us', realm: 'malganis', slug: 'pugs-anonymous' };
+		guildService.loadGuild.mockResolvedValue({
+			kind: 'ok',
+			guild: { ...usKey, name: 'Pugs Anonymous', realmName: "Mal'Ganis" },
+			stale: false
+		});
+		for (const realm of ['Mal Ganis', "Mal'Ganis"]) {
+			await reply(handleCommand(guildPost('set', { ...args, realm, region: 'us' })));
+			expect(guildService.loadGuild).toHaveBeenLastCalledWith(usKey);
+			expect(guildPosts.setGuildPost).toHaveBeenLastCalledWith(
+				expect.objectContaining({ key: usKey }),
+				expect.any(Date)
+			);
+		}
 	});
 
 	it('follows a guild Battle.net knows by another slug', async () => {

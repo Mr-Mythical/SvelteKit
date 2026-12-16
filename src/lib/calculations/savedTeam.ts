@@ -14,8 +14,18 @@ export const TEAM_NAME_MAX = 40;
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const CODE_LENGTH = 6;
 const CODE_PATTERN = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+/**
+ * Characters that show as nothing or change how the rest of the line is laid
+ * out: control characters, the soft hyphen, zero-width spaces, word joiners,
+ * the byte-order mark and the bidi marks, embeddings, overrides and isolates.
+ * A name of only these would look blank, and a right-to-left override would
+ * flip the text after it wherever the name is shown. The zero-width joiner and
+ * non-joiner (U+200C, U+200D) stay: emoji sequences and Persian and Indic
+ * scripts need them.
+ */
+const INVISIBLE_CHARS =
+	// eslint-disable-next-line no-control-regex
+	/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 
 export interface SavedTeam {
 	code: string;
@@ -71,24 +81,30 @@ export function parseTeamCode(input: string): string | null {
 	return isTeamCode(code) ? code : null;
 }
 
-/** Trimmed name without control characters, or null when empty or too long. */
+/** Trimmed name without invisible characters, or null when empty or too long. */
 export function cleanTeamName(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
-	const name = value.replace(CONTROL_CHARS, '').replace(/\s+/g, ' ').trim();
+	const name = value.replace(INVISIBLE_CHARS, '').replace(/\s+/g, ' ').trim();
 	return name.length >= 1 && name.length <= TEAM_NAME_MAX ? name : null;
 }
 
 /** Canonical, de-duplicated member keys; null when any is invalid or there are none or too many. */
 export function cleanMembers(value: unknown): string[] | null {
-	if (!Array.isArray(value) || value.length === 0) return null;
+	// A list far longer than a team is refused before any key is parsed. Some
+	// room is left for the same member written twice in different case.
+	if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TEAM_SIZE * 4) return null;
 	const keys: string[] = [];
+	const seen = new Set<string>();
 	for (const raw of value) {
 		const parsed = typeof raw === 'string' ? parseMemberKey(raw) : null;
 		if (!parsed) return null;
 		const key = memberKey(parsed);
-		if (!keys.includes(key)) keys.push(key);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		keys.push(key);
+		if (keys.length > MAX_TEAM_SIZE) return null;
 	}
-	return keys.length <= MAX_TEAM_SIZE ? keys : null;
+	return keys;
 }
 
 /** A key level, null for "suggest one", or undefined when the value is neither. */

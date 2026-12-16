@@ -20,7 +20,12 @@ import { compareItemDelta, type LoadedModel } from './model';
 import { ensurePieceCombatStats, hasCombatStats, scoringPaperDoll } from './gearStats';
 import { BAG_SCAN_SLOT_ORDER, INVTYPE_TO_SLOT_IDS, SLOT_ID_LABELS } from './slots';
 import { emptyCharacterState, type CharacterState, type GearPiece } from './types';
-import { annotatePieceFromItemDb, isGearUsableForProfile, slotCanUseCandidate } from './usable';
+import {
+	annotatePieceFromItemDb,
+	isGearUsableForProfile,
+	primaryStatForProfile,
+	slotCanUseCandidate
+} from './usable';
 import { applyPairedWeaponCandidateScoring } from './weaponRank';
 import { SEASON_LOOT_ARTIFACT_VERSION, SEASON_LOOT_PATH, seasonLootFetchUrl } from './versions';
 
@@ -140,6 +145,25 @@ export function resolveTrackRank(
 }
 
 /**
+ * Bonus IDs and item level for one season item at the chosen track rank. The
+ * per-item attachment is published at a single rank (the track's top one), so
+ * it is used as-is only when it is for the chosen rank. Otherwise its other
+ * bonus IDs are kept and its track bonus is replaced by the chosen rank's.
+ */
+function seasonPieceBonuses(
+	attach: SeasonLootTrackAttach | undefined,
+	trackRank: { rank: number; ilvl: number; bonusId: number },
+	trackBonusIds: ReadonlySet<number>
+): { bonusIds: number[]; ilvl: number } {
+	const attachIds = attach?.bonusIds ?? [];
+	if (attach && attachIds.length && (attach.rank == null || attach.rank === trackRank.rank)) {
+		return { bonusIds: attachIds, ilvl: attach.ilvl ?? trackRank.ilvl };
+	}
+	const otherIds = attachIds.filter((id) => !trackBonusIds.has(id) && id !== trackRank.bonusId);
+	return { bonusIds: [...otherIds, trackRank.bonusId], ilvl: trackRank.ilvl };
+}
+
+/**
  * Resolve season catalog entries at a Champion/Hero/Myth track rank into GearPieces
  * suitable for loadout search (placed in CharacterState.bags).
  * When `profileKey` is set, drops items the class/spec cannot use (armor/weapon/primary).
@@ -162,20 +186,21 @@ export function resolveSeasonCandidates(
 		};
 	}
 
+	const chosenRank = { rank: trackRank.rank, ilvl: trackRank.ilvl, bonusId: trackRank.bonusId };
 	const pieces: GearPiece[] = [];
 	let skippedUnusable = 0;
+	const primaryStat = profileKey ? primaryStatForProfile(profileKey) : null;
+	// Bonus IDs that set a rank on this track; swapped for the chosen rank's own.
+	const trackBonusIds = new Set(
+		(loot.tracks[track]?.ranks ?? []).map((r) => r.bonusId).filter((id): id is number => id != null)
+	);
 	for (const entry of loot.items) {
 		if (!entry.equipLoc || entry.equipLoc === 'INVTYPE_TRINKET') continue;
-		const attach = entry.tracks?.[track];
-		const bonusIds = attach?.bonusIds?.length
-			? attach.bonusIds
-			: trackRank.bonusId
-				? [trackRank.bonusId]
-				: [];
-		const ilvl = attach?.ilvl ?? trackRank.ilvl;
+		const { bonusIds, ilvl } = seasonPieceBonuses(entry.tracks?.[track], chosenRank, trackBonusIds);
 		const resolved = resolveItemStats(itemDb, entry.itemId, {
 			itemLevel: ilvl,
-			bonusIds
+			bonusIds,
+			primaryStat
 		});
 		if (resolved.missing) {
 			continue;
@@ -321,7 +346,7 @@ export function estimateSeasonPieceDelta(
 
 	let equipped = equippedForSlot(state, slotId);
 	if (equipped) {
-		equipped = ensurePieceCombatStats(equipped, opts?.itemDb);
+		equipped = ensurePieceCombatStats(equipped, opts?.itemDb, profileKey);
 		// Worn piece with unknown ratings would look like a free upgrade onto an empty slot.
 		if (!hasCombatStats(equipped.stats)) return null;
 	}
@@ -385,7 +410,7 @@ export function rankSeasonSlotGroups(
 	const itemDb = opts?.itemDb ?? null;
 
 	const enrichedEquipped = canScore
-		? state.equipped.map((p) => ensurePieceCombatStats(p, itemDb))
+		? state.equipped.map((p) => ensurePieceCombatStats(p, itemDb, profileKey))
 		: state.equipped;
 	const scoringState: CharacterState = {
 		...state,

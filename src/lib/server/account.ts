@@ -97,7 +97,8 @@ export async function loadAccountSummary(userId: string): Promise<AccountSummary
 		realm: c.realmSlug,
 		name: c.characterName.toLowerCase()
 	}));
-	// One connection for both: connecting costs more than the queries.
+	// In a request getUserDb() already returns that request's client; passing
+	// it keeps the two queries on one client outside a request (tests, scripts).
 	const db = getUserDb();
 	const [scores, hidden] = await Promise.all([
 		knownScores(keys, db).catch((error) => {
@@ -136,7 +137,8 @@ export async function loadOwnProfile(userId: string): Promise<OwnProfile | null>
 			realm: c.realmSlug,
 			name: c.characterName.toLowerCase()
 		}));
-		// One connection for both: connecting costs more than the queries.
+		// In a request getUserDb() already returns that request's client; passing
+		// it keeps the two queries on one client outside a request (tests, scripts).
 		const db = getUserDb();
 		const [scores, hidden] = await Promise.all([knownScores(keys, db), hiddenAmong(keys, db)]);
 		return ownProfileOf(userId, stored, { preferences, hidden, scores });

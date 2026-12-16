@@ -27,41 +27,54 @@
 
 	let { characters, view, advice = false }: Props = $props();
 
+	// Lit stretches come first in score order (each one tops out below the one
+	// before), so the first `lighting` characters are exactly the ones that light
+	// something. Every listed row has `lights`.
 	const listed = $derived(characters.slice(0, view.lighting));
 	const whole = (n: number) => Math.round(n).toLocaleString('en-US');
 </script>
 
 {#snippet who(character: Character)}
-	<th scope="row" class="who">
+	<th scope="row" role="rowheader" class="who">
 		<a href={character.href} style:color={classColorVar(character.className)}>{character.name}</a>
 		<span class="realm">{character.realmName} · {character.region.toUpperCase()}</span>
 	</th>
 {/snippet}
 
+<!-- The explicit table roles keep the headers in VoiceOver when the phone
+     layout turns each row into a grid, which makes WebKit drop table semantics. -->
 <div class="table-wrap">
-	<table class="lights">
-		<thead>
-			<tr>
-				<th scope="col">Character</th>
-				<th scope="col" class="num">Score</th>
-				<th scope="col">Lights</th>
-				<th scope="col" class="num">Worth</th>
+	<!-- svelte-ignore a11y_no_redundant_roles -->
+	<table class="lights" role="table">
+		<!-- svelte-ignore a11y_no_redundant_roles -->
+		<thead role="rowgroup">
+			<!-- svelte-ignore a11y_no_redundant_roles -->
+			<tr role="row">
+				<th scope="col" role="columnheader">Character</th>
+				<th scope="col" role="columnheader" class="num">Score</th>
+				<th scope="col" role="columnheader">Lights</th>
+				<th scope="col" role="columnheader" class="num">Worth</th>
 				{#if advice}
-					<th scope="col" class="num extra" title="What 100 more score on this character would add"
-						>+100 score</th
+					<th
+						scope="col"
+						role="columnheader"
+						class="num extra"
+						title="What 100 more score on this character would add">+100 score</th
 					>
 				{/if}
 			</tr>
 		</thead>
-		<tbody>
+		<!-- svelte-ignore a11y_no_redundant_roles -->
+		<tbody role="rowgroup">
 			{#each listed as character, i (character.href)}
 				{@const light = view.characters[i]}
-				<tr>
+				<!-- svelte-ignore a11y_no_redundant_roles -->
+				<tr role="row">
 					{@render who(character)}
-					<td class="num score-cell">
+					<td role="cell" class="num score-cell">
 						<ScoreColor score={character.score}>{whole(character.score ?? 0)}</ScoreColor>
 					</td>
-					<td class="lit">
+					<td role="cell" class="lit">
 						{#if light?.lights}
 							<span class="chip"
 								><span class="swatch" style:background-image={light.lights.css}></span></span
@@ -70,13 +83,11 @@
 							{#if light.below && i > 0}
 								<span class="below">under {characters[i - 1].name}</span>
 							{/if}
-						{:else}
-							<span class="none">No colour left</span>
 						{/if}
 					</td>
-					<td class="num worth">{points(light?.worth ?? 0)}</td>
+					<td role="cell" class="num worth">{points(light?.worth ?? 0)}</td>
 					{#if advice}
-						<td class="num extra">{gainPoints(light?.next ?? 0)}</td>
+						<td role="cell" class="num extra">{gainPoints(light?.next ?? 0)}</td>
 					{/if}
 				</tr>
 			{/each}
@@ -160,11 +171,6 @@
 		white-space: nowrap;
 	}
 
-	.none {
-		font-weight: 400;
-		color: hsl(var(--muted-foreground));
-	}
-
 	/* The colours are made for a dark background: each swatch brings its own. */
 	.chip {
 		display: inline-block;
@@ -229,7 +235,7 @@
 			white-space: normal;
 		}
 
-		.worth:not(.none)::after {
+		.worth::after {
 			content: ' points';
 			font-weight: 400;
 			color: hsl(var(--muted-foreground));

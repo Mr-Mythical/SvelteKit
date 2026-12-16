@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
 	allGuildsSeo,
+	characterGradientSeo,
 	characterSeoDescription,
 	characterSeoTitle,
 	DESCRIPTION_MAX,
 	DESCRIPTION_MIN,
 	extendDescription,
+	PAGE_SEO,
+	scoreLandingSeo,
 	TITLE_MAX,
 	topCharactersSeo
 } from '$lib/data/seoCopy';
@@ -104,15 +107,78 @@ describe('character pages', () => {
 				spec: 'Beast Mastery Hunter',
 				realm: 'Burning Legion',
 				next: { dungeon: 'The Blinding Vale of Sorrows', level: 21, gain: 104 }
+			},
+			// The longest realm names there are, in EU and TW.
+			{
+				name: 'Twelveletter',
+				spec: 'Beast Mastery Hunter',
+				realm: 'Culte de la Rive noire',
+				next: { dungeon: 'The Blinding Vale', level: 21, gain: 104 }
+			},
+			{
+				name: 'Twelveletter',
+				spec: 'Beast Mastery Hunter',
+				realm: 'Order of the Cloud Serpent',
+				next: null
 			}
 		];
 		for (const c of cases) {
 			for (const score of [3692, null]) {
-				const description = characterSeoDescription({ ...c, region: 'us', score });
+				const description = characterSeoDescription({ ...c, region: 'eu', score });
 				expect(description.length, description).toBeLessThanOrEqual(DESCRIPTION_MAX);
-				if (c.name !== 'Xx' || score === null || c.next) {
-					expect(description.length, description).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
-				}
+				expect(description.length, description).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
+			}
+		}
+	});
+
+	it('shorten the list of what a page without runs shows when the realm is long', () => {
+		const short = characterSeoDescription({
+			name: 'Rooiben',
+			spec: 'Holy Paladin',
+			realm: 'Sylvanas',
+			region: 'eu',
+			score: null
+		});
+		expect(short).toBe(
+			'Rooiben, Holy Paladin on Sylvanas (EU): Mythic+ plan, gear upgrades to farm, missing enchants and gems, and raid progress on one page.'
+		);
+		const long = characterSeoDescription({
+			name: 'Twelveletter',
+			spec: 'Beast Mastery Hunter',
+			realm: 'Order of the Cloud Serpent',
+			region: 'tw',
+			score: null
+		});
+		expect(long).toBe(
+			'Twelveletter, Beast Mastery Hunter on Order of the Cloud Serpent (TW): Mythic+ plan, gear to farm, missing enchants and raid progress.'
+		);
+	});
+
+	it('keep a gradient share title within 60 characters, dropping the brand, then the realm', () => {
+		expect(
+			characterGradientSeo({ name: 'Rooiben', realm: 'Sylvanas', region: 'eu', characters: 4 })
+				.title
+		).toBe("Rooiben's Mythic+ gradient (Sylvanas EU) | Mr. Mythical");
+		const noBrand = characterGradientSeo({
+			name: 'Twelveletter',
+			realm: 'Burning Legion',
+			region: 'eu',
+			characters: 4
+		}).title;
+		expect(noBrand).toBe("Twelveletter's Mythic+ gradient (Burning Legion EU)");
+		const noRealm = characterGradientSeo({
+			name: 'Twelveletter',
+			realm: 'Order of the Cloud Serpent',
+			region: 'tw',
+			characters: 4
+		}).title;
+		expect(noRealm).toBe("Twelveletter's Mythic+ gradient");
+		for (const realm of ['Aggra (Português)', 'Emerald Dream', 'Culte de la Rive noire']) {
+			for (const characters of [1, 7]) {
+				const seo = characterGradientSeo({ name: 'Twelveletter', realm, region: 'eu', characters });
+				expect(seo.title.length, seo.title).toBeLessThanOrEqual(TITLE_MAX);
+				expect(seo.description.length, seo.description).toBeLessThanOrEqual(DESCRIPTION_MAX);
+				expect(seo.description.length, seo.description).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
 			}
 		}
 	});
@@ -130,6 +196,11 @@ describe('list pages', () => {
 		expect(last.description.length).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
 	});
 
+	it('read the same on every page of guilds', () => {
+		expect(allGuildsSeo(2, 9).description).toContain("every max-level member's score");
+		expect(allGuildsSeo(999, 999).description.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
+	});
+
 	it('gives every page of guilds its own title and description', () => {
 		const first = allGuildsSeo(1, 50);
 		const later = allGuildsSeo(50, 50);
@@ -140,5 +211,31 @@ describe('list pages', () => {
 			expect(seo.description.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
 			expect(seo.description.length).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
 		}
+	});
+});
+
+describe('score landings', () => {
+	it('read correctly for any score, with no article before the number', () => {
+		for (const score of [800, 1500, 8000]) {
+			const { description } = scoreLandingSeo(score);
+			expect(description).toContain(`a Mythic+ rating of ${score}`);
+			expect(description).not.toMatch(/\ban? \d/);
+			expect(description.length).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
+			expect(description.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
+		}
+	});
+});
+
+describe('page copy', () => {
+	it('does not say the same thing twice on the gearing page', () => {
+		expect(PAGE_SEO.gearing.description).not.toMatch(/immediately|at once/);
+	});
+
+	it('names /gearing as the menu does', () => {
+		expect(PAGE_SEO.gearing.title.startsWith('Gearing')).toBe(true);
+	});
+
+	it('does not claim every addon is on CurseForge and Wago', () => {
+		expect(PAGE_SEO.addons.description).not.toMatch(/CurseForge|Wago/);
 	});
 });

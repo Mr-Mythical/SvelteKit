@@ -15,28 +15,34 @@
 		Title,
 		Filler
 	} from 'chart.js';
-	import type { Chart as ChartInstance, ChartOptions, ChartData, LegendElement } from 'chart.js';
-	import type { LegendItem } from 'chart.js';
+	import type {
+		Chart as ChartInstance,
+		ChartData,
+		ChartDataset,
+		ChartOptions,
+		LegendElement,
+		LegendItem,
+		Plugin
+	} from 'chart.js';
 	import type { AnnotationOptions } from 'chartjs-plugin-annotation';
 	import type { CastEvent, Series, Player, DeathEvent, BossAbility } from '$lib/types/apiTypes';
 	import { backgroundColorPlugin } from '$lib/ui/chartCanvasPlugin';
-	import { abilityColors, classColorVar, classColors } from '$lib/ui/classColors';
-	import { buildBossAbilityGroups } from '$lib/ui/abilityMetadata';
-	import { Label } from '$lib/components/ui/label/index';
-	import * as RadioGroup from '$lib/components/ui/radio-group/index';
+	import { abilityColors } from '$lib/ui/classColors';
+	import { buildBossAbilityGroups, type BossAbilityGroup } from '$lib/ui/abilityMetadata';
+	import { createChartZoom, loadZoomPlugin } from '$lib/ui/chartZoom';
+	import { plural } from '$lib/ui/plural';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Button } from '$lib/components/ui/button/index';
-	import {
-		Table,
-		TableBody,
-		TableCell,
-		TableHead,
-		TableHeader,
-		TableRow
-	} from '$lib/components/ui/table';
-	import { classSpecAbilities } from '$lib/types/classData';
 	import { bosses } from '$lib/types/bossData';
 	import { RaidDifficulty, type AveragePoint, type ChartDifficulty } from '$lib/raidDifficulty';
+	import { keepSampledPoints, loadDamageAverage } from '$lib/raid/chartDataCache';
+	import {
+		buildChartSeries,
+		getSpecAbilityName,
+		healerIconOffsets,
+		pickTimelineSeries,
+		toggleHiddenHealer,
+		type ChartSeries
+	} from '$lib/raid/damageChartSeries';
 
 	interface Props {
 		damageEvents?: Series[];
@@ -49,6 +55,10 @@
 		difficulty?: ChartDifficulty | number;
 		encounterId: number;
 		allHealers?: Player[];
+		/**
+		 * @deprecated Ignored. The deaths table is its own component
+		 * (charts/deathTable.svelte) so the page can place it next to other panels.
+		 */
 		showDeathsSection?: boolean;
 	}
 
@@ -62,103 +72,197 @@
 		averageDamageLine = [],
 		difficulty = 'heroic',
 		encounterId,
-		allHealers = [],
-		showDeathsSection = true
+		allHealers = []
 	}: Props = $props();
 
-	let zoomPluginLoaded = $state(false);
-	let zoomPlugin;
-	onMount(async () => {
-		const module = await import('chartjs-plugin-zoom');
-		zoomPlugin = module.default;
-		ChartJS.register(zoomPlugin);
-		zoomPluginLoaded = true;
-	});
-
-	const FULL_ZOOM_SCROLL_RELEASE_DELAY_MS = 1000;
 	const DEATH_LEGEND_TEXT = 'Deaths';
 	const deathLegendStroke = 'rgba(220, 38, 38, 0.95)';
-	let zoomLabelElement = $state<HTMLDivElement>();
+
+	// The dark card behind the chart is passed to this chart only. Registered
+	// globally it would also paint the transparent boss preview thumbnails.
+	const chartPlugins = [backgroundColorPlugin] as Plugin<'line'>[];
+
+	ChartJS.register(
+		LineElement,
+		PointElement,
+		CategoryScale,
+		LinearScale,
+		Tooltip,
+		Legend,
+		LineController,
+		Title,
+		Filler,
+		annotationPlugin
+	);
+
+	let zoomLabelElement = $state<HTMLSpanElement>();
+	let zoomAnnouncement = $state('');
 	let chartInstance = $state<ChartInstance<'line'> | null>(null);
-	let fullZoomScrollReleaseUntil = 0;
-	let fullZoomScrollReleaseTimeout: ReturnType<typeof setTimeout> | undefined;
-	let lastZoomLevel = 1;
+	let zoomStatus = $state<'loading' | 'ready' | 'failed'>('loading');
 
-	type ZoomAwareChart = ChartInstance;
-
-	type WheelLikeEvent = {
-		deltaY?: number;
-		native?: { deltaY?: number };
-		srcEvent?: { deltaY?: number };
-	};
-
-	function getWheelDeltaY(event: Event): number | null {
-		const wheelEvent = event as WheelLikeEvent;
-		const directDelta = wheelEvent.deltaY;
-		if (typeof directDelta === 'number' && Number.isFinite(directDelta) && directDelta !== 0) {
-			return directDelta;
+	const chartZoom = createChartZoom({
+		// The visible label follows every frame; screen readers hear the
+		// level once the gesture ends.
+		onLevel: (label) => {
+			if (zoomLabelElement) zoomLabelElement.textContent = label;
+		},
+		onSettled: (label) => {
+			zoomAnnouncement = label;
 		}
-		const nativeDelta = wheelEvent.native?.deltaY;
-		if (typeof nativeDelta === 'number' && Number.isFinite(nativeDelta) && nativeDelta !== 0) {
-			return nativeDelta;
+	});
+
+	onMount(async () => {
+		zoomStatus = (await loadZoomPlugin()) ? 'ready' : 'failed';
+	});
+
+	onDestroy(() => chartZoom.destroy());
+
+	let chartData: ChartData<'line', number[], string> = $state({
+		labels: [],
+		datasets: []
+	});
+
+	let showDeathEvents = $state(true);
+	let hiddenHealerSourceIds = $state<ReadonlySet<number>>(new Set());
+	/** Healer actor id for each dataset index, so a legend click can find the healer. */
+	let datasetHealerIds: (number | undefined)[] = [];
+
+	let currentBoss = $derived(bosses.find((boss) => boss.id === encounterId));
+	let bossAbilityFilters: Record<string, boolean> = $state({});
+	// Only read and written inside the effect below; they need no reactivity.
+	let previousEncounterId: number | null = null;
+	let previousAbilityKeySet = '';
+
+	let staticBossAbilities = $derived(
+		bossAbilities.map((ability) => ({
+			id: ability.id,
+			name: ability.name,
+			icon: ability.icon,
+			iconUrl: ability.iconUrl
+		}))
+	);
+
+	let bossAbilityGroups = $derived(
+		buildBossAbilityGroups(bossEvents, {
+			encounterId,
+			staticAbilities: staticBossAbilities
+		})
+	);
+
+	let bossAbilityGroupById = $derived.by(() => {
+		const byId = new Map<number, BossAbilityGroup>();
+		for (const group of bossAbilityGroups) {
+			for (const id of group.ids) if (!byId.has(id)) byId.set(id, group);
 		}
-		const sourceDelta = wheelEvent.srcEvent?.deltaY;
-		if (typeof sourceDelta === 'number' && Number.isFinite(sourceDelta) && sourceDelta !== 0) {
-			return sourceDelta;
+		return byId;
+	});
+
+	let enabledBossAbilityIds = $derived.by(() => {
+		const ids = new Set<number>();
+		for (const group of bossAbilityGroups) {
+			if (!bossAbilityFilters[group.key]) continue;
+			for (const id of group.ids) ids.add(id);
 		}
-		return null;
+		return ids;
+	});
+
+	// The x axis follows the damage series, or the healing series when a pull
+	// has no damage data.
+	let timelineSeries = $derived(pickTimelineSeries(damageEvents, healingEvents));
+	let timelineStart = $derived(timelineSeries?.pointStart ?? 0);
+	let pointInterval = $derived(timelineSeries?.pointInterval || 1000);
+
+	function toTimelineIndex(timestamp: number) {
+		return Math.round((timestamp - timelineStart) / pointInterval);
 	}
 
-	function getChartZoomLevel(chart: ZoomAwareChart) {
-		const xScale = chart.scales?.x;
-		const scaleLabels =
-			typeof xScale?.getLabels === 'function' ? xScale.getLabels() : chart.data.labels;
-		const labelCount = Array.isArray(scaleLabels) ? scaleLabels.length : 0;
-		const fullRange = Math.max(1, labelCount - 1);
-		const visibleMin = typeof xScale?.min === 'number' ? xScale.min : 0;
-		const visibleMax = typeof xScale?.max === 'number' ? xScale.max : fullRange;
-		const visibleRange = Math.max(1, visibleMax - visibleMin);
-		const zoomLevel = fullRange / visibleRange;
-		return Number.isFinite(zoomLevel) && zoomLevel > 0 ? Math.max(1, zoomLevel) : 1;
-	}
-
-	function holdFullZoomScrollRelease() {
-		fullZoomScrollReleaseUntil = Date.now() + FULL_ZOOM_SCROLL_RELEASE_DELAY_MS;
-		if (fullZoomScrollReleaseTimeout) clearTimeout(fullZoomScrollReleaseTimeout);
-		fullZoomScrollReleaseTimeout = setTimeout(() => {
-			fullZoomScrollReleaseUntil = 0;
-			fullZoomScrollReleaseTimeout = undefined;
-		}, FULL_ZOOM_SCROLL_RELEASE_DELAY_MS);
-	}
-
-	function isFullZoomScrollReleaseHeld() {
-		return Date.now() < fullZoomScrollReleaseUntil;
-	}
-
-	function updateZoomLabel(chart: ZoomAwareChart) {
-		const normalizedZoomLevel = getChartZoomLevel(chart);
-		const nextZoomPercent = Math.max(100, Math.round(normalizedZoomLevel * 100));
-		if (zoomLabelElement) {
-			zoomLabelElement.textContent = `Zoom ${nextZoomPercent}%`;
+	function bucketByIndex<T extends { timestamp: number }>(events: T[]): Map<number, T[]> {
+		const buckets = new Map<number, T[]>();
+		if (!timelineSeries) return buckets;
+		for (const event of events) {
+			const index = toTimelineIndex(event.timestamp);
+			const current = buckets.get(index) ?? [];
+			current.push(event);
+			buckets.set(index, current);
 		}
-		if (lastZoomLevel > 1.001 && normalizedZoomLevel <= 1.001) {
-			holdFullZoomScrollRelease();
+		return buckets;
+	}
+
+	let specCastEventsByIndex = $derived(bucketByIndex(castEvents));
+	let bossCastEventsByIndex = $derived(bucketByIndex(bossEvents));
+	let deathEventsByIndex = $derived(bucketByIndex(deathEvents));
+
+	let sortedDeathEvents = $derived(
+		[...deathEvents].sort((left, right) => left.timestamp - right.timestamp)
+	);
+
+	let fightDifficulty = $derived(RaidDifficulty.resolve(difficulty).name);
+	let comparisonAverageLine = $state<AveragePoint[]>([]);
+
+	let averageDamageByDifficulty = $derived.by(() => {
+		const mapped: Record<ChartDifficulty, Map<number, number>> = {
+			heroic: new Map(),
+			mythic: new Map()
+		};
+		for (const point of averageDamageLine) {
+			mapped[fightDifficulty].set(point.time_seconds, point.avg);
 		}
-		lastZoomLevel = normalizedZoomLevel;
+		for (const point of comparisonAverageLine) {
+			mapped[RaidDifficulty.other(fightDifficulty)].set(point.time_seconds, point.avg);
+		}
+		return mapped;
+	});
+
+	let comparisonRequestId = 0;
+
+	/**
+	 * The other difficulty's world average, read through the same cache the
+	 * boss pages use, so stepping through pulls of one boss does not ask the
+	 * server again for every pull.
+	 */
+	async function loadComparisonAverage(id: number, diff: ChartDifficulty) {
+		const requestId = ++comparisonRequestId;
+		comparisonAverageLine = [];
+		try {
+			const records = keepSampledPoints(await loadDamageAverage(id, diff));
+			if (requestId !== comparisonRequestId) return;
+			comparisonAverageLine = records.map((point) => ({
+				time_seconds: point.time_seconds,
+				avg: point.avg
+			}));
+		} catch (err) {
+			// The comparison line is optional; the chart works without it.
+			console.warn('[damageChart] comparison average failed to load', err);
+		}
 	}
 
-	function getAbilityIcon(src: string) {
-		const icon = new Image(26, 26);
-		icon.src = src;
-		return icon;
-	}
+	$effect(() => {
+		void loadComparisonAverage(encounterId, RaidDifficulty.other(fightDifficulty));
+	});
 
-	function formatRelativeTimestamp(timestamp: number) {
-		if (!damageEvents[0]) return '0:00';
-		const totalSeconds = Math.max(0, Math.round((timestamp - damageEvents[0].pointStart) / 1000));
-		const minutes = Math.floor(totalSeconds / 60);
-		const seconds = totalSeconds % 60;
-		return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+	// Start each boss with its default ability filters. This keys on the
+	// encounter id rather than on bossData, so reports for a boss the site has
+	// no notes for still get each group's default.
+	$effect(() => {
+		const abilityKeySet = bossAbilityGroups.map((group) => group.key).join('|');
+		if (previousEncounterId === encounterId && previousAbilityKeySet === abilityKeySet) return;
+
+		previousEncounterId = encounterId;
+		previousAbilityKeySet = abilityKeySet;
+		bossAbilityFilters = Object.fromEntries(
+			bossAbilityGroups.map((group) => [group.key, group.defaultVisible])
+		);
+	});
+
+	function getBossAbilityName(abilityGameID: number): string | null {
+		const grouped = bossAbilityGroupById.get(abilityGameID);
+		if (grouped) return grouped.name;
+
+		const fromApi = bossAbilities.find((ability) => ability.id === abilityGameID);
+		if (fromApi) return fromApi.name;
+
+		const found = currentBoss?.abilities.find((ability) => ability.id === abilityGameID);
+		return found ? found.name : null;
 	}
 
 	function formatDeathCause(event: DeathEvent) {
@@ -181,239 +285,36 @@
 		return 'Unknown Player';
 	}
 
-	function shouldStartWheelZoom({ chart, event }: { chart: ZoomAwareChart; event: Event }) {
-		const deltaY = getWheelDeltaY(event);
-		if (deltaY === null) return true;
-		const isZoomingOut = deltaY >= 0;
-		const isChartZoomed = getChartZoomLevel(chart) > 1.001;
-		if (isZoomingOut && !isChartZoomed) return isFullZoomScrollReleaseHeld();
-		return true;
+	function formatSeconds(totalSeconds: number) {
+		const minutes = Math.floor(totalSeconds / 60);
+		const seconds = Math.floor(totalSeconds % 60);
+		return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 	}
 
-	function zoomIn() {
-		if (!chartInstance) return;
-		(chartInstance as ZoomAwareChart & { zoom: (f: number) => void }).zoom(1.25);
-		updateZoomLabel(chartInstance as ZoomAwareChart);
+	function largestValue(values: readonly number[]): number {
+		let max = 0;
+		for (const value of values) if (Number.isFinite(value) && value > max) max = value;
+		return max;
 	}
 
-	function zoomOut() {
-		if (!chartInstance) return;
-		(chartInstance as ZoomAwareChart & { zoom: (f: number) => void }).zoom(0.8);
-		updateZoomLabel(chartInstance as ZoomAwareChart);
-	}
-
-	function resetZoom() {
-		if (!chartInstance) return;
-		(chartInstance as ZoomAwareChart & { resetZoom: () => void }).resetZoom();
-		updateZoomLabel(chartInstance as ZoomAwareChart);
-	}
-
-	onDestroy(() => {
-		if (fullZoomScrollReleaseTimeout) clearTimeout(fullZoomScrollReleaseTimeout);
-	});
-
-	ChartJS.register(
-		LineElement,
-		PointElement,
-		CategoryScale,
-		LinearScale,
-		Tooltip,
-		Legend,
-		LineController,
-		Title,
-		Filler,
-		annotationPlugin,
-		backgroundColorPlugin
-	);
-
-	let chartData: ChartData<'line', number[], string> = $state({
-		labels: [],
-		datasets: []
-	});
-
-	let showAnnotations = true;
-	let showDeathEvents = $state(true);
-	let hiddenHealerSourceIds = $state<Set<number>>(new Set());
-
-	let currentBoss = $derived(bosses.find((boss) => boss.id === encounterId));
-	let bossAbilityFilters: Record<string, boolean> = $state({});
-	let previousBossId: number | null = $state(null);
-	let previousAbilityKeySet = $state('');
-
-	let staticBossAbilities = $derived(
-		bossAbilities.map((ability) => ({
-			id: ability.id,
-			name: ability.name,
-			icon: ability.icon,
-			iconUrl: ability.iconUrl
-		}))
-	);
-
-	let bossAbilityGroups = $derived(
-		buildBossAbilityGroups(bossEvents, {
-			encounterId,
-			staticAbilities: staticBossAbilities
-		})
-	);
-
-	let enabledBossAbilityIds = $derived.by(() => {
-		const ids = new Set<number>();
-		for (const group of bossAbilityGroups) {
-			if (!bossAbilityFilters[group.key]) continue;
-			for (const id of group.ids) ids.add(id);
-		}
-		return ids;
-	});
-
-	let damageTimelineStart = $derived(damageEvents[0]?.pointStart ?? 0);
-	let damageTimelineInterval = $derived(damageEvents[0]?.pointInterval ?? 1000);
-
-	let specCastEventsByIndex = $derived.by(() => {
-		const buckets = new Map<number, CastEvent[]>();
-		if (!damageEvents[0]) return buckets;
-		for (const event of castEvents) {
-			const index = Math.round((event.timestamp - damageTimelineStart) / damageTimelineInterval);
-			const current = buckets.get(index) ?? [];
-			current.push(event);
-			buckets.set(index, current);
-		}
-		return buckets;
-	});
-
-	let bossCastEventsByIndex = $derived.by(() => {
-		const buckets = new Map<number, CastEvent[]>();
-		if (!damageEvents[0]) return buckets;
-		for (const event of bossEvents) {
-			const index = Math.round((event.timestamp - damageTimelineStart) / damageTimelineInterval);
-			const current = buckets.get(index) ?? [];
-			current.push(event);
-			buckets.set(index, current);
-		}
-		return buckets;
-	});
-
-	let deathEventsByIndex = $derived.by(() => {
-		const buckets = new Map<number, DeathEvent[]>();
-		if (!damageEvents[0]) return buckets;
-		for (const event of deathEvents) {
-			const index = Math.round((event.timestamp - damageTimelineStart) / damageTimelineInterval);
-			const current = buckets.get(index) ?? [];
-			current.push(event);
-			buckets.set(index, current);
-		}
-		return buckets;
-	});
-
-	let deathTableRows = $derived(
-		[...deathEvents].sort((left, right) => left.timestamp - right.timestamp)
-	);
-
-	let fightDifficulty = $derived(RaidDifficulty.resolve(difficulty).name);
-	let comparisonAverageLine = $state<AveragePoint[]>([]);
-
-	let averageDamageByDifficulty = $derived.by(() => {
-		const mapped: Record<ChartDifficulty, Map<number, number>> = {
-			heroic: new Map(),
-			mythic: new Map()
-		};
-		for (const point of averageDamageLine) {
-			mapped[fightDifficulty].set(point.time_seconds, point.avg);
-		}
-		for (const point of comparisonAverageLine) {
-			mapped[RaidDifficulty.other(fightDifficulty)].set(point.time_seconds, point.avg);
-		}
-		return mapped;
-	});
-
-	async function loadComparisonAverage(id: number, diff: ChartDifficulty) {
-		try {
-			const response = await fetch(`/api/damage-average?${RaidDifficulty.query(id, diff)}`);
-			if (!response.ok) {
-				comparisonAverageLine = [];
-				return;
-			}
-			const apiData = await response.json();
-			if (!Array.isArray(apiData)) {
-				comparisonAverageLine = [];
-				return;
-			}
-			comparisonAverageLine = (apiData as AveragePoint[]).map((point) => ({
-				time_seconds: point.time_seconds,
-				avg: point.avg
-			}));
-		} catch {
-			comparisonAverageLine = [];
-		}
-	}
-
-	$effect(() => {
-		void loadComparisonAverage(encounterId, RaidDifficulty.other(fightDifficulty));
-	});
-
-	$effect(() => {
-		if (!currentBoss) return;
-		const abilityKeySet = bossAbilityGroups.map((group) => group.key).join('|');
-		const bossChanged = previousBossId !== currentBoss.id;
-		const abilitySetChanged = previousAbilityKeySet !== abilityKeySet;
-		if (!bossChanged && !abilitySetChanged) return;
-
-		previousBossId = currentBoss.id;
-		previousAbilityKeySet = abilityKeySet;
-		bossAbilityFilters = Object.fromEntries(
-			bossAbilityGroups.map((group) => [group.key, group.defaultVisible])
+	function calculateSuggestedMax(damageEvents: Series[], healingEvents: Series[]): number {
+		const maxDamage = largestValue(damageEvents[0]?.data ?? []);
+		const maxHealing = healingEvents.reduce(
+			(max, series) => Math.max(max, largestValue(series.data ?? [])),
+			0
 		);
-	});
-
-	function getSpecAbilityName(abilityGameID: number): string | null {
-		const classes = Object.keys(classSpecAbilities) as (keyof typeof classSpecAbilities)[];
-		for (const className of classes) {
-			const specs = classSpecAbilities[className];
-			const specNames = Object.keys(specs) as (keyof typeof specs)[];
-			for (const specName of specNames) {
-				const abilities = specs[specName] as {
-					Major: { id: number; name: string }[];
-					Minor: { id: number; name: string }[];
-				};
-				for (const ability of abilities.Major) {
-					if (ability.id === abilityGameID) return ability.name;
-				}
-				for (const ability of abilities.Minor) {
-					if (ability.id === abilityGameID) return ability.name;
-				}
-			}
-		}
-		return null;
+		return Math.max(maxDamage, maxHealing) * 1.2;
 	}
 
-	function getBossAbilityName(abilityGameID: number): string | null {
-		const grouped = bossAbilityGroups.find((group) => group.ids.includes(abilityGameID));
-		if (grouped) return grouped.name;
-
-		const fromApi = bossAbilities.find((ability) => ability.id === abilityGameID);
-		if (fromApi) return fromApi.name;
-
-		if (currentBoss) {
-			const found = currentBoss.abilities.find((ability) => ability.id === abilityGameID);
-			return found ? found.name : null;
-		}
-		return null;
-	}
-
-	function getDeathClassColor(className?: string): string {
-		return classColorVar(className);
-	}
-
-	let indexOffset = 0;
-	let lastXValue = 0;
-	let pointInterval = $derived(
-		damageEvents[0]?.pointInterval || healingEvents[0]?.pointInterval || 1000
-	);
 	let suggestedYAxisMax = $derived(calculateSuggestedMax(damageEvents, healingEvents) * 1.3);
 
 	const options: ChartOptions<'line'> & {
 		plugins: { annotation: { annotations: AnnotationOptions[] } };
 	} = $state({
 		responsive: true,
+		// Fill the fixed-height box. With the default 2:1 ratio the canvas is
+		// about 170px tall on a phone inside a 512px box.
+		maintainAspectRatio: false,
 		plugins: {
 			title: {
 				display: true,
@@ -426,10 +327,7 @@
 				callbacks: {
 					title: function (context) {
 						const index = context[0].dataIndex;
-						const totalSeconds = (index * pointInterval) / 1000;
-						const minutes = Math.floor(totalSeconds / 60);
-						const seconds = Math.floor(totalSeconds % 60);
-						return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+						return formatSeconds((index * pointInterval) / 1000);
 					},
 					label: function (context) {
 						const label = context.dataset.label || '';
@@ -438,31 +336,31 @@
 					},
 					afterBody: function (context) {
 						const index = context[0].dataIndex;
-						let lines: string[] = [];
-						let specEvents = specCastEventsByIndex.get(index) ?? [];
+						const lines: string[] = [];
+						const specEvents = specCastEventsByIndex.get(index) ?? [];
 						if (specEvents.length > 0) {
 							lines.push('Spec Abilities:');
-							specEvents.forEach((e) => {
-								const abilityName =
-									getSpecAbilityName(e.abilityGameID) || `Ability ${e.abilityGameID}`;
-								lines.push(`- ${abilityName}`);
-							});
+							for (const e of specEvents) {
+								lines.push(
+									`- ${getSpecAbilityName(e.abilityGameID) || `Ability ${e.abilityGameID}`}`
+								);
+							}
 						}
-						let bossEvt = bossCastEventsByIndex.get(index) ?? [];
+						const bossEvt = bossCastEventsByIndex.get(index) ?? [];
 						if (bossEvt.length > 0) {
 							lines.push('Boss Abilities:');
-							bossEvt.forEach((e) => {
-								const abilityName =
-									getBossAbilityName(e.abilityGameID) || `Ability ${e.abilityGameID}`;
-								lines.push(`- ${abilityName}`);
-							});
+							for (const e of bossEvt) {
+								lines.push(
+									`- ${getBossAbilityName(e.abilityGameID) || `Ability ${e.abilityGameID}`}`
+								);
+							}
 						}
 						const deathsAtSecond = deathEventsByIndex.get(index) ?? [];
 						if (deathsAtSecond.length > 0) {
 							lines.push('Deaths:');
-							deathsAtSecond.forEach((event) => {
+							for (const event of deathsAtSecond) {
 								lines.push(`- ${event.targetName} (${formatDeathCause(event)})`);
-							});
+							}
 						}
 						return lines;
 					}
@@ -494,26 +392,17 @@
 						showDeathEvents = !showDeathEvents;
 						return;
 					}
-					if (legendItem.datasetIndex === undefined) return;
-					const meta = this.chart.getDatasetMeta(legendItem.datasetIndex);
+					const datasetIndex = legendItem.datasetIndex;
+					if (datasetIndex === undefined) return;
+					const meta = this.chart.getDatasetMeta(datasetIndex);
 					meta.hidden =
-						meta.hidden === null
-							? !this.chart.data.datasets[legendItem.datasetIndex].hidden
-							: !meta.hidden;
-					const dataset = this.chart.data.datasets[legendItem.datasetIndex];
-					const datasetLabel = typeof dataset.label === 'string' ? dataset.label : '';
-					const matchingHealer = allHealers.find((healer) =>
-						datasetLabel.startsWith(`${healer.name} (`)
+						meta.hidden === null ? !this.chart.data.datasets[datasetIndex].hidden : !meta.hidden;
+					// Hiding a healer's line also hides their cooldown markers.
+					hiddenHealerSourceIds = toggleHiddenHealer(
+						hiddenHealerSourceIds,
+						datasetHealerIds[datasetIndex],
+						Boolean(meta.hidden)
 					);
-					if (matchingHealer) {
-						const next = new Set(hiddenHealerSourceIds);
-						if (meta.hidden) {
-							next.add(matchingHealer.id);
-						} else {
-							next.delete(matchingHealer.id);
-						}
-						hiddenHealerSourceIds = next;
-					}
 					this.chart.update();
 				}
 			},
@@ -530,12 +419,11 @@
 				},
 				ticks: {
 					color: '#FFF9F5',
+					// Labels are built from the point index, so the tick value
+					// (the index on a category axis) maps straight to time.
 					callback: function (tickValue: string | number) {
 						if (typeof tickValue === 'number') {
-							const totalSeconds = (tickValue * pointInterval) / 1000;
-							const minutes = Math.floor(totalSeconds / 60);
-							const seconds = Math.floor(totalSeconds % 60);
-							return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+							return formatSeconds((tickValue * pointInterval) / 1000);
 						}
 						return tickValue;
 					}
@@ -578,103 +466,16 @@
 	});
 
 	$effect(() => {
-		if (zoomPluginLoaded) {
-			options.plugins.zoom = {
-				pan: {
-					enabled: true,
-					mode: 'x',
-					onPan: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart),
-					onPanComplete: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart)
-				},
-				zoom: {
-					wheel: {
-						enabled: true
-					},
-					pinch: {
-						enabled: true
-					},
-					mode: 'x',
-					onZoomStart: shouldStartWheelZoom,
-					onZoom: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart),
-					onZoomComplete: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart)
-				}
-			};
+		if (zoomStatus === 'ready') {
+			options.plugins.zoom = chartZoom.options;
 		}
 	});
 
-	function calculateSuggestedMax(damageEvents: Series[], healingEvents: Series[]): number {
-		const maxDamage = damageEvents.length > 0 ? Math.max(...damageEvents[0].data) : 0;
-		const maxHealing =
-			healingEvents.length > 0 ? Math.max(...healingEvents.flatMap((series) => series.data)) : 0;
-		const maxValue = Math.max(maxDamage, maxHealing);
-		return maxValue * 1.2;
-	}
-
-	function extractSeriesTimeline(series: Series[]) {
-		if (!series || !series[0].data) {
-			return { timestamps: [], values: [] };
-		}
-		const timestamps = Array.from(
-			{ length: series[0].data.length },
-			(_, i) => (i * series[0].pointInterval) / 1000 // Normalize to seconds
-		);
-		return {
-			timestamps,
-			values: series[0].data
-		};
-	}
-
-	function buildChartSeries(damageEvents: Series[], healingEvents: Series[]) {
-		const damageData = extractSeriesTimeline(damageEvents);
-
-		// Filter healing events to only include actual healers by matching GUIDs
-		const healerGuids = new Set(allHealers.map((healer) => healer.guid));
-		const healingSeriesData = healingEvents
-			.filter((series) => typeof series.guid === 'number' && healerGuids.has(series.guid))
-			.map((series) => ({
-				name: series.name,
-				guid: series.guid,
-				values: series.data
-			}));
-
-		// Find the "Total" series for effective healing, or sum individual series if no Total
-		const totalSeries = healingEvents.find((series) => series.name === 'Total');
-		const effectiveHealingData = totalSeries
-			? totalSeries.data
-			: healingEvents.length > 0
-				? healingEvents[0].data.map((_, index) =>
-						healingEvents.reduce((sum, series) => sum + (series.data[index] || 0), 0)
-					)
-				: [];
-
-		return {
-			labels: damageData.timestamps.map((ts) => ts.toFixed(1)),
-			damagetakenData: damageData.values,
-			averageDamageByDifficulty: Object.fromEntries(
-				RaidDifficulty.covered.map((diff) => [
-					diff,
-					damageData.timestamps.map((ts) => {
-						const roundedSecond = Math.round(ts);
-						return averageDamageByDifficulty[diff].get(roundedSecond) ?? Number.NaN;
-					})
-				])
-			) as Record<ChartDifficulty, number[]>,
-			effectiveHealingData,
-			healingSeries: healingSeriesData
-		};
-	}
-
-	function updateChartData(processedData: {
-		labels: string[];
-		damagetakenData: number[];
-		averageDamageByDifficulty: Record<ChartDifficulty, number[]>;
-		effectiveHealingData: number[];
-		healingSeries: { name: string; guid?: number; values: number[] }[];
-	}) {
-		const datasets = [
+	function updateChartData(processedData: ChartSeries) {
+		const datasets: ChartDataset<'line', number[]>[] = [
 			{
 				label: 'Damage Taken',
-				data: processedData.damagetakenData,
+				data: processedData.damageTakenData,
 				backgroundColor: 'rgba(255, 99, 132, 0.2)',
 				borderColor: 'rgba(255, 99, 132, 1)',
 				fill: true,
@@ -708,178 +509,177 @@
 			}
 		];
 
-		processedData.healingSeries.forEach((healing) => {
-			// Find the corresponding healer by guid
-			const healer = allHealers.find((h) => h.guid === healing.guid);
-			const healerName = healer ? healer.name : healing.name;
-			const classColor = healer ? classColors[healer.type] || '#ffffff' : '#ffffff';
+		const healerIds: (number | undefined)[] = datasets.map(() => undefined);
+		for (const healing of processedData.healingSeries) {
+			healerIds.push(healing.sourceId);
 			datasets.push({
-				label: healerName,
+				label: healing.label,
 				data: healing.values,
 				backgroundColor: 'transparent',
-				borderColor: classColor,
+				borderColor: healing.color,
 				fill: false,
 				pointRadius: 0,
 				tension: 0.2
 			});
-		});
+		}
 
+		datasetHealerIds = healerIds;
 		chartData = {
 			labels: processedData.labels,
 			datasets
 		};
 	}
 
-	onMount(() => {
-		if (damageEvents.length > 0 || healingEvents.length > 0) {
-			const processedData = buildChartSeries(damageEvents, healingEvents);
-			updateChartData(processedData);
-		}
-	});
-
 	$effect(() => {
-		if (damageEvents.length > 0 || healingEvents.length > 0) {
-			const processedData = buildChartSeries(damageEvents, healingEvents);
-			updateChartData(processedData);
-		}
+		updateChartData(
+			buildChartSeries({
+				damageEvents,
+				healingEvents,
+				allHealers,
+				averageBySecond: averageDamageByDifficulty
+			})
+		);
 	});
 
-	let annotations = $derived(
-		showAnnotations
-			? [
-					...castEvents
-						.filter((event) => {
-							if (hiddenHealerSourceIds.has(event.sourceID)) return false;
-							const abilitySpec = Object.entries(classSpecAbilities).find(([className, specs]) =>
-								Object.values(specs).some(
-									(spec) =>
-										(spec.Major as { id: number }[]).some(
-											(ability) => ability.id === event.abilityGameID
-										) ||
-										(spec.Minor as { id: number }[]).some(
-											(ability) => ability.id === event.abilityGameID
-										)
-								)
-							);
-							if (!abilitySpec) return false;
-							const [className, specs] = abilitySpec;
-							const specName = Object.keys(specs).find((spec) => {
-								const specAbilities = specs[spec as keyof typeof specs] as {
-									Major: { id: number }[];
-									Minor: { id: number }[];
-								};
-								return [...specAbilities.Major, ...specAbilities.Minor].some(
-									(ability) => ability.id === event.abilityGameID
-								);
-							});
-							if (!specName) return false;
+	// Icons are reused across redraws instead of a new Image per marker per toggle.
+	const iconCache = new Map<string, HTMLImageElement>();
+	function getAbilityIcon(src: string) {
+		let icon = iconCache.get(src);
+		if (!icon) {
+			icon = new Image(26, 26);
+			icon.src = src;
+			iconCache.set(src, icon);
+		}
+		return icon;
+	}
 
-							return true;
-						})
-						.map((event: CastEvent, index: number) => {
-							const xValue: number = Math.round(
-								(event.timestamp - damageTimelineStart) / damageTimelineInterval
-							);
-							const color: string = abilityColors[event.abilityGameID] || 'rgba(0, 0, 0, 0.8)';
-							const icon = getAbilityIcon(`${base}/icons/${event.abilityGameID}.webp`);
-							const sortedHealers = [...allHealers].sort((a, b) => a.name.localeCompare(b.name));
-							const healerIndex = sortedHealers.findIndex((h) => h.id === event.sourceID);
-							const yAdjust = healerIndex >= 0 ? 20 + healerIndex * 30 : 20;
-							return {
-								type: 'line',
-								xMin: xValue,
-								xMax: xValue,
-								borderColor: color,
-								borderWidth: 2,
-								label: {
-									content: icon,
-									display: true,
-									position: 'end',
-									yAdjust,
-									backgroundColor: 'transparent'
-								}
-							};
-						}),
-					...bossEvents
-						.filter((event: CastEvent) => enabledBossAbilityIds.has(event.abilityGameID))
-						.map((event: CastEvent, index: number) => {
-							const xValue: number = Math.round(
-								(event.timestamp - damageTimelineStart) / damageTimelineInterval
-							);
-							const group = bossAbilityGroups.find((candidate) =>
-								candidate.ids.includes(event.abilityGameID)
-							);
-							const iconUrl = group?.iconUrl || `${base}/icons/${event.abilityGameID}.webp`;
-							const bossIcon = getAbilityIcon(iconUrl);
-							return {
-								type: 'line',
-								xMin: xValue,
-								xMax: xValue,
-								borderWidth: 0,
-								borderColor: 'transparent',
-								label: {
-									content: bossIcon,
-									display: true,
-									position: 'end',
-									yAdjust: -12,
-									backgroundColor: 'transparent'
-								}
-							};
-						}),
-					...(showDeathEvents
-						? deathTableRows.map((event: DeathEvent) => {
-								const xValue: number = Math.round(
-									(event.timestamp - damageTimelineStart) / damageTimelineInterval
-								);
-								const deathLabelName = formatDeathLabelName(event);
-								return {
-									type: 'line',
-									xMin: xValue,
-									xMax: xValue,
-									clip: false,
-									drawTime: 'afterDatasetsDraw',
-									borderColor: deathLegendStroke,
-									borderWidth: 2,
-									borderDash: [6, 4],
-									label: {
-										content: deathLabelName,
-										display: true,
-										position: 'start',
-										yAdjust: 0,
-										xAdjust: 0,
-										textAlign: 'center',
-										font: {
-											size: 11,
-											weight: '600'
-										},
-										padding: { top: 3, right: 6, bottom: 3, left: 6 },
-										backgroundColor: 'rgba(127, 29, 29, 0.92)',
-										borderRadius: 999,
-										color: '#fff7f5'
-									}
-								};
-							})
-						: [])
-				]
+	let healerOffsets = $derived(healerIconOffsets(allHealers));
+
+	// The three marker kinds are separate so toggling one (a boss ability, the
+	// deaths legend, a healer) does not rebuild the others.
+	let castAnnotations = $derived(
+		castEvents
+			.filter(
+				(event) =>
+					!hiddenHealerSourceIds.has(event.sourceID) && getSpecAbilityName(event.abilityGameID)
+			)
+			.map((event): AnnotationOptions => {
+				const xValue = toTimelineIndex(event.timestamp);
+				return {
+					type: 'line',
+					xMin: xValue,
+					xMax: xValue,
+					borderColor: abilityColors[event.abilityGameID] || 'rgba(0, 0, 0, 0.8)',
+					borderWidth: 2,
+					label: {
+						content: getAbilityIcon(`${base}/icons/${event.abilityGameID}.webp`),
+						display: true,
+						position: 'end',
+						yAdjust: healerOffsets.get(event.sourceID) ?? 20,
+						backgroundColor: 'transparent'
+					}
+				};
+			})
+	);
+
+	let bossAnnotations = $derived(
+		bossEvents
+			.filter((event) => enabledBossAbilityIds.has(event.abilityGameID))
+			.map((event): AnnotationOptions => {
+				const xValue = toTimelineIndex(event.timestamp);
+				const group = bossAbilityGroupById.get(event.abilityGameID);
+				const iconUrl = group?.iconUrl || `${base}/icons/${event.abilityGameID}.webp`;
+				return {
+					type: 'line',
+					xMin: xValue,
+					xMax: xValue,
+					borderWidth: 0,
+					borderColor: 'transparent',
+					label: {
+						content: getAbilityIcon(iconUrl),
+						display: true,
+						position: 'end',
+						yAdjust: -12,
+						backgroundColor: 'transparent'
+					}
+				};
+			})
+	);
+
+	let deathAnnotations = $derived(
+		showDeathEvents
+			? sortedDeathEvents.map((event) => {
+					const xValue = toTimelineIndex(event.timestamp);
+					return {
+						type: 'line',
+						xMin: xValue,
+						xMax: xValue,
+						clip: false,
+						drawTime: 'afterDatasetsDraw',
+						borderColor: deathLegendStroke,
+						borderWidth: 2,
+						borderDash: [6, 4],
+						label: {
+							content: formatDeathLabelName(event),
+							display: true,
+							position: 'start',
+							yAdjust: 0,
+							xAdjust: 0,
+							textAlign: 'center',
+							font: {
+								size: 11,
+								weight: 600
+							},
+							padding: { top: 3, right: 6, bottom: 3, left: 6 },
+							backgroundColor: 'rgba(127, 29, 29, 0.92)',
+							borderRadius: 999,
+							color: '#fff7f5'
+						}
+					} as AnnotationOptions;
+				})
 			: []
 	);
 
 	$effect(() => {
 		options.plugins = options.plugins || {};
 		options.plugins.annotation = options.plugins.annotation || { annotations: [] };
-		options.plugins.annotation.annotations = annotations as AnnotationOptions[];
+		options.plugins.annotation.annotations = [
+			...castAnnotations,
+			...bossAnnotations,
+			...deathAnnotations
+		];
 		chartInstance?.update();
+	});
+
+	// A short text version of the chart for screen readers.
+	let chartSummary = $derived.by(() => {
+		const damage = damageEvents[0]?.data ?? [];
+		let peakIndex = -1;
+		for (let i = 0; i < damage.length; i += 1) {
+			if (peakIndex < 0 || damage[i] > damage[peakIndex]) peakIndex = i;
+		}
+		const parts: string[] = [];
+		if (peakIndex >= 0) {
+			parts.push(
+				`Damage taken peaks at ${Math.round(damage[peakIndex]).toLocaleString()} at ${formatSeconds((peakIndex * pointInterval) / 1000)}.`
+			);
+		}
+		parts.push(`${plural(deathEvents.length, 'death')} in this pull.`);
+		return parts.join(' ');
 	});
 </script>
 
-<div class="filters text-center">
-	<Label class="text-xl">{currentBoss?.name} Abilities</Label>
-	<div class="flex flex-wrap items-center justify-center gap-4">
-		{#if bossAbilityGroups.length > 0}
+{#if bossAbilityGroups.length > 0}
+	<div class="filters text-center">
+		<h3 class="text-xl font-semibold">
+			{currentBoss ? `${currentBoss.name} abilities` : 'Boss abilities'}
+		</h3>
+		<div class="flex flex-wrap items-center justify-center gap-4">
 			{#each bossAbilityGroups as abilityGroup (abilityGroup.key)}
 				<div class="flex items-center space-x-2">
 					<Checkbox
-						checked={bossAbilityFilters[abilityGroup.key]}
+						checked={bossAbilityFilters[abilityGroup.key] ?? false}
+						aria-label={`Show ${abilityGroup.name} on the chart`}
 						onCheckedChange={(checked: boolean) => {
 							bossAbilityFilters = {
 								...bossAbilityFilters,
@@ -889,7 +689,7 @@
 					/>
 					<img
 						src={abilityGroup.iconUrl || `${base}/icons/${abilityGroup.primaryId}.webp`}
-						alt={abilityGroup.name + ' icon'}
+						alt=""
 						width="26"
 						height="26"
 						class="object-contain"
@@ -904,66 +704,52 @@
 					</a>
 				</div>
 			{/each}
-		{/if}
+		</div>
 	</div>
-</div>
+{/if}
 
 <div
 	class="relative container mx-auto flex h-[32rem] w-full items-center justify-center p-4 xl:h-[40rem] 2xl:h-[50rem]"
 >
-	<div class="zoom-controls">
-		<button class="zoom-btn" onclick={zoomOut} title="Zoom out" aria-label="Zoom out">−</button>
-		<div bind:this={zoomLabelElement} class="zoom-label" aria-live="polite">Zoom 100%</div>
-		<button class="zoom-btn" onclick={zoomIn} title="Zoom in" aria-label="Zoom in">+</button>
-		<button
-			class="zoom-btn zoom-reset"
-			onclick={resetZoom}
-			title="Reset zoom"
-			aria-label="Reset zoom">↺</button
-		>
-	</div>
-	<Chart type="line" data={chartData} {options} bind:chart={chartInstance} />
-</div>
-
-{#if showDeathsSection}
-	<section class="border-border bg-card/80 mt-6 rounded-xl border p-4 md:p-6">
-		<div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-			<div>
-				<h3 class="text-xl font-semibold">Deaths in this pull</h3>
-				<p class="text-muted-foreground text-sm">
-					Each row shows when the death happened and which player died.
-				</p>
-			</div>
-			<p class="text-muted-foreground text-sm">{deathTableRows.length} total deaths</p>
+	{#if zoomStatus !== 'failed'}
+		<div class="zoom-controls">
+			<button
+				class="zoom-btn"
+				onclick={() => chartZoom.zoomOut(chartInstance)}
+				disabled={zoomStatus !== 'ready'}
+				title="Zoom out"
+				aria-label="Zoom out">−</button
+			>
+			<span bind:this={zoomLabelElement} class="zoom-label">Zoom 100%</span>
+			<button
+				class="zoom-btn"
+				onclick={() => chartZoom.zoomIn(chartInstance)}
+				disabled={zoomStatus !== 'ready'}
+				title="Zoom in"
+				aria-label="Zoom in">+</button
+			>
+			<button
+				class="zoom-btn zoom-reset"
+				onclick={() => chartZoom.resetZoom(chartInstance)}
+				disabled={zoomStatus !== 'ready'}
+				title="Reset zoom"
+				aria-label="Reset zoom">↺</button
+			>
+			<span class="sr-only" aria-live="polite">{zoomAnnouncement}</span>
 		</div>
-
-		{#if deathTableRows.length > 0}
-			<div class="mt-4 overflow-x-auto">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Time</TableHead>
-							<TableHead>Player</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{#each deathTableRows as event (event.timestamp + '-' + event.targetID)}
-							<TableRow>
-								<TableCell class="font-medium">{formatRelativeTimestamp(event.timestamp)}</TableCell
-								>
-								<TableCell style={`color: ${getDeathClassColor(event.targetClass)};`}>
-									{event.targetName}
-								</TableCell>
-							</TableRow>
-						{/each}
-					</TableBody>
-				</Table>
-			</div>
-		{:else}
-			<p class="text-muted-foreground mt-4 text-sm">No death events were reported for this pull.</p>
-		{/if}
-	</section>
-{/if}
+	{/if}
+	<p id="damage-chart-summary-{encounterId}" class="sr-only">{chartSummary}</p>
+	<Chart
+		type="line"
+		data={chartData}
+		{options}
+		plugins={chartPlugins}
+		bind:chart={chartInstance}
+		role="img"
+		aria-label="Damage taken and healing done over time in this pull"
+		aria-describedby="damage-chart-summary-{encounterId}"
+	/>
+</div>
 
 <style>
 	.zoom-controls {
@@ -1006,8 +792,13 @@
 		transition: background 0.15s;
 	}
 
-	.zoom-btn:hover {
+	.zoom-btn:hover:not(:disabled) {
 		background: hsl(var(--accent) / 0.85);
+	}
+
+	.zoom-btn:disabled {
+		cursor: default;
+		opacity: 0.5;
 	}
 
 	.zoom-reset {

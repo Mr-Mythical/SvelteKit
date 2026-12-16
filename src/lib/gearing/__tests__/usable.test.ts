@@ -215,4 +215,33 @@ describe('weapon + primary filters', () => {
 		expect(slotCanUseCandidate(17, agi1h, 'MID1_Hunter_Survival_PL_DW')).toBe(true);
 		expect(slotCanUseCandidate(17, agi1h, 'MID1_Demon_Hunter_Devourer')).toBe(true);
 	});
+
+	it('lets Vengeance use an Agility/Intellect warglaive from the Item DB', () => {
+		const db = loadDb();
+		const glaive = annotatePieceFromItemDb(piece({ itemId: 268201, equipLoc: '' }), db);
+		expect(glaive.primaryStats?.agility).toBeGreaterThan(0);
+		expect(glaive.primaryStats?.intellect).toBeGreaterThan(0);
+		expect(isGearUsableForProfile(glaive, 'MID2_Demon_Hunter_Vengeance')).toBe(true);
+		expect(slotCanUseCandidate(16, glaive, 'MID2_Demon_Hunter_Vengeance')).toBe(true);
+	});
+
+	it('still rejects a weapon without the spec primary stat', () => {
+		const strengthSword = piece({
+			itemId: 20,
+			equipLoc: 'INVTYPE_WEAPON',
+			itemClass: 2,
+			itemSubclass: 7,
+			primaryStats: { strength: 100, agility: 0, intellect: 0 }
+		});
+		expect(isGearUsableForProfile(strengthSword, 'MID2_Mage_Frost')).toBe(false);
+		const strIntMace = piece({
+			itemId: 21,
+			equipLoc: 'INVTYPE_WEAPON',
+			itemClass: 2,
+			itemSubclass: 4,
+			primaryStats: { strength: 100, agility: 0, intellect: 100 }
+		});
+		// A Strength/Intellect mace gives a priest Intellect.
+		expect(isGearUsableForProfile(strIntMace, 'MID2_Priest_Shadow')).toBe(true);
+	});
 });

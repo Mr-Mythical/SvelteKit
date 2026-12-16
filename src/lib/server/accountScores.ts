@@ -111,16 +111,13 @@ export async function loadAccountScores(
 		if (!oldest || state.checkedAt < oldest) oldest = state.checkedAt;
 	}
 	const characters = accountCharacters(stored, states).map((character) => {
-		const key = {
+		// One key for both sets: hiddenAmong keys its set the way lookupKey does.
+		const id = lookupKey({
 			region: character.region,
 			realm: character.realm,
 			name: character.name.toLowerCase()
-		};
-		return {
-			...character,
-			checked: checked.has(lookupKey(key)),
-			hidden: hidden.has(`${key.region}:${key.realm}:${key.name}`)
-		};
+		});
+		return { ...character, checked: checked.has(id), hidden: hidden.has(id) };
 	});
 	return { characters, due, unchecked: stored.length - checked.size, checkedAt: oldest };
 }

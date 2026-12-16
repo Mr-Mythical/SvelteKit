@@ -45,7 +45,16 @@ export const actions: Actions = {
 			if (!link) return fail(400, { message: 'Connect Patreon first.' });
 			const isSupporter = await refreshSupporterStatus(link);
 			forgetSupporterBadges();
-			return { rechecked: true, isSupporter };
+			if (isSupporter) return { rechecked: true, isSupporter };
+			// Without a message the page would look the same as before the click.
+			// refreshSupporterStatus cannot yet tell "no pledge" from "Patreon did
+			// not answer", so the message covers both.
+			return {
+				rechecked: true,
+				isSupporter,
+				message:
+					'Patreon shows no active pledge yet. It can take a few minutes after pledging, so try again shortly.'
+			};
 		} catch (error) {
 			logServerError('support', 'recheck failed', error);
 			return fail(500, { message: 'Could not reach Patreon. Try again shortly.' });

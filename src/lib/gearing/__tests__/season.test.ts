@@ -47,6 +47,13 @@ function loadSeason() {
 	return loadSeasonLootFromJson(raw);
 }
 
+/** The model's key for a base spec (`Mage_Frost` → `MID2_Mage_Frost`), whatever the season prefix. */
+function specKey(model: { specKeys: string[] }, specBody: string): string {
+	const key = model.specKeys.find((k) => k.replace(/^MID\d+_/, '') === specBody);
+	if (!key) throw new Error(`model has no ${specBody} profile`);
+	return key;
+}
+
 function sampleState(profileKey: string): CharacterState {
 	return {
 		profileKey,
@@ -105,13 +112,69 @@ describe('season loot snapshot', () => {
 		expect(pieces.every((p) => p.equipLoc !== 'INVTYPE_TRINKET')).toBe(true);
 	});
 
+	it('resolves each upgrade rank at its own item level, link and stats', () => {
+		const db = loadDb();
+		const loot = loadSeason();
+		const itemId = loot.items.find(
+			(i) => i.tracks.Hero && i.equipLoc && i.equipLoc !== 'INVTYPE_TRINKET'
+		)!.itemId;
+		const pieceAt = (rank: number) =>
+			resolveSeasonCandidates(db, loot, 'Hero', rank).pieces.find((p) => p.itemId === itemId)!;
+		const low = pieceAt(1);
+		const top = pieceAt(6);
+		const rank1 = loot.tracks.Hero!.ranks.find((r) => r.rank === 1)!;
+		const rank6 = loot.tracks.Hero!.ranks.find((r) => r.rank === 6)!;
+		expect(low.ilvl).toBe(rank1.ilvl);
+		expect(top.ilvl).toBe(rank6.ilvl);
+		expect(low.link).toBe(`item:${itemId}:${rank1.bonusId}`);
+		expect(top.link).toBe(`item:${itemId}:${rank6.bonusId}`);
+		expect(low.stats.primary_stat).toBeLessThan(top.stats.primary_stat);
+	});
+
+	it('scores a shield with only the primary stat the spec uses', () => {
+		const db = loadDb();
+		const loot = loadSeason();
+		const model = loadModel();
+		const prot = specKey(model, 'Paladin_Protection');
+		const ele = specKey(model, 'Shaman_Elemental');
+		const shieldFor = (key: string) =>
+			resolveSeasonCandidates(db, loot, 'Hero', 6, key).pieces.find(
+				(p) => p.equipLoc === 'INVTYPE_SHIELD'
+			);
+		const protShield = shieldFor(prot);
+		const eleShield = shieldFor(ele);
+		expect(protShield).toBeDefined();
+		expect(eleShield?.itemId).toBe(protShield!.itemId);
+		// Strength and Intellect come from different mods, so the two specs see different primaries.
+		expect(protShield!.stats.primary_stat).not.toBe(eleShield!.stats.primary_stat);
+		const weapon = resolveSeasonCandidates(db, loot, 'Hero', 6, prot).pieces.find(
+			(p) => p.equipLoc === 'INVTYPE_WEAPON' || p.equipLoc === 'INVTYPE_WEAPONMAINHAND'
+		);
+		// A shield should not carry several times a one-hander's primary stat.
+		if (weapon) {
+			expect(protShield!.stats.primary_stat).toBeLessThan(weapon.stats.primary_stat * 2);
+		}
+	});
+
+	it('offers Agility/Intellect warglaives to Vengeance', () => {
+		const db = loadDb();
+		const loot = loadSeason();
+		const model = loadModel();
+		const { pieces } = resolveSeasonCandidates(
+			db,
+			loot,
+			'Hero',
+			6,
+			specKey(model, 'Demon_Hunter_Vengeance')
+		);
+		expect(pieces.some((p) => p.itemClass === 2 && p.itemSubclass === 9)).toBe(true);
+	});
+
 	it('runs season loadout search without throwing', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const result = searchBestSeasonLoadout(model, sampleState(profileKey), db, loot, 'Champion', {
 			rank: 6,
 			maxCombinations: 5_000
@@ -125,32 +188,28 @@ describe('season loot snapshot', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Fire')
-			? 'MID1_Mage_Fire'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Fire');
 		const result = searchBestSeasonLoadout(model, sampleState(profileKey), db, loot, 'Hero', {
 			rank: 6,
 			maxCombinations: 50_000
 		});
-		const enforceWarning = result.warnings.find((w) => w.includes('4-piece tier set'));
-		expect(enforceWarning).toBeTruthy();
-		const targetKey = /\(([^)]+)\)/.exec(enforceWarning ?? '')?.[1];
-		expect(targetKey).toBeTruthy();
+		expect(result.warnings.some((w) => w.includes('4-piece tier set'))).toBe(true);
 		const tierSlots = [1, 3, 5, 7, 10];
-		const targetCount = result.slotRows.filter(
-			(row) => tierSlots.includes(row.slotId) && row.chosen?.tierMatchKey === targetKey
-		).length;
+		const setCounts = new Map<string, number>();
+		for (const row of result.slotRows) {
+			const key = row.chosen?.tierMatchKey;
+			if (!tierSlots.includes(row.slotId) || !key) continue;
+			setCounts.set(key, (setCounts.get(key) ?? 0) + 1);
+		}
 		// Addon MIN_TIER_SET_PIECES = 4; one tier slot may stay off-set.
-		expect(targetCount).toBeGreaterThanOrEqual(4);
+		expect(Math.max(0, ...setCounts.values())).toBeGreaterThanOrEqual(4);
 	});
 
 	it('async season search returns a result and source', async () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const outcome = await searchBestSeasonLoadoutAsync(
 			model,
 			sampleState(profileKey),
@@ -159,7 +218,9 @@ describe('season loot snapshot', () => {
 			'Champion',
 			{ rank: 6, maxCombinations: 5_000 }
 		);
-		expect(outcome.source === 'worker' || outcome.source === 'main').toBe(true);
+		// jsdom has no Worker, so the search always runs on the main thread here.
+		expect(typeof Worker).toBe('undefined');
+		expect(outcome.source).toBe('main');
 		expect(outcome.workers).toBeGreaterThanOrEqual(1);
 		expect(outcome.result.candidateCount).toBeGreaterThan(0);
 		expect(outcome.result.track).toBe('Champion');
@@ -169,9 +230,7 @@ describe('season loot snapshot', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const { pieces } = resolveSeasonCandidates(db, loot, 'Hero', 6, profileKey);
 		const groups = groupSeasonPiecesBySlot(pieces, profileKey);
 		expect(groups.length).toBeGreaterThan(5);
@@ -183,9 +242,7 @@ describe('season loot snapshot', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const { pieces } = resolveSeasonCandidates(db, loot, 'Hero', 6, profileKey);
 		const state = sampleState(profileKey);
 		const ranked = rankSeasonSlotGroups(model, state, pieces.slice(0, 40));
@@ -204,9 +261,7 @@ describe('season loot snapshot', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const { pieces } = resolveSeasonCandidates(db, loot, 'Hero', 6, profileKey);
 		const state = sampleState(profileKey);
 		const ranked = rankSeasonSlotGroups(model, state, pieces);
@@ -281,9 +336,7 @@ describe('season loot snapshot', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const { pieces } = resolveSeasonCandidates(db, loot, 'Hero', 6, profileKey);
 		expect(pieces.length).toBeGreaterThan(10);
 		const keep = new Set(pieces.slice(0, 8).map((p) => p.itemId));
@@ -302,9 +355,7 @@ describe('season loot snapshot', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const { pieces } = resolveSeasonCandidates(db, loot, 'Hero', 6, profileKey);
 		const instanceName = pieces.find((p) => p.instanceName)?.instanceName;
 		expect(instanceName).toBeTruthy();
@@ -325,9 +376,7 @@ describe('season loot snapshot', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const state = sampleState(profileKey);
 		const { pieces } = resolveSeasonCandidates(db, loot, 'Champion', 6, profileKey);
 		const keep = pieces.slice(0, 12);
@@ -349,9 +398,7 @@ describe('season loot snapshot', () => {
 		const model = loadModel();
 		const db = loadDb();
 		const loot = loadSeason();
-		const profileKey = model.specKeys.includes('MID1_Mage_Frost')
-			? 'MID1_Mage_Frost'
-			: model.specKeys[0]!;
+		const profileKey = specKey(model, 'Mage_Frost');
 		const state = sampleState(profileKey);
 		const { pieces } = resolveSeasonCandidates(db, loot, 'Champion', 6, profileKey);
 		const keep = pieces.slice(0, 40);

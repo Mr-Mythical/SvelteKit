@@ -91,9 +91,15 @@ export async function fetchArmoryCharacter(opts: {
 		region: opts.region.trim().toLowerCase()
 	});
 	const res = await fetch(`/api/gearing/character?${qs}`);
-	const body = (await res.json()) as ArmoryCharacterResponse & { error?: string };
-	if (!res.ok) {
-		throw new Error(body.error || `Armory request failed (${res.status})`);
+	// A platform error page (HTML) is not JSON; treat it like any other failure
+	// instead of showing the JSON parser's message.
+	const body = (await res.json().catch(() => null)) as
+		| (ArmoryCharacterResponse & { error?: string })
+		| null;
+	if (!res.ok || !body || !Array.isArray(body.equipped)) {
+		throw new Error(
+			body?.error || 'Could not load this character from Battle.net. Try again in a minute.'
+		);
 	}
 	return body;
 }
@@ -240,10 +246,18 @@ export function resolveArmoryEquipment(
 	const missingIds: number[] = [];
 	const resolved: ResolvedItem[] = [];
 
+	// Match the spec first: an item only gives the primary stat the spec uses.
+	const matchedSpecKey = matchSpecKey(specKeys, {
+		classToken: character.characterClass?.replace(/\s+/g, '') ?? undefined,
+		specToken: character.activeSpec?.split(/\s+/)[0] ?? undefined
+	});
+	const primaryStat = matchedSpecKey ? primaryStatForProfile(matchedSpecKey) : null;
+
 	for (const piece of character.equipped) {
 		const r = resolveItemStats(db, piece.itemId, {
 			itemLevel: piece.itemLevel || undefined,
-			bonusIds: piece.bonusIds
+			bonusIds: piece.bonusIds,
+			primaryStat
 		});
 		// Prefer Armory display name when present.
 		if (piece.name) r.name = piece.name;
@@ -253,11 +267,6 @@ export function resolveArmoryEquipment(
 
 	const equippedPieces = armoryToEquippedPieces(character, resolved);
 	const gearSum = sumEquippedCombatStats(equippedPieces);
-
-	const matchedSpecKey = matchSpecKey(specKeys, {
-		classToken: character.characterClass?.replace(/\s+/g, '') ?? undefined,
-		specToken: character.activeSpec?.split(/\s+/)[0] ?? undefined
-	});
 
 	let stats = emptyStats();
 	let statsFromPaperDoll = false;

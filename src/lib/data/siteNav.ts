@@ -1,6 +1,7 @@
 /**
- * Site navigation. The header groups, the phone menu, the footer and the
- * error page take their names from here, so one page has one name.
+ * Site navigation. The header groups, the phone menu, the footer, the error
+ * page and the breadcrumbs in search results ($lib/seo) take their names from
+ * here, so one page has one name.
  */
 export interface NavLink {
 	href: string;

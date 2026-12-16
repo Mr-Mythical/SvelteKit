@@ -8,8 +8,8 @@
 
 import {
 	applyDelta,
-	createSpecPredictor,
 	emptyStats,
+	getSpecPredictor,
 	type CombatStats,
 	type LoadedModel,
 	STAT_NAMES
@@ -80,14 +80,12 @@ export function computeWeaponLoadoutStatDelta(
 	const eqIs2H = is2HEquipLoc(eqMh?.equipLoc);
 
 	if (newIs2H) {
-		if (!isEmptyWeapon(eqMh)) {
-			add(mh!.stats, 1);
-			add(eqMh!.stats, -1);
-			// Leaving a 1H+OH set for a 2H also drops the old off-hand.
-			if (!isEmptyWeapon(eqOh) && !eqIs2H) add(eqOh!.stats, -1);
-			return out;
-		}
-		return null;
+		// Scored like a 1H when nothing is worn: the candidate's stats are all gain.
+		add(mh!.stats, 1);
+		if (!isEmptyWeapon(eqMh)) add(eqMh!.stats, -1);
+		// A 2H also replaces whatever is in the off-hand.
+		if (!isEmptyWeapon(eqOh) && !eqIs2H) add(eqOh!.stats, -1);
+		return out;
 	}
 
 	if (eqIs2H && !isEmptyWeapon(eqMh)) {
@@ -239,7 +237,7 @@ export function applyPairedWeaponCandidateScoring(
 	const eqIs2H = Boolean(eqMh?.link && is2HEquipLoc(eqMh.equipLoc));
 
 	const baseStats = state.stats;
-	const predict = createSpecPredictor(model, profileKey);
+	const predict = getSpecPredictor(model, profileKey);
 	const baseDps = predict(
 		Number(baseStats.primary_stat ?? 0),
 		Number(baseStats.crit ?? 0),

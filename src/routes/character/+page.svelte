@@ -85,7 +85,7 @@
 				bind:value={name}
 			/>
 		</label>
-		<button type="submit" class="btn-primary">Open profile</button>
+		<button type="submit" class="btn-primary">Open character page</button>
 	</form>
 	{#if error}
 		<p class="error" role="alert">{error}</p>

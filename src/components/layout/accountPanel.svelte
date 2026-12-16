@@ -38,6 +38,7 @@
 	const guilds = $derived(summary?.guilds.slice(0, MAX_GUILDS) ?? []);
 
 	let refreshing = $state(false);
+	let refreshFailed = $state(false);
 	let signingOut = $state(false);
 
 	onMount(() => {
@@ -47,12 +48,14 @@
 	/** Reads the roster from Battle.net again, for accounts with no characters yet. */
 	async function refreshRoster() {
 		refreshing = true;
+		refreshFailed = false;
 		try {
 			const response = await fetch('/api/my-wow-characters?refresh=1');
 			if (!response.ok) throw new Error(`roster refresh ${response.status}`);
 			accountChanged();
 			await loadAccount(true);
 		} catch (error) {
+			refreshFailed = true;
 			logClientError('accountPanel', 'roster refresh failed', error);
 		} finally {
 			refreshing = false;
@@ -135,7 +138,7 @@
 										><ScoreColor score={character.score}>{score(character.score)}</ScoreColor></span
 									>
 								{:else}
-									<span class="row-level">Lv {character.level}</span>
+									<span class="row-level">Level {character.level}</span>
 								{/if}
 							</a>
 						</li>
@@ -152,6 +155,9 @@
 					<RefreshCw size={13} aria-hidden="true" class={refreshing ? 'spin' : ''} />
 					{refreshing ? 'Loading from Battle.net…' : 'Load from Battle.net'}
 				</button>
+				{#if refreshFailed}
+					<p class="empty" role="alert">Battle.net didn't answer. Try again in a moment.</p>
+				{/if}
 			{/if}
 		</section>
 
@@ -348,7 +354,12 @@
 	.row:hover,
 	.row:focus-visible {
 		background: hsl(var(--secondary));
-		outline: none;
+	}
+
+	/* The tint alone is too faint to find, so keyboard focus gets the ring too. */
+	.row:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
 	}
 
 	.dot {
@@ -474,7 +485,11 @@
 	.foot-link:hover,
 	.foot-link:focus-visible {
 		background: hsl(var(--secondary));
-		outline: none;
+	}
+
+	.foot-link:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
 	}
 
 	.foot-link:disabled {

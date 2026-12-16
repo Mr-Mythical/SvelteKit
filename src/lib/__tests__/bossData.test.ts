@@ -77,7 +77,9 @@ describe('raid boss catalog', () => {
 		}
 	});
 
-	it('uses Wowhead tooltips for named Season 2 abilities in both guides', () => {
+	// Checks full spell names only. A short form ("Injection" for Bloodvenom
+	// Injection) is not caught here: write the marker or the full name instead.
+	it('never leaves the full name of a linked Season 2 ability as plain text', () => {
 		for (const boss of walkthroughBosses()) {
 			for (const { difficulty, guide } of listedBossGuides(boss)) {
 				const prose = guideProse(guide);
@@ -89,6 +91,21 @@ describe('raid boss catalog', () => {
 						false
 					);
 				}
+			}
+		}
+	});
+
+	it('lists each Season 2 ability under the same id and name the guide text links', () => {
+		for (const boss of currentSeasonBosses()) {
+			const linked = new Map<number, string>();
+			for (const { guide } of listedBossGuides(boss)) {
+				for (const { id, name } of spellsFromText(JSON.stringify(guide))) linked.set(id, name);
+			}
+			expect(boss.abilities.length, boss.slug).toBeGreaterThan(0);
+			for (const ability of boss.abilities) {
+				expect(linked.get(ability.id), `${boss.slug} ${ability.name} (${ability.id})`).toBe(
+					ability.name
+				);
 			}
 		}
 	});

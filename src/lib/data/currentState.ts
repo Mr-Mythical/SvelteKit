@@ -1,77 +1,57 @@
 import { browser } from '$app/environment';
-import { writable } from 'svelte/store';
 
+/** The calculator's last query string, saved per signed-in user. */
 export interface CurrentState {
-	urlParams: string; // The complete query string (e.g., "runs=ARAK152EDA121" or "char=Player&region=us&realm=stormrage")
+	/** The whole query string, e.g. "runs=AOF152BV121" or "char=Player&region=us&realm=stormrage". */
+	urlParams: string;
 	timestamp: number;
 }
 
-function createCurrentStateStore() {
-	const { subscribe, set } = writable<CurrentState | null>(null);
-	const { subscribe: subscribeLoading, set: setLoading } = writable<boolean>(false);
+/** The saved calculator state, or null when there is none or the request fails. */
+async function loadCurrentState(): Promise<CurrentState | null> {
+	if (!browser) return null;
 
-	// Load current state from API
-	async function loadFromAPI(): Promise<CurrentState | null> {
-		if (!browser) return null;
-
-		setLoading(true);
-		try {
-			const response = await fetch('/api/current-state');
-
-			if (response.ok) {
-				const state = await response.json();
-				if (state) {
-					set(state);
-					return state;
-				}
-			} else {
-				console.error('Failed to load state:', response.status, response.statusText);
-			}
-		} catch (error) {
-			console.error('Error loading current state from API:', error);
-		} finally {
-			setLoading(false);
+	try {
+		const response = await fetch('/api/current-state');
+		if (response.ok) {
+			const state = await response.json();
+			return state ? (state as CurrentState) : null;
 		}
-		return null;
+		console.error('Failed to load state:', response.status, response.statusText);
+	} catch (error) {
+		console.error('Error loading current state from API:', error);
 	}
-
-	// Save current state to API
-	function saveToAPI(urlParams: string) {
-		if (!browser) return;
-
-		const postCurrentState = async () => {
-			try {
-				const response = await fetch('/api/current-state', {
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json'
-					},
-					body: JSON.stringify({ urlParams })
-				});
-
-				if (!response.ok) {
-					const errorText = await response.text();
-					console.error('Failed to save current state:', {
-						status: response.status,
-						statusText: response.statusText,
-						error: errorText
-					});
-				}
-			} catch (error) {
-				console.error('Error saving current state:', error);
-			}
-		};
-
-		postCurrentState();
-	}
-
-	return {
-		subscribe,
-		loading: { subscribe: subscribeLoading },
-		load: loadFromAPI,
-		save: saveToAPI,
-		clear: () => set(null)
-	};
+	return null;
 }
 
-export const currentState = createCurrentStateStore();
+/** Saves the calculator's query string in the background. Failures are only logged. */
+function saveCurrentState(urlParams: string): void {
+	if (!browser) return;
+
+	void (async () => {
+		try {
+			const response = await fetch('/api/current-state', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ urlParams })
+			});
+
+			if (!response.ok) {
+				const errorText = await response.text();
+				console.error('Failed to save current state:', {
+					status: response.status,
+					statusText: response.statusText,
+					error: errorText
+				});
+			}
+		} catch (error) {
+			console.error('Error saving current state:', error);
+		}
+	})();
+}
+
+/**
+ * Load and save the calculator state. Nothing subscribes to it, so it is two
+ * plain functions rather than a store.
+ */
+export const currentState = { load: loadCurrentState, save: saveCurrentState };

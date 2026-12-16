@@ -5,7 +5,10 @@ Allow: /
 # the guides and tools, but not character and guild pages: those send no
 # visitors, and opening one can cost Battle.net calls and database writes.
 # Search and answer crawlers (OAI-SearchBot, ChatGPT-User, PerplexityBot) may
-# read everything.
+# read everything. Google-Extended and Applebot-Extended never fetch pages
+# themselves: they only say whether Google and Apple may train on what
+# Googlebot and Applebot crawl, so the rules below keep character and guild
+# pages out of that training without touching Google or Apple search.
 User-agent: GPTBot
 Allow: /
 Disallow: /character/
@@ -34,9 +37,13 @@ Disallow: /guild/
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: Applebot-Extended
 Allow: /
+Disallow: /character/
+Disallow: /guild/
 
 User-agent: Amazonbot
 Allow: /

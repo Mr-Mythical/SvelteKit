@@ -10,6 +10,9 @@ import { recordUsageEvents } from '$lib/db/analytics';
  *
  * Receives a batch of anonymous usage events from `$lib/analytics/client` and
  * adds them to the daily counters. Stores no visitor identifiers.
+ * parseUsageBatch accepts only the events the browser sends (CLIENT_USAGE_EVENTS),
+ * so a batch naming a server-side event such as sign_in or patreon_linked is
+ * refused with a 400; server code records those itself with recordUsageEvents.
  */
 export const POST: RequestHandler = async ({ request, url }) => {
 	const origin = request.headers.get('origin');

@@ -19,33 +19,20 @@ export default defineConfig({
 			json: './test-results/results.json'
 		},
 		pool: 'threads',
-		poolOptions: {
-			threads: {
-				singleThread: false
-			}
-		},
 		coverage: {
 			provider: 'v8',
 			reporter: ['text', 'json', 'html', 'lcov'],
 			reportsDirectory: './coverage',
 			include: ['src/**/*.{js,ts,svelte}'],
+			// Only paths under src/ can match: the include above already leaves out
+			// the root config files, node_modules and build output.
 			exclude: [
-				'coverage/**',
-				'dist/**',
-				'**/node_modules/**',
-				'**/test-results/**',
 				'**/*.d.ts',
-				'**/*.config.*',
 				'**/*.test.*',
 				'**/*.spec.*',
-				'**/mocks/**',
 				'src/test-*',
 				'src/**/__tests__/**',
-				'src/app.html',
-				'playwright.config.ts',
-				'vite.config.ts',
-				'svelte.config.js',
-				'tailwind.config.ts'
+				'src/app.html'
 			],
 			// Current thresholds based on existing coverage
 			thresholds: {

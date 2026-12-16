@@ -9,6 +9,7 @@
 		webPageJsonLd,
 		websiteJsonLd
 	} from '$lib/seo';
+	import { serializeJsonLd } from '$lib/jsonLd';
 
 	interface Props {
 		title?: string;
@@ -40,18 +41,21 @@
 	const canonical = $derived(canonicalUrl(page.url.pathname, page.url.searchParams));
 	const jsonLdBlocks = $derived.by(() => {
 		const blocks: { key: string; json: string }[] = [
-			{ key: 'website', json: JSON.stringify(websiteJsonLd()) },
-			{ key: 'organization', json: JSON.stringify(organizationJsonLd()) },
-			{ key: 'webpage', json: JSON.stringify(webPageJsonLd(title, description, canonical)) }
+			{ key: 'website', json: serializeJsonLd(websiteJsonLd()) },
+			{ key: 'organization', json: serializeJsonLd(organizationJsonLd()) },
+			{ key: 'webpage', json: serializeJsonLd(webPageJsonLd(title, description, canonical)) }
 		];
 		const crumbs = breadcrumbListJsonLd(page.url.pathname);
-		if (crumbs) blocks.push({ key: 'breadcrumb', json: JSON.stringify(crumbs) });
+		if (crumbs) blocks.push({ key: 'breadcrumb', json: serializeJsonLd(crumbs) });
 		for (const [index, schema] of schemas.entries()) {
 			const type = typeof schema['@type'] === 'string' ? schema['@type'] : 'schema';
-			blocks.push({ key: `${type}-${index}`, json: JSON.stringify(schema) });
+			blocks.push({ key: `${type}-${index}`, json: serializeJsonLd(schema) });
 		}
 		return blocks;
 	});
+	// A large-image card needs a picture of at least 300 x 157. The site logo is
+	// 180 x 180, so pages that only have the logo get the small summary card.
+	const twitterCard = $derived(image === SITE_LOGO ? 'summary' : 'summary_large_image');
 </script>
 
 <svelte:head>
@@ -79,7 +83,7 @@
 	{/if}
 	<meta property="og:image:alt" content={title || SITE_NAME} />
 
-	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:card" content={twitterCard} />
 	<meta property="twitter:domain" content="mrmythical.com" />
 	<meta property="twitter:url" content={shareUrl ?? canonical} />
 	<meta name="twitter:title" content={title} />
@@ -87,6 +91,7 @@
 	<meta name="twitter:image" content={image} />
 
 	{#each jsonLdBlocks as block (block.key)}
+		<!-- block.json comes from serializeJsonLd, which escapes '<', so text in it cannot close the tag. -->
 		{@html `<script type="application/ld+json">${block.json}</script>`}
 	{/each}
 </svelte:head>

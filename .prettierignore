@@ -15,7 +15,7 @@ coverage/
 test-results/
 playwright-report/
 
-# Generated files
+# Static assets (hand-edited text files and large generated JSON); not formatted by Prettier
 static/
 
 # Node modules

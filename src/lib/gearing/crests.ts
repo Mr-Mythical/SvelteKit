@@ -3,7 +3,7 @@
  * Uses published crests.* from item-db-v1.json plus the browser DPS model.
  */
 
-import { compareItemDelta, type CombatStats, type LoadedModel } from './model';
+import { compareItemDelta, predictDps, type CombatStats, type LoadedModel } from './model';
 import {
 	findCrestBonus,
 	resolveItemStats,
@@ -11,10 +11,13 @@ import {
 	type ItemDbJson,
 	type ResolvedItem
 } from './itemDb';
+import { primaryStatForProfile } from './usable';
 
 export type CrestBalances = Record<number, number>;
 
 export type CrestUpgradeStep = {
+	/** Index of the piece in the equipped list (two worn copies of one item differ here). */
+	equippedIndex: number;
 	itemId: number;
 	name: string;
 	equipLoc: string;
@@ -73,8 +76,12 @@ export function listCrestUpgradeCandidates(
 ): CrestUpgradeStep[] {
 	const cost = db.crests?.costAmount ?? 20;
 	const steps: CrestUpgradeStep[] = [];
+	const primaryStat = primaryStatForProfile(specKey);
+	// Every candidate is compared against the same base, so predict it once.
+	const baseDps = predictDps(model, baseStats, specKey);
 
-	for (const piece of equipped) {
+	for (let equippedIndex = 0; equippedIndex < equipped.length; equippedIndex++) {
+		const piece = equipped[equippedIndex]!;
 		if (piece.missing || piece.equipLoc === 'INVTYPE_TRINKET') continue;
 		const current = findCrestBonus(db, piece.bonusIds);
 		if (!current) continue;
@@ -86,21 +93,26 @@ export function listCrestUpgradeCandidates(
 				? piece
 				: resolveItemStats(db, piece.itemId, {
 						itemLevel: current.itemLevel,
-						bonusIds: piece.bonusIds
+						bonusIds: piece.bonusIds,
+						primaryStat
 					});
 		const upgraded = resolveItemStats(db, piece.itemId, {
 			itemLevel: next.itemLevel,
-			bonusIds: [next.bonusId]
+			bonusIds: [next.bonusId],
+			primaryStat
 		});
 		if (upgraded.missing) continue;
 
-		const cmp = compareItemDelta(model, baseStats, currentResolved.stats, upgraded.stats, specKey);
+		const cmp = compareItemDelta(model, baseStats, currentResolved.stats, upgraded.stats, specKey, {
+			baseDps
+		});
 		const fromBonusId =
 			db.crests.tracks[String(current.trackId)]?.ranks[String(current.level)]?.bonusId ?? 0;
 		const toBonusId =
 			db.crests.tracks[String(next.trackId)]?.ranks[String(next.level)]?.bonusId ?? 0;
 
 		steps.push({
+			equippedIndex,
 			itemId: piece.itemId,
 			name: piece.name,
 			equipLoc: piece.equipLoc,
@@ -146,10 +158,9 @@ export function planCrestUpgrades(
 		);
 		if (!candidates.length) break;
 		const best = candidates[0]!;
-		const idx = working.findIndex((p) => p.itemId === best.itemId);
-		if (idx < 0) break;
-
-		const piece = working[idx]!;
+		const idx = best.equippedIndex;
+		const piece = working[idx];
+		if (!piece) break;
 		const current = findCrestBonus(db, piece.bonusIds);
 		if (!current) break;
 		const next = nextCrestRank(db, current);
@@ -179,18 +190,17 @@ export function planCrestUpgrades(
 			return !info || info.trackId !== current.trackId;
 		});
 		newBonuses.push(nextBonusId);
-		working[idx] = {
-			...resolveItemStats(db, piece.itemId, {
-				itemLevel: next.itemLevel,
-				bonusIds: newBonuses
-			})
-		};
+		working[idx] = resolveItemStats(db, piece.itemId, {
+			itemLevel: next.itemLevel,
+			bonusIds: newBonuses,
+			primaryStat: primaryStatForProfile(specKey)
+		});
 		plan.push(best);
 	}
 
 	if (!equipped.some((p) => findCrestBonus(db, p.bonusIds))) {
 		warnings.push(
-			'No crest-track bonus IDs on equipped gear. Load from Armory (or paste bonus IDs) to plan upgrades.'
+			'None of your equipped gear is on an upgrade track, so there is nothing to spend crests on.'
 		);
 	}
 
@@ -214,6 +224,8 @@ export function slotLabel(equipLoc: string): string {
 		INVTYPE_CLOAK: 'Back',
 		INVTYPE_WEAPON: 'Weapon',
 		INVTYPE_2HWEAPON: 'Weapon',
+		INVTYPE_RANGED: 'Ranged',
+		INVTYPE_RANGEDRIGHT: 'Ranged',
 		INVTYPE_WEAPONMAINHAND: 'Main Hand',
 		INVTYPE_WEAPONOFFHAND: 'Off Hand',
 		INVTYPE_SHIELD: 'Off Hand',

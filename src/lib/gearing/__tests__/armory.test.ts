@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	armoryToEquippedPieces,
 	combatStatsFromArmoryPaperDoll,
+	fetchArmoryCharacter,
 	resolveArmoryEquipment,
 	slotIdForArmoryPiece,
 	type ArmoryCharacterResponse
 } from '../armory';
 import { emptyStats, type CombatStats } from '../model';
-import type { ItemDbJson, ResolvedItem } from '../itemDb';
+import { loadItemDbFromJson, type ItemDbJson, type ResolvedItem } from '../itemDb';
 
 function resolved(
 	partial: Partial<ResolvedItem> & Pick<ResolvedItem, 'itemId' | 'name' | 'missing'>
@@ -310,5 +313,70 @@ describe('resolveArmoryEquipment paper doll', () => {
 		expect(result.stats.primary_stat).toBe(3200);
 		expect(result.stats.crit).toBe(1100);
 		expect(result.matchedSpecKey).toBe('MID1_Mage_Frost');
+	});
+});
+
+describe('fetchArmoryCharacter', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('shows a plain message when the server answers with an HTML error page', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('<!DOCTYPE html><html>error 1102</html>', { status: 503 }))
+		);
+		await expect(
+			fetchArmoryCharacter({ name: 'Testchar', realm: 'test-realm', region: 'eu' })
+		).rejects.toThrow('Could not load this character from Battle.net. Try again in a minute.');
+	});
+
+	it("passes on the server's own error message", async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				async () => new Response(JSON.stringify({ error: 'Character not found' }), { status: 404 })
+			)
+		);
+		await expect(
+			fetchArmoryCharacter({ name: 'Testchar', realm: 'test-realm', region: 'eu' })
+		).rejects.toThrow('Character not found');
+	});
+
+	it('rejects a success answer that is not a character', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('not json', { status: 200 }))
+		);
+		await expect(
+			fetchArmoryCharacter({ name: 'Testchar', realm: 'test-realm', region: 'eu' })
+		).rejects.toThrow(/Could not load this character/);
+	});
+});
+
+describe('resolveArmoryEquipment primary stat', () => {
+	it('resolves Item DB pieces with the matched spec primary stat only', () => {
+		const path = resolve(process.cwd(), 'static/gearing/item-db-v1.json');
+		const db = loadItemDbFromJson(JSON.parse(readFileSync(path, 'utf8')) as ItemDbJson);
+		const character = (activeSpec: string, characterClass: string): ArmoryCharacterResponse => ({
+			name: 'Test',
+			realm: 'Realm',
+			region: 'eu',
+			level: 90,
+			characterClass,
+			activeSpec,
+			notes: [],
+			// Shield 251150 carries Strength and Intellect.
+			equipped: [{ slot: 'OFF_HAND', itemId: 251150, bonusIds: [], itemLevel: 321, name: 'Shield' }]
+		});
+		const keys = ['MID2_Paladin_Protection', 'MID2_Shaman_Elemental'];
+		const prot = resolveArmoryEquipment(db, character('Protection', 'Paladin'), keys);
+		const ele = resolveArmoryEquipment(db, character('Elemental', 'Shaman'), keys);
+		expect(prot.matchedSpecKey).toBe('MID2_Paladin_Protection');
+		expect(ele.matchedSpecKey).toBe('MID2_Shaman_Elemental');
+		expect(prot.resolved[0]!.stats.primary_stat).toBeGreaterThan(0);
+		expect(ele.resolved[0]!.stats.primary_stat).toBeGreaterThan(
+			prot.resolved[0]!.stats.primary_stat
+		);
 	});
 });

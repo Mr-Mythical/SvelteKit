@@ -42,6 +42,7 @@
 	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 	import { rankLine } from '$lib/calculations/characterRanks';
+	import { MAX_TARGET_SCORE } from '$lib/calculations/calculatorState';
 	import { shortHash } from '$lib/calculations/shortHash';
 
 	import type { PageData } from './$types';
@@ -52,6 +53,8 @@
 	const profile = $derived(data.profile);
 	const armory = $derived(profile.data.armory);
 	const score = $derived(profile.data.score);
+	/** The score as the header shows it; goals and milestones go by this, so they never disagree with it. */
+	const shownScore = $derived(Math.round(score));
 	const runs = $derived(profile.data.runs);
 	const key = $derived(profile.key);
 
@@ -72,7 +75,7 @@
 		`https://raider.io/characters/${key.region}/${encodeURIComponent(key.realm)}/${encodeURIComponent(armory.name)}`
 	);
 
-	const milestone = $derived(nextMilestone(score));
+	const milestone = $derived(nextMilestone(shownScore));
 	const titleScore = (n: number) =>
 		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 	const plan = $derived.by(() => {
@@ -92,12 +95,16 @@
 	});
 
 	const history = $derived(profile.history);
+	const WEEK_MS = 7 * 86_400_000;
 	const pace = $derived.by(() => {
-		// Needs a few weeks of history before a pace means anything.
-		if (history.length < 3) return null;
+		if (history.length < 2) return null;
 		const first = history[0];
 		const last = history[history.length - 1];
-		const weeks = history.length - 1;
+		// Weeks that passed, not rows: a week is only stored when the character
+		// was looked up, so rows can be weeks apart.
+		const weeks = Math.round((Date.parse(last.weekStart) - Date.parse(first.weekStart)) / WEEK_MS);
+		// Needs a few weeks of history before a pace means anything.
+		if (!(weeks >= 2)) return null;
 		const perWeek = (last.score - first.score) / weeks;
 		if (perWeek <= 0) return null;
 		return { perWeek, weeksToMilestone: Math.ceil((milestone - score) / perWeek) };
@@ -190,36 +197,62 @@
 	let refreshing = $state(false);
 	const ageMs = $derived(now - new Date(profile.fetchedAt).getTime());
 	const canRefresh = $derived(ageMs >= data.refreshAfterMs);
+	const refreshMinutes = $derived(Math.round(data.refreshAfterMs / 60000));
 
 	// A stored copy that is due for a fetch comes as it is (`refreshDue`), so
 	// the page is there at once. The page then asks for the fetch itself, once
 	// for each character, and shows what comes back.
 	const characterId = $derived(memberKey(key));
 	let askedFor = '';
-	/** The character whose fetch has ended, and how. */
-	let settled = $state<{ id: string; failed: boolean } | null>(null);
+	/**
+	 * The character whose fetch has ended, and how. `gone` holds the server's
+	 * message when Battle.net answered that there is no such character (renamed,
+	 * moved or deleted), which is not Battle.net failing.
+	 */
+	let settled = $state<{ id: string; failed: boolean; gone: string | null } | null>(null);
 	const awaitingRefresh = $derived(profile.refreshDue && settled?.id !== characterId);
 	const refreshFailed = $derived(settled?.id === characterId && settled.failed);
+	const refreshGone = $derived(settled?.id === characterId ? settled.gone : null);
+	/** What the toolbar says after "Updated …": why the copy is as old as it is, or when it can be refreshed. */
+	const refreshNote = $derived(
+		refreshing
+			? 'checking Battle.net for changes'
+			: refreshGone
+				? `${refreshGone} This is the last saved copy.`
+				: profile.stale || refreshFailed
+					? 'Battle.net did not respond, so this is the last saved copy'
+					: !canRefresh
+						? `can be refreshed again ${refreshMinutes} minutes after an update`
+						: ''
+	);
 
 	async function refreshInBackground(id: string, path: string) {
 		refreshing = true;
 		let failed = true;
+		let gone: string | null = null;
 		try {
 			const response = await fetch(`${path}?/refresh`, {
 				method: 'POST',
 				body: new FormData(),
 				headers: { 'x-sveltekit-action': 'true' }
 			});
-			if (deserialize(await response.text()).type === 'success') {
+			const result = deserialize(await response.text());
+			if (result.type === 'success') {
 				await invalidateAll();
 				failed = false;
+			} else if (
+				result.type === 'failure' &&
+				result.status === 404 &&
+				typeof result.data?.message === 'string'
+			) {
+				gone = result.data.message;
 			}
 		} catch (error) {
 			logClientError('characterProfile', 'background refresh failed', error);
 		} finally {
 			refreshing = false;
 			now = Date.now();
-			settled = { id, failed };
+			settled = { id, failed, gone };
 		}
 	}
 
@@ -240,11 +273,14 @@
 		return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 	}
 
+	// A fixed locale and time zone: the server and every browser write the same
+	// date, so the text does not change when the page hydrates.
 	function shortDate(iso: string): string {
-		return new Date(iso).toLocaleDateString(undefined, {
+		return new Date(iso).toLocaleDateString('en-US', {
 			weekday: 'short',
 			day: 'numeric',
-			month: 'short'
+			month: 'short',
+			timeZone: 'UTC'
 		});
 	}
 
@@ -255,11 +291,17 @@
 	let gameData = $state.raw<LoadedGameData | null>(null);
 
 	const viewer = $derived(data.viewer);
-	let goalTarget = $state<number | null>(null);
-	const goalValue = $derived(goalTarget ?? viewer.goal?.targetScore ?? milestone);
+	/** What is typed in the goal box, as typed: an emptied box stays empty while editing. */
+	let goalText = $state<string | null>(null);
+	const goalValue = $derived(goalText ?? String(viewer.goal?.targetScore ?? milestone));
+	/** The range the server accepts, the same as the calculator's. */
+	const MIN_GOAL = 1;
 
 	/** Shared result handling for the small owner forms. */
-	function formResult(success: string | ((data: Record<string, unknown>) => string)) {
+	function formResult(
+		success: string | ((data: Record<string, unknown>) => string),
+		onSuccess?: () => void
+	) {
 		return () =>
 			async ({
 				result,
@@ -268,11 +310,18 @@
 				result: { type: string; data?: Record<string, unknown> };
 				update: (opts?: { reset?: boolean }) => Promise<void>;
 			}) => {
+				// An error (the server failed, or the request never got there) would
+				// swap the whole page for the error page: a toast says it instead.
+				if (result.type === 'error') {
+					toast.error("That didn't go through. Try again in a minute.");
+					return;
+				}
 				await update({ reset: false });
 				if (result.type === 'failure') {
 					const message = result.data?.message;
 					toast.error(typeof message === 'string' ? message : 'That did not work. Try again.');
 				} else if (result.type === 'success') {
+					onSuccess?.();
 					toast.success(typeof success === 'string' ? success : success(result.data ?? {}));
 				}
 			};
@@ -368,8 +417,7 @@
 		<div class="score-block">
 			<p class="score-label">Mythic+ score</p>
 			<p class="score tabular">
-				{#if profile.data.hasMythicPlus}<ScoreColor {score}>{score.toFixed(0)}</ScoreColor
-					>{:else}—{/if}
+				{#if profile.data.hasMythicPlus}<ScoreColor {score}>{shownScore}</ScoreColor>{:else}—{/if}
 			</p>
 			{#if profile.week}
 				<p class="week tabular" class:week--down={profile.week.gain < 0}>
@@ -394,9 +442,7 @@
 
 	<div class="toolbar">
 		<p class="updated">
-			Updated {ago(ageMs)}{#if refreshing}
-				{' '}· checking Battle.net for changes{:else if profile.stale || refreshFailed}
-				{' '}· Battle.net did not respond, so this is the last saved copy{/if}
+			Updated {ago(ageMs)}{refreshNote ? ` · ${refreshNote}` : ''}
 		</p>
 		<div class="actions">
 			<form
@@ -405,6 +451,12 @@
 				use:enhance={() => {
 					refreshing = true;
 					return async ({ result, update }) => {
+						if (result.type === 'error') {
+							// The request never got an answer: keep the page, say so.
+							refreshing = false;
+							toast.error('Could not refresh. Try again shortly.');
+							return;
+						}
 						await update();
 						refreshing = false;
 						now = Date.now();
@@ -423,7 +475,9 @@
 					type="submit"
 					class="btn btn-ghost"
 					disabled={!canRefresh || refreshing}
-					title={canRefresh ? 'Fetch the latest data' : 'Data is less than 5 minutes old'}
+					title={canRefresh
+						? 'Fetch the latest data'
+						: `Data is less than ${refreshMinutes} minutes old`}
 				>
 					<RefreshIcon class="h-4 w-4" />
 					{refreshing ? 'Refreshing…' : 'Refresh'}
@@ -459,7 +513,10 @@
 				class="owner-row"
 				method="POST"
 				action="?/setGoal"
-				use:enhance={formResult('Goal saved.')}
+				use:enhance={formResult(
+					(d) => (d.goalRemoved ? 'Goal removed.' : 'Goal saved.'),
+					() => (goalText = null)
+				)}
 			>
 				<span class="owner-label">Score goal</span>
 				<div class="owner-body">
@@ -469,8 +526,8 @@
 								><ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor
 								></strong
 							>
-							{#if score < viewer.goal.targetScore}
-								· {Math.ceil(viewer.goal.targetScore - score)} to go
+							{#if shownScore < viewer.goal.targetScore}
+								· {viewer.goal.targetScore - shownScore} to go
 							{:else}
 								· reached
 							{/if}
@@ -480,20 +537,18 @@
 						class="control control--short tabular"
 						type="number"
 						name="target"
-						min="100"
-						max="5000"
+						min={MIN_GOAL}
+						max={MAX_TARGET_SCORE}
 						step="1"
 						aria-label="Target score"
 						value={goalValue}
-						oninput={(e) => (goalTarget = Number(e.currentTarget.value))}
+						oninput={(e) => (goalText = e.currentTarget.value)}
 					/>
 					<button class="btn" type="submit">{viewer.goal ? 'Change' : 'Track goal'}</button>
 					{#if viewer.goal}
-						<button
-							class="btn btn-quiet"
-							type="submit"
-							formaction="?/removeGoal"
-							onclick={() => (goalTarget = null)}>Remove</button
+						<!-- Removing ignores the target box, so its checks do not apply. -->
+						<button class="btn btn-quiet" type="submit" formaction="?/removeGoal" formnovalidate
+							>Remove</button
 						>
 					{/if}
 				</div>
@@ -537,7 +592,7 @@
 						<span class="muted">
 							{viewer.hidden
 								? 'Hidden: only you can see this page.'
-								: 'Public: anyone with the link can see this page.'}
+								: 'Public: anyone can see this page, and it can appear in search and rankings.'}
 						</span>
 						<input type="hidden" name="hidden" value={viewer.hidden ? '0' : '1'} />
 						<button class="btn btn-quiet" type="submit"
@@ -604,7 +659,8 @@
 					{:else if farm?.kind === 'unavailable'}
 						<span class="muted">{farm.reason}</span>
 					{:else}
-						No season drop beats the current gear on the Hero track.
+						No season drop beats the current gear on the {farm?.kind === 'ok' ? farm.track : 'Hero'}
+						track.
 					{/if}
 				</p>
 			</li>
@@ -689,8 +745,8 @@
 									+{row.level}{#if row.upgrades === 0}
 										<span class="muted over-time">over time</span>
 									{:else if row.upgrades > 1}
-										<span class="chests" aria-label={`${row.upgrades} chests`}
-											>{'★'.repeat(row.upgrades)}</span
+										<span class="chests" aria-hidden="true">{'★'.repeat(row.upgrades)}</span><span
+											class="sr-only">, {row.upgrades} chests</span
 										>
 									{/if}
 								{/if}
@@ -749,7 +805,10 @@
 				{:else if farm?.kind === 'unavailable'}
 					<p class="muted">{farm.reason}</p>
 				{:else}
-					<p class="muted">No season drop beats the current gear on the Hero track.</p>
+					<p class="muted">
+						No season drop beats the current gear on the {farm?.kind === 'ok' ? farm.track : 'Hero'}
+						track.
+					</p>
 				{/if}
 			</div>
 
@@ -790,11 +849,14 @@
 		</div>
 
 		{#if viewer.owner}
-			<OwnerGearPlanner
-				{gameData}
-				character={armory as ArmoryCharacterResponse}
-				storageKey={memberKey(key)}
-			/>
+			<!-- One planner per character: its inputs are saved per character. -->
+			{#key characterId}
+				<OwnerGearPlanner
+					{gameData}
+					character={armory as ArmoryCharacterResponse}
+					storageKey={characterId}
+				/>
+			{/key}
 		{/if}
 	</section>
 
@@ -867,7 +929,7 @@
 							></span>
 							{mate.displayName}
 							<span class="chip-count tabular"
-								>{mate.runs.toLocaleString()} {mate.runs === 1 ? 'key' : 'keys'}</span
+								>{mate.runs.toLocaleString('en-US')} {mate.runs === 1 ? 'key' : 'keys'}</span
 							>
 						</a>
 					</li>

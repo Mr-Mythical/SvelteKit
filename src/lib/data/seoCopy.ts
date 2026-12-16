@@ -63,14 +63,14 @@ export const PAGE_SEO = {
 			'Every Mr. Mythical tool is free. Support the site on Patreon, connect your Patreon account here, and browse every page without ads.'
 	},
 	gearing: {
-		title: 'Farm Priority | Mr. Mythical',
+		title: 'Gearing: Farm Priority | Mr. Mythical',
 		description:
-			'Load Battle.net gear and rank Midnight Season 2 dungeon and raid loot immediately. Typical farm scans finish at once. Not a full sim.'
+			'Load your Battle.net gear and rank Midnight Season 2 dungeon and raid loot by DPS gain, in your browser in seconds. A fast estimate, not a full sim.'
 	},
 	addons: {
 		title: 'WoW Addons for Mythic+ & Gearing | Mr. Mythical',
 		description:
-			'Free WoW addons for Mythic+ tooltips, in-game /mrdps gearing, Raider.IO leaderboards, and gear checks on CurseForge and Wago.'
+			"Free WoW addons: Mythic+ keystone tooltips, in-game /mrdps gearing, your alts' score gradient, Raider.IO leaderboards on keystones, and group gear checks."
 	},
 	raid: {
 		title: 'Raid Log Visualizer | Mr. Mythical',
@@ -80,7 +80,7 @@ export const PAGE_SEO = {
 	raidBoss: {
 		title: 'Venomous Abyss Boss Guides | Mr. Mythical',
 		description:
-			"Heroic and Mythic Venomous Abyss boss guides with damage curves and death timing from public logs, including the live Ula'tek walkthrough."
+			"Heroic and Mythic Venomous Abyss boss guides, from Nek'zali to Ula'tek, with damage curves and death timing from public Warcraft Logs reports."
 	},
 	raidLog: {
 		title: 'Raid Log | Mr. Mythical',
@@ -90,7 +90,7 @@ export const PAGE_SEO = {
 	about: {
 		title: 'About Mr. Mythical | Mythic+ & Raid Tools',
 		description:
-			'Who builds Mr. Mythical: Mythic+ calculator, Battle.net farm priority, raid logs, boss profiles, and WoW addons.'
+			'Who builds Mr. Mythical: Mythic+ score and team planning, character and guild lookups, Gradient Grinder, farm priority, raid logs, boss guides and WoW addons.'
 	},
 	privacy: {
 		title: 'Privacy Policy | Mr. Mythical',
@@ -121,7 +121,8 @@ export const SCORE_LANDINGS = [1500, 2000, 2500, 3000, 3400] as const;
 export function scoreLandingSeo(score: number): { title: string; description: string } {
 	return {
 		title: `${score} Mythic+ Rating | Mr. Mythical`,
-		description: `See which keystone levels add up to a ${score} Mythic+ rating in every dungeon. Import your character to see what is left, and share the plan.`
+		// No article before the score: "a 800" and "an 800" are both wrong for some scores.
+		description: `See which keystone levels reach a Mythic+ rating of ${score} in every dungeon. Import your character to see what is left, and share the plan.`
 	};
 }
 
@@ -171,7 +172,17 @@ export function characterSeoDescription(c: {
 }): string {
 	const who = `${c.name}, ${c.spec} on ${c.realm} (${c.region.toUpperCase()})`;
 	if (c.score === null) {
-		return `${who}: Mythic+ plan, gear upgrades to farm, missing enchants and gems, and raid progress on one page.`;
+		// A long name, spec and realm leave less room, so the list of what the
+		// page shows gets shorter until it fits.
+		const tails = [
+			': Mythic+ plan, gear upgrades to farm, missing enchants and gems, and raid progress on one page.',
+			': Mythic+ plan, gear to farm, missing enchants and raid progress.',
+			': Mythic+ plan, gear to farm and raid progress.'
+		];
+		return (
+			tails.map((tail) => `${who}${tail}`).find((text) => text.length <= DESCRIPTION_MAX) ??
+			`${who}${tails[tails.length - 1]}`
+		);
 	}
 	const next = c.next
 		? ` Next: ${c.next.dungeon} +${c.next.level} for +${c.next.gain.toFixed(0)} score.`
@@ -210,7 +221,7 @@ export function allGuildsSeo(
 		description:
 			page <= 1
 				? "Guilds with a Mythic+ leaderboard on Mr. Mythical, most recently viewed first. Open one for every max-level member's score and this week's gains."
-				: `Guilds with a Mythic+ leaderboard on Mr. Mythical, most recently viewed first (page ${page} of ${pages}). Open one for every member's score and this week's gains.`
+				: `Guilds with a Mythic+ leaderboard on Mr. Mythical, most recently viewed first (page ${page} of ${pages}). Open one for every max-level member's score and weekly gains.`
 	};
 }
 
@@ -223,11 +234,17 @@ export function characterGradientSeo(c: {
 	characters: number;
 }): { title: string; description: string } {
 	const lighting =
-		c.characters === 1
+		c.characters <= 1
 			? 'one character lights'
 			: `${c.characters} characters on ${c.name}'s account light`;
+	// Like characterSeoTitle: the brand goes first, then the realm, when the
+	// name and realm leave no room for them.
+	const withRealm = `${c.name}'s Mythic+ gradient (${c.realm} ${c.region.toUpperCase()})`;
+	const title =
+		[`${withRealm} | Mr. Mythical`, withRealm].find((text) => text.length <= TITLE_MAX) ??
+		`${c.name}'s Mythic+ gradient`;
 	return {
-		title: `${c.name}'s Mythic+ gradient (${c.realm} ${c.region.toUpperCase()}) | Mr. Mythical`,
+		title,
 		description: `The gradient ${lighting} on Raider.IO's score colours. See it, then build your own with Gradient Grinder.`
 	};
 }

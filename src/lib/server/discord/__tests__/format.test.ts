@@ -14,6 +14,7 @@ import {
 import type { GoalPlan } from '$lib/calculations/goalPlan';
 import type { TitleOutlook } from '$lib/calculations/titleCutoff';
 import type { WeekSummary, WeekTopRun } from '$lib/server/weekSummary';
+import { dungeonCount } from '$lib/types/dungeons';
 
 const plan: GoalPlan = {
 	steps: [
@@ -51,6 +52,7 @@ describe('formatScoreBreakdown', () => {
 		]);
 		expect(text).toContain('5 × **+13**, 3 × **+12**');
 		expect(text).toContain('/rating-calculator?score=3000');
+		expect(text).toContain(`across the ${dungeonCount} dungeons.`);
 	});
 });
 
@@ -81,6 +83,25 @@ describe('formatGoalLine', () => {
 	it('says so when runs are unavailable', () => {
 		expect(formatGoalLine({ ...goal, plan: null })).toContain('Runs unavailable');
 	});
+
+	it('never shows a score that rounds up to an unreached target', () => {
+		expect(formatGoalLine({ ...goal, score: 2999.6, gain: null })).toContain(
+			'2999 → 3000 (1 to go)'
+		);
+	});
+
+	it('leaves out a gain that would show as +0', () => {
+		expect(formatGoalLine({ ...goal, gain: 0.3 })).not.toContain('last week');
+		expect(formatGoalLine({ ...goal, gain: 0.6 })).toContain('+1 last week');
+	});
+
+	it("uses the realm's proper name when given, else one made from the slug", () => {
+		expect(formatGoalLine({ ...goal, realm: 'kelthuzad', realmName: "Kel'Thuzad" })).toContain(
+			"· Kel'Thuzad EU:"
+		);
+		expect(formatGoalLine({ ...goal, realm: 'azjol-nerub' })).toContain('· Azjol Nerub EU:');
+		expect(formatGoalLine({ ...goal, realmName: '<@&1> Realm' })).not.toContain('@');
+	});
 });
 
 describe('formatGoalDigest', () => {
@@ -89,6 +110,15 @@ describe('formatGoalDigest', () => {
 		const text = formatGoalDigest('Intro', Array(12).fill(long), 'Footer');
 		expect(text.length).toBeLessThanOrEqual(2000);
 		expect(text.endsWith('Footer')).toBe(true);
+		// Every goal dropped to fit is counted.
+		const shown = text.split('\n\n').filter((part) => part.startsWith('**')).length;
+		expect(text).toContain(`And ${12 - shown} more goals on the site.`);
+	});
+
+	it('names goals the digest left out', () => {
+		const text = formatGoalDigest('Intro', [goal], 'Footer', 1);
+		expect(text).toBe(`Intro\n\n${formatGoalLine(goal)}\n\nAnd 1 more goal on the site.\n\nFooter`);
+		expect(formatGoalDigest('Intro', [goal], 'Footer')).not.toContain('more goal');
 	});
 });
 
@@ -118,6 +148,15 @@ describe('formatGuildWeekly', () => {
 		expect(text.endsWith('<https://mrmythical.com/guild/eu/tarren-mill/pugs-anonymous>')).toBe(
 			true
 		);
+	});
+
+	it('leaves out gains that would show as +0', () => {
+		const text = formatGuildWeekly({
+			...week,
+			gainers: [{ displayName: 'Mossbeard', weekGain: 0.3, score: 2400 }]
+		});
+		expect(text).not.toContain('Mossbeard');
+		expect(text).toContain('No score gained that week.');
 	});
 
 	it('says so when nobody gained, and strips markup from names', () => {

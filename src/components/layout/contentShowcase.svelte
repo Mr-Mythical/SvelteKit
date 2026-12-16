@@ -1,83 +1,98 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Pause from '@lucide/svelte/icons/pause';
+	import Play from '@lucide/svelte/icons/play';
 
 	interface Content {
 		src: string;
-		alt: string;
 		variant: string;
 	}
 
+	/** RestedXP affiliate banners. Each says the same thing over different artwork. */
 	const content: Content[] = [
-		{
-			src: '/assets/content-default.png',
-			alt: 'Gaming Guide - Level Faster',
-			variant: 'default'
-		},
-		{
-			src: '/assets/content-classic.png',
-			alt: 'Gaming Guide - Classic Content',
-			variant: 'classic'
-		},
-		{
-			src: '/assets/content-hardcore.png',
-			alt: 'Gaming Guide - Hardcore Mode',
-			variant: 'hardcore'
-		},
-		{
-			src: '/assets/content-expansion.png',
-			alt: 'Gaming Guide - Latest Expansion',
-			variant: 'expansion'
-		},
-		{
-			src: '/assets/content-pandaria.png',
-			alt: 'Gaming Guide - Adventure Content',
-			variant: 'adventure'
-		}
+		{ src: '/assets/content-default.png', variant: 'default' },
+		{ src: '/assets/content-classic.png', variant: 'classic' },
+		{ src: '/assets/content-hardcore.png', variant: 'hardcore' },
+		{ src: '/assets/content-expansion.png', variant: 'expansion' },
+		{ src: '/assets/content-pandaria.png', variant: 'adventure' }
 	];
 
+	/** What the banner image says, for screen readers. */
+	const AD_ALT = 'RXP premium guides: level ultra-fast. Claim 10% off now!';
+	const ROTATE_MS = 15_000;
+
 	let currentIndex = $state(0);
-	let containerElement: HTMLElement | undefined = $state();
 	let mounted = $state(false);
 	let adBlocked = $state(false);
 	let showPatreon = $state(false);
 	let rotationCount = 0;
+	// The banner only moves on while nobody is reading or using it (WCAG 2.2.2).
+	let hovered = $state(false);
+	let focusWithin = $state(false);
+	let userPaused = $state(false);
+	let reducedMotion = $state(false);
 
-	let currentContent = $derived(content[currentIndex] || content[0]);
+	let currentContent = $derived(content[currentIndex] ?? content[0]);
+	/** With an ad blocker only the Patreon panel shows, so there is nothing to rotate. */
+	const canRotate = $derived(mounted && !adBlocked && !reducedMotion);
+	const rotating = $derived(canRotate && !userPaused && !hovered && !focusWithin);
 
 	onMount(() => {
 		mounted = true;
+		reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 		// Detect ad blockers by checking if typical ad-class elements are hidden
 		const testAd = document.createElement('div');
 		testAd.className = 'ad ads advertisement banner-ad';
 		testAd.style.cssText = 'height:1px;width:1px;position:absolute;left:-9999px;';
 		document.body.appendChild(testAd);
-		setTimeout(() => {
+		const timer = setTimeout(() => {
 			const isBlocked = testAd.offsetHeight === 0 || testAd.offsetParent === null;
 			adBlocked = isBlocked;
-			document.body.removeChild(testAd);
+			if (isBlocked) showPatreon = true;
+			testAd.remove();
 		}, 100);
+		return () => {
+			clearTimeout(timer);
+			testAd.remove();
+		};
+	});
 
+	$effect(() => {
+		if (!rotating) return;
+		// Re-run when the banner changes, so picking one starts a fresh wait.
+		void currentIndex;
+		void showPatreon;
 		const interval = setInterval(() => {
 			currentIndex = (currentIndex + 1) % content.length;
 			rotationCount += 1;
 			// Every 2nd rotation, surface Patreon even when not blocked
 			showPatreon = adBlocked || rotationCount % 2 === 0;
-		}, 15000);
-
+		}, ROTATE_MS);
 		return () => clearInterval(interval);
 	});
 
 	function changeContent(index: number) {
 		currentIndex = index;
+		showPatreon = false;
+	}
+
+	function onFocusOut(event: FocusEvent) {
+		const to = event.relatedTarget as Node | null;
+		if (!to || !(event.currentTarget as HTMLElement).contains(to)) focusWithin = false;
 	}
 </script>
 
 <!-- Content Showcase -->
+<!-- The pointer and focus handlers only pause the rotation; they are not controls. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <section
-	class="mt-6 flex w-full items-center justify-center"
+	class="mt-6 flex w-full flex-col items-center justify-center"
 	data-content-type="showcase"
-	bind:this={containerElement}
+	onmouseenter={() => (hovered = true)}
+	onmouseleave={() => (hovered = false)}
+	onfocusin={() => (focusWithin = true)}
+	onfocusout={onFocusOut}
 >
 	{#if adBlocked || showPatreon}
 		<!-- Patreon fallback / rotation -->
@@ -118,13 +133,13 @@
 			<a
 				href="https://shop.restedxp.com/ref/Braunerr/"
 				target="_blank"
-				rel="noopener noreferrer"
+				rel="sponsored noopener noreferrer"
 				class="block h-full transition-transform hover:scale-105"
-				aria-label={`${currentContent?.alt || content[0].alt} - Click to visit gaming guide`}
+				aria-label="Ad: RestedXP levelling guides, 10% off (affiliate link, opens in a new tab)"
 			>
 				<img
-					src={currentContent?.src || content[0].src}
-					alt={currentContent?.alt || content[0].alt}
+					src={currentContent.src}
+					alt={AD_ALT}
 					width="728"
 					height="90"
 					loading="eager"
@@ -132,23 +147,50 @@
 					style="aspect-ratio: 728/90;"
 				/>
 			</a>
-
-			<!-- Content indicators - only show when mounted to avoid hydration issues -->
-			{#if mounted}
-				<div class="absolute bottom-2 left-1/2 flex -translate-x-1/2 space-x-1">
-					{#each content as _, index}
-						<button
-							class="h-2 w-2 rounded-full transition-all duration-200 {index === currentIndex
-								? 'bg-white'
-								: 'bg-white/50 hover:bg-white/75'}"
-							onclick={() => changeContent(index)}
-							aria-label={`Show content ${index + 1}`}
-						></button>
-					{/each}
-				</div>
-			{/if}
+			<span
+				class="pointer-events-none absolute top-0 left-0 rounded-br-md bg-black/70 px-1.5 text-[10px] leading-4 font-semibold tracking-wide text-white uppercase"
+				aria-hidden="true">Ad</span
+			>
 		</div>
 	{/if}
+
+	<!-- Always the same height, so the controls appearing after load never move the page. -->
+	<div class="flex h-6 w-full max-w-[728px] items-center justify-center gap-1">
+		{#if mounted && !adBlocked}
+			<div class="flex" role="group" aria-label="Choose a banner">
+				{#each content as item, index (item.variant)}
+					{@const shown = !showPatreon && index === currentIndex}
+					<button
+						type="button"
+						class="group focus-visible:outline-ring grid h-6 w-6 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+						onclick={() => changeContent(index)}
+						aria-current={shown ? 'true' : undefined}
+						aria-label={`Show RestedXP ad ${index + 1} of ${content.length}`}
+					>
+						<span
+							class="block h-2 w-2 rounded-full motion-safe:transition-colors {shown
+								? 'bg-link'
+								: 'bg-muted-foreground/40 group-hover:bg-muted-foreground/70'}"
+						></span>
+					</button>
+				{/each}
+			</div>
+			{#if canRotate}
+				<button
+					type="button"
+					class="text-muted-foreground hover:text-foreground focus-visible:outline-ring grid h-6 w-6 place-items-center rounded focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+					onclick={() => (userPaused = !userPaused)}
+					aria-label={userPaused ? 'Start rotating the banner' : 'Stop rotating the banner'}
+				>
+					{#if userPaused}
+						<Play size={12} aria-hidden="true" />
+					{:else}
+						<Pause size={12} aria-hidden="true" />
+					{/if}
+				</button>
+			{/if}
+		{/if}
+	</div>
 </section>
 
 <style>

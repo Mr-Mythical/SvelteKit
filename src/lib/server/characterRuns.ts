@@ -6,10 +6,13 @@
  */
 import type { BestRun } from '$lib/calculations/goalPlan';
 import type { RunsCopy } from '$lib/calculations/scoreWeeks';
+import { isTitleRegion } from '$lib/calculations/titleCutoff';
+import { realmSlug } from '$lib/realm';
 import { getStoredRuns, saveCharacterLookups } from '$lib/db/characterLookups';
 import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
 import { getUserDb } from '$lib/db/userDb';
 import { blizzardReader } from './leaderboards';
+import { logServerError } from './logger';
 import {
 	currentSeason,
 	lookupSeasonProfile,
@@ -25,9 +28,8 @@ export interface CharacterRuns {
 	runs: BestRun[];
 }
 
-export function realmSlug(realm: string): string {
-	return realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
-}
+// Kept here for the modules that already import it from this file.
+export { realmSlug };
 
 export interface SeasonCheck {
 	season: CurrentSeason | null;
@@ -35,14 +37,12 @@ export interface SeasonCheck {
 }
 
 /** The current season's profile of a character; `error` when Battle.net fails. */
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
-
 export async function lookupCharacterSeason(
 	region: string,
 	realm: string,
 	name: string
 ): Promise<SeasonCheck> {
-	if (!REGIONS.has(region)) return { season: null, result: { status: 'none' } };
+	if (!isTitleRegion(region)) return { season: null, result: { status: 'none' } };
 	let season: CurrentSeason | null;
 	try {
 		season = await currentSeason(region, blizzardReader(region, 'dynamic'));
@@ -75,7 +75,7 @@ export async function lookupCharacterSummary(
 	realm: string,
 	name: string
 ): Promise<CharacterSummary | null> {
-	if (!REGIONS.has(region)) return null;
+	if (!isTitleRegion(region)) return null;
 	const realmPart = encodeURIComponent(realmSlug(realm));
 	const namePart = encodeURIComponent(name.trim().toLowerCase());
 	const read = blizzardReader(region, 'profile');
@@ -103,20 +103,42 @@ export function runsFromProfile(profile: SeasonProfile, fallbackName: string): C
 }
 
 /**
- * A character's score and best runs this season. A character with no runs
+ * A character's score and best runs this season, telling apart a character
+ * Battle.net does not have (`none`) from a Battle.net failure (`error`), so a
+ * caller can say "try again" instead of "not found". A character with no runs
  * this season (every character, early in a season) has score 0 and no runs.
- * Null when there is no such character or Battle.net is unavailable.
+ */
+export async function lookupCharacterRuns(
+	region: string,
+	realm: string,
+	name: string
+): Promise<{ status: 'ok'; character: CharacterRuns } | { status: 'none' } | { status: 'error' }> {
+	const { result } = await lookupCharacterSeason(region, realm, name);
+	if (result.status === 'ok') {
+		return { status: 'ok', character: runsFromProfile(result.profile, name.trim()) };
+	}
+	if (result.status === 'error') return { status: 'error' };
+	let summary: CharacterSummary | null;
+	try {
+		summary = await lookupCharacterSummary(region, realm, name);
+	} catch {
+		return { status: 'error' };
+	}
+	if (!summary) return { status: 'none' };
+	return { status: 'ok', character: runsFromProfile(emptyProfile(summary), name.trim()) };
+}
+
+/**
+ * Like lookupCharacterRuns, for callers that treat both kinds of miss alike:
+ * null when there is no such character or Battle.net is unavailable.
  */
 export async function fetchCharacterRuns(
 	region: string,
 	realm: string,
 	name: string
 ): Promise<CharacterRuns | null> {
-	const { result } = await lookupCharacterSeason(region, realm, name);
-	if (result.status === 'ok') return runsFromProfile(result.profile, name.trim());
-	if (result.status === 'error') return null;
-	const summary = await lookupCharacterSummary(region, realm, name).catch(() => null);
-	return summary ? runsFromProfile(emptyProfile(summary), name.trim()) : null;
+	const found = await lookupCharacterRuns(region, realm, name);
+	return found.status === 'ok' ? found.character : null;
 }
 
 /** The newer of two stored copies of a character's runs. */
@@ -180,7 +202,7 @@ export async function checkCharacter(
 			{ seasonStart: season?.startsAt ?? null, db }
 		);
 	} catch (error) {
-		console.error('[characterRuns] could not store the lookup:', error);
+		logServerError('characterRuns', 'could not store the lookup', error);
 	}
 	return profile ? result : { status: 'ok', profile: emptyProfile(summary!) };
 }

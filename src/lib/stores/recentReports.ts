@@ -1,97 +1,58 @@
 /**
- * Composition layer for the recent-reports store.
+ * The recent-reports list: the API for a signed-in player, with the
+ * browser's localStorage only as a fallback while the API is down. The
+ * policy (401, other refusals, outages, which answer wins) lives in
+ * `recentStore.ts`, shared with the recent-characters list.
  *
- * Mirrors `recentCharacters.ts`: API backend first, fall back to localStorage
- * only when the API is *unavailable* (network/5xx). 401 means anonymous and
- * we deliberately don't mirror so the user doesn't accidentally persist.
- *
- * The `source` store signals which backend supplied the current data so the
- * UI can flag a degraded state (e.g. "(offline)" indicator) instead of
- * silently swapping data sources.
+ * `source` says which backend the list on screen came from ('local-storage'
+ * means an offline copy). `clear()` empties the list and removes the local
+ * copy; call it on sign-out.
  */
-import { writable } from 'svelte/store';
-import { browser } from '$app/environment';
+import { RECENT_REPORTS_MAX } from '$lib/recentLimits';
 import {
-	apiRecentReportsBackend,
-	localStorageRecentReportsBackend,
-	type RecentReport
-} from './recentReportsBackends';
+	apiRecentBackend,
+	createRecentStore,
+	localStorageRecentBackend,
+	type RecentSource
+} from './recentStore';
 
-export type { RecentReport };
+export interface RecentReport {
+	code: string;
+	timestamp: number;
+	title: string;
+	guild?: { name: string };
+	owner: { name: string };
+}
 
-export type RecentReportsSource = 'api' | 'local-storage' | null;
+export type RecentReportsSource = RecentSource;
 
 function createRecentReportsStore() {
-	const { subscribe, set } = writable<RecentReport[]>([]);
-	const { subscribe: subscribeLoading, set: setLoading } = writable<boolean>(false);
-	const { subscribe: subscribeSource, set: setSource } = writable<RecentReportsSource>(null);
+	const store = createRecentStore<RecentReport>(
+		apiRecentBackend<RecentReport>('/api/recent-reports', 'recentReports/api'),
+		localStorageRecentBackend<RecentReport>({
+			key: 'recentReports',
+			max: RECENT_REPORTS_MAX,
+			identity: (report) => report.code,
+			scope: 'recentReports/localStorage'
+		})
+	);
 
-	async function loadFromApiOrFallback() {
-		const apiReports = await apiRecentReportsBackend.load();
-		if (apiReports) {
-			set(apiReports);
-			setSource('api');
-			return;
-		}
-		const localReports = await localStorageRecentReportsBackend.load();
-		if (localReports) {
-			set(localReports);
-			setSource('local-storage');
-		}
-	}
-
-	async function init() {
-		if (!browser) return;
-		setLoading(true);
-		try {
-			await loadFromApiOrFallback();
-		} finally {
-			setLoading(false);
-		}
-	}
-
-	async function addReport(
+	function addReport(
 		code: string,
 		title: string,
 		guild: { name: string } | undefined,
 		owner: { name: string }
-	) {
-		if (!browser) return;
-		const report: RecentReport = { code, timestamp: Date.now(), title, guild, owner };
-		setLoading(true);
-		try {
-			const apiResult = await apiRecentReportsBackend.add(report);
-
-			if (apiResult.status === 'ok') {
-				await loadFromApiOrFallback();
-				return;
-			}
-
-			if (apiResult.status === 'unauthorized') {
-				// Anonymous user: don't mirror to localStorage.
-				return;
-			}
-
-			const localResult = await localStorageRecentReportsBackend.add(report);
-			if (localResult.status === 'ok' && localResult.reports) {
-				set(localResult.reports);
-				setSource('local-storage');
-			}
-		} finally {
-			setLoading(false);
-		}
+	): Promise<void> {
+		return store.add({ code, timestamp: Date.now(), title, guild, owner });
 	}
 
 	return {
-		subscribe,
-		loading: { subscribe: subscribeLoading },
-		source: { subscribe: subscribeSource },
-		init,
+		subscribe: store.subscribe,
+		loading: store.loading,
+		source: store.source,
+		init: store.init,
 		addReport,
-		clear: () => {
-			set([]);
-			setSource(null);
-		}
+		clear: store.clear
 	};
 }
 

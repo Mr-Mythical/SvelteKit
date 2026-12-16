@@ -2,10 +2,11 @@
 	/**
 	 * The season title cutoff (top 0.1%) by day, with the projection as a dashed
 	 * line. Drawn in pixels at the figure's width so text stays readable on
-	 * phones. Pointer and arrow keys read any day; the table below repeats the
-	 * numbers week by week.
+	 * phones. Pointer (a tap on a phone) and arrow keys read any day; the table
+	 * below repeats the numbers week by week.
 	 */
 	import type { CutoffPoint } from '$lib/calculations/titleCutoff';
+	import { longDate, monthName, shortDate } from '$lib/ui/dates';
 
 	interface Props {
 		history: CutoffPoint[];
@@ -48,6 +49,8 @@
 	});
 
 	const domain = $derived.by(() => {
+		// Math.min of nothing is Infinity, which would break every position below.
+		if (points.length === 0) return { start: 0, stop: DAY };
 		const times = points.map((p) => p.at);
 		const start = Math.min(...times);
 		const stop = Math.max(...times);
@@ -56,6 +59,8 @@
 
 	/** Clean steps so the axis reads 3,000 / 3,500 / 4,000, never 3,137. */
 	const scale = $derived.by(() => {
+		// With no points the tick loop below would run from Infinity forever.
+		if (points.length === 0) return { min: 0, max: 1, ticks: [] as number[] };
 		const scores = points.map((p) => p.score);
 		const low = Math.min(...scores);
 		const high = Math.max(...scores);
@@ -84,15 +89,6 @@
 			.join('')
 	);
 
-	const shortDate = (at: number) =>
-		new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-	const longDate = (at: number) =>
-		new Date(at).toLocaleDateString('en-US', {
-			weekday: 'short',
-			month: 'short',
-			day: 'numeric',
-			timeZone: 'UTC'
-		});
 	const scoreText = (score: number) =>
 		score.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 
@@ -105,7 +101,7 @@
 		while (cursor <= stop) {
 			months.push({
 				at: cursor,
-				text: new Date(cursor).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+				text: monthName(cursor)
 			});
 			const c = new Date(cursor);
 			cursor = Date.UTC(c.getUTCFullYear(), c.getUTCMonth() + 1, 1);
@@ -154,12 +150,24 @@
 		return best;
 	}
 
-	function onPointerMove(event: PointerEvent) {
+	/** Reads the day under the pointer. */
+	function pick(event: PointerEvent) {
+		if (points.length === 0) return;
 		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		if (box.width <= 0) return;
 		active = nearest(((event.clientX - box.left) / box.width) * width);
 	}
 
+	/**
+	 * A mouse leaving the chart clears the reading. A finger lifting also sends
+	 * pointerleave, but then the tapped day should stay until blur or Escape.
+	 */
+	function onPointerLeave(event: PointerEvent) {
+		if (event.pointerType !== 'touch') active = null;
+	}
+
 	function onKeydown(event: KeyboardEvent) {
+		if (points.length === 0) return;
 		const lastIndex = points.length - 1;
 		const current = active ?? lastIndex;
 		const moves: Record<string, number> = {
@@ -195,7 +203,7 @@
 		return { px, py: y(hovered.score), flip: px > width / 2 };
 	});
 
-	/** One row a week, newest first, ending with the projection. */
+	/** The projection first, then one row a week, newest first. */
 	const rows = $derived.by(() => {
 		const weekly: Point[] = [];
 		for (let i = actual.length - 1; i >= 0; i -= 7) weekly.push(actual[i]);
@@ -204,107 +212,112 @@
 </script>
 
 <figure class="chart" bind:clientWidth={width}>
-	<p class="sr-only" id={`${summaryId}-summary`}>{summary}</p>
-	<div
-		class="plot"
-		role="slider"
-		tabindex="0"
-		aria-label={label}
-		aria-describedby={`${summaryId}-summary`}
-		aria-valuemin={0}
-		aria-valuemax={Math.max(0, points.length - 1)}
-		aria-valuenow={active ?? Math.max(0, points.length - 1)}
-		aria-valuetext={valueText}
-		onpointermove={onPointerMove}
-		onpointerleave={() => (active = null)}
-		onkeydown={onKeydown}
-		onfocus={() => (active = active ?? points.length - 1)}
-		onblur={() => (active = null)}
-	>
-		<svg viewBox={`0 0 ${width} ${H}`} {width} height={H} aria-hidden="true">
-			{#each scale.ticks as tick (tick)}
-				<line class="grid" x1={plot.left} x2={plot.right} y1={y(tick)} y2={y(tick)} />
-				<text class="axis" x={plot.left - 8} y={y(tick) + 4} text-anchor="end"
-					>{tick.toLocaleString('en-US')}</text
-				>
-			{/each}
-			{#each xTicks as tick (tick.at)}
-				<text class="axis" x={x(tick.at)} y={H - 8} text-anchor="middle">{tick.text}</text>
-			{/each}
-
-			<path class="line" d={line} />
-			{#if last && end && end.projected}
-				<line
-					class="projection"
-					x1={x(last.at)}
-					y1={y(last.score)}
-					x2={x(end.at)}
-					y2={y(end.score)}
-				/>
-				<circle class="dot dot-open" cx={x(end.at)} cy={y(end.score)} r="4" />
-				<text class="value" x={x(end.at) + 10} y={y(end.score) - 2}>{scoreText(end.score)}</text>
-				<text class="axis" x={x(end.at) + 10} y={y(end.score) + 13}>projected</text>
-			{/if}
-			{#if last}
-				<circle class="dot" cx={x(last.at)} cy={y(last.score)} r="4.5" />
-				{#if end?.projected}
-					<text class="value" x={x(last.at) - 8} y={y(last.score) - 12} text-anchor="end"
-						>{scoreText(last.score)}</text
-					>
-				{:else}
-					<text class="value" x={x(last.at) + 10} y={y(last.score) + 4}
-						>{scoreText(last.score)}</text
-					>
-				{/if}
-			{/if}
-
-			{#if hovered && tip}
-				<line class="crosshair" x1={tip.px} x2={tip.px} y1={plot.top - 8} y2={plot.bottom} />
-				<circle
-					class={hovered.projected ? 'dot dot-open' : 'dot'}
-					cx={tip.px}
-					cy={tip.py}
-					r="4.5"
-				/>
-			{/if}
-		</svg>
-	</div>
-
-	{#if hovered && tip}
+	{#if points.length === 0}
+		<p class="empty">{label}: no numbers yet.</p>
+	{:else}
+		<p class="sr-only" id={`${summaryId}-summary`}>{summary}</p>
 		<div
-			class="tip"
-			class:flip={tip.flip}
-			style={`left: ${tip.px}px; top: ${Math.max(0, tip.py - 28)}px;`}
-			aria-hidden="true"
+			class="plot"
+			role="slider"
+			tabindex="0"
+			aria-label={label}
+			aria-describedby={`${summaryId}-summary`}
+			aria-valuemin={0}
+			aria-valuemax={Math.max(0, points.length - 1)}
+			aria-valuenow={active ?? Math.max(0, points.length - 1)}
+			aria-valuetext={valueText}
+			onpointerdown={pick}
+			onpointermove={pick}
+			onpointerleave={onPointerLeave}
+			onkeydown={onKeydown}
+			onfocus={() => (active = active ?? points.length - 1)}
+			onblur={() => (active = null)}
 		>
-			<strong>{scoreText(hovered.score)}</strong>
-			<span>
-				{longDate(hovered.at)}{hovered.projected
-					? ' · projected'
-					: hovered.players
-						? ` · ${hovered.players.toLocaleString('en-US')} players`
-						: ''}
-			</span>
-		</div>
-	{/if}
-
-	<details class="table-view">
-		<summary>Show the numbers</summary>
-		<table>
-			<thead>
-				<tr><th scope="col">Date</th><th scope="col">Cutoff</th><th scope="col">Players</th></tr>
-			</thead>
-			<tbody>
-				{#each rows as row (row.at)}
-					<tr>
-						<td>{longDate(row.at)}{row.projected ? ' (projected)' : ''}</td>
-						<td>{scoreText(row.score)}</td>
-						<td>{row.players === null ? '' : row.players.toLocaleString('en-US')}</td>
-					</tr>
+			<svg viewBox={`0 0 ${width} ${H}`} {width} height={H} aria-hidden="true">
+				{#each scale.ticks as tick (tick)}
+					<line class="grid" x1={plot.left} x2={plot.right} y1={y(tick)} y2={y(tick)} />
+					<text class="axis" x={plot.left - 8} y={y(tick) + 4} text-anchor="end"
+						>{tick.toLocaleString('en-US')}</text
+					>
 				{/each}
-			</tbody>
-		</table>
-	</details>
+				{#each xTicks as tick (tick.at)}
+					<text class="axis" x={x(tick.at)} y={H - 8} text-anchor="middle">{tick.text}</text>
+				{/each}
+
+				<path class="line" d={line} />
+				{#if last && end && end.projected}
+					<line
+						class="projection"
+						x1={x(last.at)}
+						y1={y(last.score)}
+						x2={x(end.at)}
+						y2={y(end.score)}
+					/>
+					<circle class="dot dot-open" cx={x(end.at)} cy={y(end.score)} r="4" />
+					<text class="value" x={x(end.at) + 10} y={y(end.score) - 2}>{scoreText(end.score)}</text>
+					<text class="axis" x={x(end.at) + 10} y={y(end.score) + 13}>projected</text>
+				{/if}
+				{#if last}
+					<circle class="dot" cx={x(last.at)} cy={y(last.score)} r="4.5" />
+					{#if end?.projected}
+						<text class="value" x={x(last.at) - 8} y={y(last.score) - 12} text-anchor="end"
+							>{scoreText(last.score)}</text
+						>
+					{:else}
+						<text class="value" x={x(last.at) + 10} y={y(last.score) + 4}
+							>{scoreText(last.score)}</text
+						>
+					{/if}
+				{/if}
+
+				{#if hovered && tip}
+					<line class="crosshair" x1={tip.px} x2={tip.px} y1={plot.top - 8} y2={plot.bottom} />
+					<circle
+						class={hovered.projected ? 'dot dot-open' : 'dot'}
+						cx={tip.px}
+						cy={tip.py}
+						r="4.5"
+					/>
+				{/if}
+			</svg>
+		</div>
+
+		{#if hovered && tip}
+			<div
+				class="tip"
+				class:flip={tip.flip}
+				style={`left: ${tip.px}px; top: ${Math.max(0, tip.py - 28)}px;`}
+				aria-hidden="true"
+			>
+				<strong>{scoreText(hovered.score)}</strong>
+				<span>
+					{longDate(hovered.at)}{hovered.projected
+						? ' · projected'
+						: hovered.players
+							? ` · ${hovered.players.toLocaleString('en-US')} players`
+							: ''}
+				</span>
+			</div>
+		{/if}
+
+		<details class="table-view">
+			<summary>Show the numbers</summary>
+			<table>
+				<thead>
+					<tr><th scope="col">Date</th><th scope="col">Cutoff</th><th scope="col">Players</th></tr>
+				</thead>
+				<tbody>
+					{#each rows as row (row.at)}
+						<tr>
+							<td>{longDate(row.at)}{row.projected ? ' (projected)' : ''}</td>
+							<td>{scoreText(row.score)}</td>
+							<td>{row.players === null ? '' : row.players.toLocaleString('en-US')}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</details>
+	{/if}
 </figure>
 
 <style>
@@ -330,6 +343,13 @@
 		max-width: 100%;
 		height: auto;
 		overflow: visible;
+	}
+
+	.empty {
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		color: hsl(var(--muted-foreground));
 	}
 
 	.sr-only {

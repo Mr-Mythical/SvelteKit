@@ -28,19 +28,26 @@ vi.mock('$lib/server/logger', () => logger);
 vi.mock('$lib/db/playerCollection', () => collection);
 const sitemap = vi.hoisted(() => ({ sitemapCharacterLimit: vi.fn(() => 5000) }));
 vi.mock('$lib/server/characterSitemap', () => sitemap);
-vi.mock('$lib/db/characterSnapshots', () => ({
+const snapshots = vi.hoisted(() => ({
 	getCharacterSnapshot: vi.fn(),
+	isCharacterHidden: vi.fn(),
 	setCharacterHidden: vi.fn()
 }));
-vi.mock('$lib/data/myWow/userCharacters', () => ({ getStoredCharacters: vi.fn() }));
-vi.mock('$lib/db/scoreGoals', () => ({
+vi.mock('$lib/db/characterSnapshots', () => snapshots);
+const rosters = vi.hoisted(() => ({ getStoredCharacters: vi.fn() }));
+vi.mock('$lib/data/myWow/userCharacters', () => rosters);
+const goals = vi.hoisted(() => ({
 	deleteScoreGoal: vi.fn(),
 	getScoreGoalRows: vi.fn(),
-	saveScoreGoal: vi.fn()
+	saveScoreGoal: vi.fn(),
+	MAX_GOALS_PER_USER: 20
 }));
-vi.mock('$lib/db/discordLinks', () => ({ getLinkByUser: vi.fn(), setReminders: vi.fn() }));
+vi.mock('$lib/db/scoreGoals', () => goals);
+const discord = vi.hoisted(() => ({ getLinkByUser: vi.fn(), setReminders: vi.fn() }));
+vi.mock('$lib/db/discordLinks', () => discord);
 
-import { load } from '../+page.server';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
+import { actions, load } from '../+page.server';
 
 type Event = Parameters<typeof load>[0];
 
@@ -157,6 +164,20 @@ describe('the character page, loading the account it is on', () => {
 		expect(accounts.loadCharacterAccount).not.toHaveBeenCalled();
 	});
 
+	it('answers 503 with its own message when the viewer lookup fails', async () => {
+		viewers.getCharacterViewer.mockRejectedValue(new Error('database down'));
+		await expect(call()).rejects.toMatchObject({
+			status: 503,
+			body: { message: "This page can't be loaded right now. Try again in a minute." }
+		});
+		expect(profileData.loadCharacterProfile).not.toHaveBeenCalled();
+		expect(logger.logServerError).toHaveBeenCalledWith(
+			'character',
+			'viewer lookup failed',
+			expect.any(Error)
+		);
+	});
+
 	it('answers 404 for a visitor of a hidden page before it looks anything up', async () => {
 		viewers.getCharacterViewer.mockResolvedValue(viewer({ hidden: true }));
 		await expect(call()).rejects.toMatchObject({ status: 404 });
@@ -174,6 +195,28 @@ describe('the character page, loading the account it is on', () => {
 			'account lookup failed',
 			expect.any(Error)
 		);
+	});
+});
+
+describe('the character page, when the profile cannot be loaded', () => {
+	it('blames Battle.net when the fetch fails', async () => {
+		profileData.loadCharacterProfile.mockRejectedValue(
+			new Error('Battle.net Mythic+ lookup failed')
+		);
+		await expect(call()).rejects.toMatchObject({
+			status: 502,
+			body: { message: expect.stringContaining('Battle.net') }
+		});
+	});
+
+	it('blames neither Battle.net nor the character when the database fails', async () => {
+		profileData.loadCharacterProfile.mockRejectedValue(
+			new DrizzleQueryError('select 1', [], new Error('connection refused'))
+		);
+		await expect(call()).rejects.toMatchObject({
+			status: 503,
+			body: { message: "This page can't be loaded right now. Try again in a minute." }
+		});
 	});
 });
 
@@ -277,5 +320,194 @@ describe('the character page, for a crawler and a character off the sitemap list
 		profileData.loadCharacterProfile.mockResolvedValue(null);
 		await expect(call(null, CRAWLER)).rejects.toMatchObject({ status: 404 });
 		expect(collection.getKnownCharacter).not.toHaveBeenCalled();
+	});
+});
+
+type ActionName = keyof typeof actions;
+
+/** Posts a form to one of the page's actions, signed in as `userId` (or signed out). */
+function act(name: ActionName, userId: string | null, form: Record<string, string> = {}) {
+	const body = new FormData();
+	for (const [k, v] of Object.entries(form)) body.set(k, v);
+	const url = new URL(`https://mrmythical.com/character/eu/tarren-mill/ünï?/${name}`);
+	const action = actions[name] as (event: unknown) => Promise<unknown>;
+	return action({
+		params: { region: 'eu', realm: 'tarren-mill', name: 'ünï' },
+		url,
+		request: new Request(url, { method: 'POST', body }),
+		locals: { auth: async () => (userId ? { user: { id: userId } } : null) }
+	});
+}
+
+const STORED = { score: 2900, data: { armory: { characterClass: 'Druid' } } };
+const OWN_ROSTER = [{ region: 'eu', realmSlug: 'tarren-mill', characterName: 'Ünï' }];
+
+describe('the character page actions', () => {
+	beforeEach(() => {
+		snapshots.isCharacterHidden.mockResolvedValue(false);
+		snapshots.getCharacterSnapshot.mockResolvedValue(STORED);
+		goals.saveScoreGoal.mockResolvedValue('saved');
+		goals.getScoreGoalRows.mockResolvedValue([]);
+		rosters.getStoredCharacters.mockResolvedValue([]);
+		viewers.ownsCharacter.mockImplementation(
+			(stored: typeof OWN_ROSTER) => stored.length > 0 && stored === OWN_ROSTER
+		);
+	});
+
+	describe('setGoal', () => {
+		it('asks a signed-out visitor to sign in', async () => {
+			expect(await act('setGoal', null, { target: '3000' })).toMatchObject({ status: 401 });
+			expect(goals.saveScoreGoal).not.toHaveBeenCalled();
+		});
+
+		it('refuses targets out of range or not whole', async () => {
+			for (const target of ['0', '5001', '2500.5', 'abc', '']) {
+				expect(await act('setGoal', 'u1', { target })).toMatchObject({ status: 400 });
+			}
+			expect(goals.saveScoreGoal).not.toHaveBeenCalled();
+		});
+
+		it('accepts the same range as the calculator', async () => {
+			expect(await act('setGoal', 'u1', { target: '50' })).toEqual({ goalSaved: 50 });
+			expect(await act('setGoal', 'u1', { target: '5000' })).toEqual({ goalSaved: 5000 });
+		});
+
+		it('saves the goal with the stored class and score', async () => {
+			expect(await act('setGoal', 'u1', { target: '3000' })).toEqual({ goalSaved: 3000 });
+			expect(goals.saveScoreGoal).toHaveBeenCalledWith('u1', {
+				region: 'eu',
+				realm: 'tarren-mill',
+				characterName: 'ünï',
+				className: 'Druid',
+				targetScore: 3000,
+				currentScore: 2900
+			});
+		});
+
+		it('answers 404 without a stored copy', async () => {
+			snapshots.getCharacterSnapshot.mockResolvedValue(null);
+			expect(await act('setGoal', 'u1', { target: '3000' })).toMatchObject({ status: 404 });
+		});
+
+		it('names the goal limit from its constant', async () => {
+			goals.saveScoreGoal.mockResolvedValue('limit-reached');
+			expect(await act('setGoal', 'u1', { target: '3000' })).toMatchObject({
+				status: 409,
+				data: { message: 'You already track 20 goals. Remove one on the calculator.' }
+			});
+		});
+
+		it('refuses a goal on a hidden character to anyone but its owner', async () => {
+			snapshots.isCharacterHidden.mockResolvedValue(true);
+			expect(await act('setGoal', 'u1', { target: '3000' })).toMatchObject({ status: 404 });
+			expect(goals.saveScoreGoal).not.toHaveBeenCalled();
+
+			rosters.getStoredCharacters.mockResolvedValue(OWN_ROSTER);
+			expect(await act('setGoal', 'u1', { target: '3000' })).toEqual({ goalSaved: 3000 });
+		});
+
+		it('answers a database failure with a message, not the error page', async () => {
+			goals.saveScoreGoal.mockRejectedValue(new Error('database down'));
+			expect(await act('setGoal', 'u1', { target: '3000' })).toMatchObject({
+				status: 503,
+				data: { message: "That didn't save. Try again in a minute." }
+			});
+			expect(logger.logServerError).toHaveBeenCalledWith(
+				'character',
+				'setGoal failed',
+				expect.any(Error)
+			);
+		});
+	});
+
+	describe('removeGoal', () => {
+		it('deletes only the goal for this character', async () => {
+			goals.getScoreGoalRows.mockResolvedValue([
+				{ id: 1, region: 'eu', realm: 'tarren-mill', characterName: 'someone-else' },
+				{ id: 2, region: 'eu', realm: 'tarren-mill', characterName: 'ünï' },
+				{ id: 3, region: 'us', realm: 'tarren-mill', characterName: 'ünï' }
+			]);
+			expect(await act('removeGoal', 'u1')).toEqual({ goalRemoved: true });
+			expect(goals.deleteScoreGoal).toHaveBeenCalledTimes(1);
+			expect(goals.deleteScoreGoal).toHaveBeenCalledWith('u1', 2);
+		});
+
+		it('asks a signed-out visitor to sign in', async () => {
+			expect(await act('removeGoal', null)).toMatchObject({ status: 401 });
+		});
+
+		it('answers a database failure with a message', async () => {
+			goals.getScoreGoalRows.mockRejectedValue(new Error('database down'));
+			expect(await act('removeGoal', 'u1')).toMatchObject({ status: 503 });
+		});
+	});
+
+	describe('setHidden', () => {
+		it('asks a signed-out visitor to sign in', async () => {
+			expect(await act('setHidden', null, { hidden: '1' })).toMatchObject({ status: 401 });
+			expect(snapshots.setCharacterHidden).not.toHaveBeenCalled();
+		});
+
+		it('lets only the owner hide the page', async () => {
+			expect(await act('setHidden', 'u1', { hidden: '1' })).toMatchObject({ status: 403 });
+			expect(snapshots.setCharacterHidden).not.toHaveBeenCalled();
+
+			rosters.getStoredCharacters.mockResolvedValue(OWN_ROSTER);
+			expect(await act('setHidden', 'u1', { hidden: '1' })).toEqual({ hidden: true });
+			expect(snapshots.setCharacterHidden).toHaveBeenCalledWith(KEY, 'u1', true);
+		});
+
+		it('answers a database failure with a message, so the owner knows it did not save', async () => {
+			rosters.getStoredCharacters.mockRejectedValue(new Error('database down'));
+			expect(await act('setHidden', 'u1', { hidden: '1' })).toMatchObject({
+				status: 503,
+				data: { message: "That didn't save. Try again in a minute." }
+			});
+		});
+	});
+
+	describe('reminders', () => {
+		it('needs a Discord link', async () => {
+			discord.getLinkByUser.mockResolvedValue(null);
+			expect(await act('reminders', 'u1', { enabled: '1' })).toMatchObject({ status: 400 });
+		});
+
+		it('turns reminders on for the linked Discord user', async () => {
+			discord.getLinkByUser.mockResolvedValue({ discordUserId: 'd1' });
+			expect(await act('reminders', 'u1', { enabled: '1' })).toEqual({ reminders: true });
+			expect(discord.setReminders).toHaveBeenCalledWith('d1', true);
+		});
+
+		it('answers a database failure with a message', async () => {
+			discord.getLinkByUser.mockRejectedValue(new Error('database down'));
+			expect(await act('reminders', 'u1', { enabled: '1' })).toMatchObject({ status: 503 });
+		});
+	});
+
+	describe('refresh', () => {
+		it('fetches the character', async () => {
+			profileData.loadCharacterProfile.mockResolvedValue({ stale: false });
+			expect(await act('refresh', null)).toEqual({ refreshed: true });
+			expect(profileData.loadCharacterProfile).toHaveBeenCalledWith(KEY, { refresh: true });
+		});
+
+		it('fetches nothing for a hidden character unless its owner asks', async () => {
+			snapshots.isCharacterHidden.mockResolvedValue(true);
+			expect(await act('refresh', null)).toMatchObject({ status: 404 });
+			expect(await act('refresh', 'u1')).toMatchObject({ status: 404 });
+			expect(profileData.loadCharacterProfile).not.toHaveBeenCalled();
+
+			rosters.getStoredCharacters.mockResolvedValue(OWN_ROSTER);
+			profileData.loadCharacterProfile.mockResolvedValue({ stale: false });
+			expect(await act('refresh', 'u1')).toEqual({ refreshed: true });
+		});
+
+		it('says the character is gone when Battle.net has no such character', async () => {
+			profileData.loadCharacterProfile.mockResolvedValue(null);
+			expect(await act('refresh', null)).toMatchObject({
+				status: 404,
+				data: { message: expect.stringContaining('No character by that name') }
+			});
+		});
 	});
 });

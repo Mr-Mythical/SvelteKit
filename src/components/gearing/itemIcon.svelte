@@ -6,14 +6,21 @@
 		wowheadItemDataAttr,
 		wowheadItemHref,
 		wowheadItemRefFromPiece,
-		resolveItemIconName,
-		refreshWowheadLinks
+		resolveItemIconName
 	} from '$lib/gearing/wowhead';
+	import { scheduleWowheadRefresh } from '$lib/gearing/wowheadRefresh';
 
 	interface Props {
 		piece: Pick<GearPiece, 'itemId' | 'link' | 'ilvl' | 'name'>;
-		/** Included in BiS search (green) vs deselected (red / dimmed). */
+		/**
+		 * The icon toggles the item in or out of a selection (the Season BiS
+		 * grid). Without it the icon is a plain link to the item on Wowhead.
+		 */
+		selectable?: boolean;
+		/** Included in BiS search (green) vs deselected (red, crossed out). Only with `selectable`. */
 		selected?: boolean;
+		/** The toggle is shown but cannot be switched on; say why in `title`. */
+		toggleDisabled?: boolean;
 		/** Currently equipped baseline icon (gold) — not toggled in/out of search. */
 		equipped?: boolean;
 		/** Highlight as BiS pick after a finished scan. */
@@ -29,12 +36,15 @@
 		muted?: boolean;
 		class?: string;
 		onclick?: (e: MouseEvent) => void;
+		/** Hover text; also read to screen readers as the icon's description. */
 		title?: string;
 	}
 
 	let {
 		piece,
+		selectable = false,
 		selected = true,
+		toggleDisabled = false,
 		equipped = false,
 		bis = false,
 		delta = null,
@@ -45,13 +55,27 @@
 		title
 	}: Props = $props();
 
+	const uid = $props.id();
+	const descriptionId = `${uid}-description`;
+
 	const ref = $derived(wowheadItemRefFromPiece(piece));
 	const label = $derived(piece.name || `Item ${piece.itemId}`);
 	const showDelta = $derived(!equipped && delta != null && Number.isFinite(delta));
 	const deltaLabel = $derived(showDelta ? formatDelta(delta as number) : '');
+	/** Only toggles can be in or out; equipped icons are the baseline, never toggled. */
+	const isToggle = $derived(selectable && !equipped);
 	const selectionClass = $derived(
-		equipped ? 'is-equipped' : selected ? 'is-selected' : 'is-deselected'
+		equipped ? 'is-equipped' : isToggle ? (selected ? 'is-selected' : 'is-deselected') : ''
 	);
+	/** What a screen reader hears: the item, then its gain, as the badge shows it. */
+	const accessibleName = $derived.by(() => {
+		const parts = [equipped ? `Equipped ${label}` : label];
+		if (showDelta) {
+			parts.push(deltaIsActual ? `actual gain ${deltaLabel} DPS` : `estimated ${deltaLabel} DPS`);
+		}
+		if (bis) parts.push('in the BiS loadout');
+		return parts.join(', ');
+	});
 	let iconName = $state<string | null>(null);
 	let tipEl = $state<HTMLAnchorElement | null>(null);
 
@@ -71,21 +95,16 @@
 	 * Wowhead refreshLinks iconizes the tip <a> by injecting nodes and/or a small
 	 * repeating background-image. Strip children and wipe inline styles so only our
 	 * <img> artwork remains visible; the invisible tip still drives tooltips.
+	 * The observer's callbacks run after sanitize has returned, so its own
+	 * changes only queue one more callback, which then finds nothing to do.
 	 */
 	$effect(() => {
 		const el = tipEl;
 		if (!el || typeof MutationObserver === 'undefined') return;
 
-		let cleaning = false;
 		const sanitize = () => {
-			if (cleaning) return;
-			cleaning = true;
-			try {
-				while (el.firstChild) el.removeChild(el.firstChild);
-				if (el.hasAttribute('style')) el.removeAttribute('style');
-			} finally {
-				cleaning = false;
-			}
+			while (el.firstChild) el.removeChild(el.firstChild);
+			if (el.hasAttribute('style')) el.removeAttribute('style');
 		};
 
 		sanitize();
@@ -96,25 +115,33 @@
 			attributes: true,
 			attributeFilter: ['style']
 		});
-		const t = window.setTimeout(() => refreshWowheadLinks(), 0);
+		// Shared with every other icon mounted in the same pass.
+		scheduleWowheadRefresh();
 		return () => {
 			obs.disconnect();
-			window.clearTimeout(t);
 		};
 	});
 
+	function toggle(e: MouseEvent) {
+		if (toggleDisabled) return;
+		onclick?.(e);
+	}
+
+	/**
+	 * A plain click on a toggle switches it. Any other click (or a modified
+	 * one, such as a ctrl-click) is left to the link, which opens Wowhead.
+	 */
 	function onTipClick(e: MouseEvent) {
-		if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
-			e.preventDefault();
-			if (equipped) return;
-			onclick?.(e);
-		}
+		if (!isToggle) return;
+		if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		toggle(e);
 	}
 </script>
 
 {#if ref}
 	<span
-		class={`item-icon ${selectionClass} ${bis ? 'is-bis' : ''} ${muted ? 'is-muted' : ''} ${className}`.trim()}
+		class={`item-icon ${selectionClass} ${bis ? 'is-bis' : ''} ${muted ? 'is-muted' : ''} ${isToggle ? 'is-toggle' : ''} ${isToggle && toggleDisabled ? 'is-toggle-disabled' : ''} ${className}`.trim()}
 		{title}
 	>
 		{#if iconName}
@@ -129,16 +156,41 @@
 		{:else}
 			<span class="item-icon-fallback" aria-hidden="true"></span>
 		{/if}
+		{#if isToggle && !selected}
+			<!-- A cross, so "out of the search" does not rest on colour alone. -->
+			<span class="item-icon-cross" aria-hidden="true"></span>
+		{/if}
+		{#if bis}
+			<span class="item-icon-star" aria-hidden="true">★</span>
+		{/if}
 		{#if showDelta}
 			<span
 				class="item-icon-delta"
 				class:is-up={(delta as number) > 0}
 				class:is-down={(delta as number) < 0}
 				class:is-actual={deltaIsActual}
-				aria-label={deltaIsActual ? `Actual gain ${deltaLabel} DPS` : `Estimated ${deltaLabel} DPS`}
+				aria-hidden="true"
 			>
 				{deltaLabel}
 			</span>
+		{/if}
+		{#if title}
+			<span id={descriptionId} class="sr-only">{title}</span>
+		{/if}
+		{#if isToggle}
+			<!--
+				Keyboard and screen readers use this switch. The mouse uses the
+				Wowhead link above it, which also shows the tooltip on hover.
+			-->
+			<button
+				type="button"
+				class="item-icon-toggle"
+				aria-pressed={selected}
+				aria-disabled={toggleDisabled ? 'true' : undefined}
+				aria-label={accessibleName}
+				aria-describedby={title ? descriptionId : undefined}
+				onclick={toggle}
+			></button>
 		{/if}
 		<a
 			bind:this={tipEl}
@@ -148,12 +200,15 @@
 			data-wh-icon="false"
 			target="_blank"
 			rel="noopener noreferrer"
-			aria-label={equipped ? `Equipped ${label}` : `${selected ? 'Deselect' : 'Select'} ${label}`}
+			tabindex={isToggle ? -1 : undefined}
+			aria-hidden={isToggle ? 'true' : undefined}
+			aria-label={isToggle ? undefined : `${accessibleName} (Wowhead)`}
+			aria-describedby={!isToggle && title ? descriptionId : undefined}
 			onclick={onTipClick}
 		></a>
 	</span>
 {:else}
-	<span class={`item-icon is-deselected ${className}`.trim()} title={label}></span>
+	<span class={`item-icon ${className}`.trim()} title={label}></span>
 {/if}
 
 <style>
@@ -259,6 +314,23 @@
 		display: none !important;
 	}
 
+	/* Under the link, so the mouse keeps Wowhead's tooltip; keyboard focus lands here. */
+	.item-icon-toggle {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		opacity: 0;
+		cursor: pointer;
+	}
+
+	.item-icon.is-toggle-disabled .item-icon-tip {
+		cursor: not-allowed;
+	}
+
 	.item-icon.is-selected {
 		border-color: hsl(130 70% 38%);
 		box-shadow: 0 0 0 1px hsl(130 70% 38% / 0.35);
@@ -267,12 +339,46 @@
 	.item-icon.is-equipped {
 		border-color: hsl(45 85% 48%);
 		box-shadow: 0 0 0 1px hsl(45 85% 48% / 0.45);
-		cursor: default;
 	}
 
+	/*
+	 * BiS picks sit in the same row as the gold equipped icon, so they get
+	 * another hue, a double ring and a star rather than a second gold border.
+	 */
 	.item-icon.is-bis {
-		border-color: hsl(45 90% 48%);
-		box-shadow: 0 0 0 1px hsl(45 90% 48% / 0.45);
+		border-color: hsl(200 90% 55%);
+		box-shadow:
+			0 0 0 2px hsl(0 0% 8%),
+			0 0 0 4px hsl(200 90% 55%);
+	}
+
+	.item-icon-star {
+		position: absolute;
+		top: -7px;
+		right: -7px;
+		z-index: 3;
+		pointer-events: none;
+		font-size: 0.7rem;
+		line-height: 1;
+		padding: 1px 2px;
+		border-radius: 999px;
+		background: hsl(200 90% 55%);
+		color: hsl(0 0% 8%);
+	}
+
+	/* A red diagonal across a deselected icon: "out" without relying on colour. */
+	.item-icon-cross {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		pointer-events: none;
+		background: linear-gradient(
+			to top right,
+			transparent calc(50% - 1.5px),
+			hsl(0 75% 55%) calc(50% - 1.5px),
+			hsl(0 75% 55%) calc(50% + 1.5px),
+			transparent calc(50% + 1.5px)
+		);
 	}
 
 	.item-icon.is-deselected {
@@ -289,7 +395,6 @@
 	.item-icon.is-muted {
 		border-color: hsl(0 0% 32%);
 		box-shadow: none;
-		cursor: default;
 	}
 
 	.item-icon.is-muted .item-icon-art,

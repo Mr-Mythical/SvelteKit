@@ -42,8 +42,9 @@
 	--radius-lg: var(--radius);
 	--radius-xl: calc(var(--radius) + 4px);
 
-	--font-heading: 'League Spartan';
-	--font-body: 'Roboto';
+	/* Fallbacks for while the web fonts load or if they fail. */
+	--font-heading: 'League Spartan', system-ui, sans-serif;
+	--font-body: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
 	--text-sm: 0.75rem;
 	--text-base: 1rem;

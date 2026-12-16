@@ -46,6 +46,28 @@ describe('inspect', () => {
 		expect(view?.stats.primary_stat).toBeGreaterThan(0);
 	});
 
+	it('shows the item level the stats were computed at', () => {
+		const path = resolve(process.cwd(), 'static/gearing/item-db-v1.json');
+		const db = loadItemDbFromJson(JSON.parse(readFileSync(path, 'utf8')) as ItemDbJson);
+		// Above the scale table: stats are computed at the top level, and so is the label.
+		const view = inspectFromItemDb(db, 273873, { itemLevel: db.scale.ilevelMax + 40 });
+		expect(view?.ilvl).toBe(db.scale.ilevelMax);
+		// A Strength poleaxe has no primary for an Intellect spec.
+		const mage = inspectFromItemDb(db, 273873, { itemLevel: 276, profileKey: 'MID2_Mage_Frost' });
+		expect(mage?.stats.primary_stat).toBe(0);
+	});
+
+	it('lists raids before other instances', () => {
+		const kinds = listSeasonInstances({
+			items: [
+				{ instanceName: 'B Dungeon', instanceKind: 'Dungeon' },
+				{ instanceName: 'A Dungeon', instanceKind: 'Dungeon' },
+				{ instanceName: 'Z Raid', instanceKind: 'Raid' }
+			]
+		}).map((i) => i.instanceName);
+		expect(kinds).toEqual(['Z Raid', 'A Dungeon', 'B Dungeon']);
+	});
+
 	it('lists Tidebound Grotto as a Midnight raid with journal loot', () => {
 		const lootPath = resolve(process.cwd(), 'static/gearing/season-loot-v1.json');
 		const loot = JSON.parse(readFileSync(lootPath, 'utf8')) as {

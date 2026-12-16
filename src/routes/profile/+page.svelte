@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { signIn, signOut } from '@auth/sveltekit/client';
 	import type { Session } from '@auth/core/types';
@@ -101,9 +102,24 @@
 		}
 	}
 
-	/** `key` is a character's `region:realm:name`; empty goes back to the highest score. */
-	async function chooseMain(key: string) {
-		if (savingMain) return;
+	/*
+	 * Picking a main only changes the list; the Save button stores it. Arrow keys
+	 * on a closed list fire `change` at every step in Chrome and Firefox on
+	 * Windows and Linux, so saving on change stored each character passed on the
+	 * way, and disabling the list while it saved threw the keyboard focus out.
+	 */
+	let mainSelect = $state<HTMLSelectElement | null>(null);
+	/** The `region:realm:name` picked in the list and not saved yet; '' is the highest score. */
+	let mainChoice = $state<string | null>(null);
+	const savedMain = $derived(pickedMain?.key ?? '');
+	const mainPending = $derived(mainChoice !== null && mainChoice !== savedMain);
+
+	async function saveMain(event: MouseEvent) {
+		if (savingMain || mainChoice === null) return;
+		const key = mainChoice;
+		// Read now: currentTarget is cleared once the click has been handled.
+		const button = event.currentTarget;
+		let refocus = false;
 		savingMain = true;
 		mainFailed = false;
 		try {
@@ -115,11 +131,23 @@
 			if (!response.ok) throw new Error(`main ${response.status}`);
 			accountChanged();
 			await invalidate('app:account');
+			// The list shows the saved main again and the button goes. If the focus
+			// is still on the button it would fall to the page, so it goes back to
+			// the list; if the visitor moved on while it saved, it stays there.
+			if (mainChoice === key) {
+				refocus = document.activeElement === button;
+				mainChoice = null;
+			}
 		} catch (error) {
+			// The unsaved pick stays in the list next to the button, to try again.
 			mainFailed = true;
 			logClientError('profile', 'main change failed', error);
 		} finally {
 			savingMain = false;
+		}
+		if (refocus) {
+			await tick();
+			mainSelect?.focus();
 		}
 	}
 
@@ -170,9 +198,7 @@
 		</header>
 
 		{#if data.loadFailed}
-			<p class="notice" role="alert">
-				Your characters and teams didn't load. Reload the page to try again.
-			</p>
+			<p class="notice" role="alert">Your account didn't load. Reload the page to try again.</p>
 		{/if}
 
 		{#if account}
@@ -195,33 +221,45 @@
 							Your main character is your public profile. The page of each of your max-level
 							characters shows the gradient of your whole account and names your main, guild pages
 							list you under it, and a high enough gradient puts you on the Gradient Grinder
-							leaderboard under it. Your BattleTag is not shown anywhere. Characters whose page you
-							hid stay out of it.
+							leaderboard under it. The same ranking, up to 2,000 accounts with their scored
+							characters, goes into the data of the Mr. Mythical addons, updated once a day. Your
+							BattleTag is not shown anywhere. Characters whose page you hid stay out of it.
 						{:else}
 							Your profile is private. Your characters' pages show no gradient and don't name your
-							main, and guild pages and the Gradient Grinder leaderboard don't list you. Make it
-							public to show the gradient of your account on your characters' pages. Your BattleTag
-							is not shown either way.
+							main, and guild pages and the Gradient Grinder leaderboard don't list you. The daily
+							update of the Mr. Mythical addons' data leaves you out from the next one on; copies
+							players already downloaded keep the old data until they update. Make it public to show
+							the gradient of your account on your characters' pages. Your BattleTag is not shown
+							either way.
 						{/if}
 					</p>
 					{#if characterKeys.length > 0}
-						<label class="main-field">
-							<span>Main character</span>
-							<select
-								value={pickedMain?.key ?? ''}
-								disabled={savingMain}
-								onchange={(event) => void chooseMain(event.currentTarget.value)}
-							>
-								<option value="">Highest score</option>
-								{#each characterKeys as { key, character } (key)}
-									<option value={key}
-										>{character.name} · {character.realmName}{character.score
-											? ` · ${score(character.score)}`
-											: ''}</option
-									>
-								{/each}
-							</select>
-						</label>
+						<div class="main-field" aria-busy={savingMain}>
+							<label for="main-character">Main character</label>
+							<div class="main-row">
+								<select
+									id="main-character"
+									bind:this={mainSelect}
+									value={mainChoice ?? savedMain}
+									onchange={(event) => (mainChoice = event.currentTarget.value)}
+								>
+									<option value="">Highest score</option>
+									{#each characterKeys as { key, character } (key)}
+										<option value={key}
+											>{character.name} · {character.realmName}{character.score
+												? ` · ${score(character.score)}`
+												: ''}</option
+										>
+									{/each}
+								</select>
+								{#if mainPending || savingMain}
+									<!-- aria-disabled, not disabled: a disabled button loses the keyboard focus. -->
+									<Button variant="outline" onclick={saveMain} aria-disabled={savingMain}>
+										{savingMain ? 'Saving…' : 'Save main'}
+									</Button>
+								{/if}
+							</div>
+						</div>
 						{#if own.main && pickedMain && pickedMain.key !== own.main.key}
 							<p class="field-note">
 								{pickedMain.character.name}'s page is hidden, so {own.main.name} stands in as your main
@@ -613,6 +651,13 @@
 		font-family: var(--font-body);
 		font-size: 0.8125rem;
 		color: hsl(var(--muted-foreground));
+	}
+
+	.main-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
 	}
 
 	.main-field select {

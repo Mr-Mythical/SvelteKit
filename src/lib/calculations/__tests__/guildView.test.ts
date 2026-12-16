@@ -45,6 +45,20 @@ describe('guild keys', () => {
 			`/guild/eu/draenor/${encodeURIComponent('écho')}`
 		);
 	});
+
+	it('accepts the EU realms whose slugs keep their accents', () => {
+		expect(guildKeyFrom('eu', 'Chants éternels', 'Velvet Lanterns')).toEqual({
+			region: 'eu',
+			realm: 'chants-éternels',
+			slug: 'velvet-lanterns'
+		});
+		expect(guildKeyFrom('eu', 'festung-der-stürme', 'stormwatch')?.realm).toBe(
+			'festung-der-stürme'
+		);
+		expect(guildKeyFrom('eu', 'Chants e\u0301ternels', 'Velvet Lanterns')?.realm).toBe(
+			'chants-éternels'
+		);
+	});
 });
 
 describe('buildGuildView', () => {

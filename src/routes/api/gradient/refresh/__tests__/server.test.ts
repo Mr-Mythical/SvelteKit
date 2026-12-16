@@ -2,19 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const profiles = vi.hoisted(() => ({ refreshCharacterAccount: vi.fn() }));
 vi.mock('$lib/server/publicProfile', () => profiles);
-vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));
-// The real rule for what names a character, without the Battle.net code around it.
-vi.mock('$lib/server/characterProfile', () => ({
-	characterKeyFrom: (region: string, realm: string, name: string) => {
-		const key = {
-			region: region.toLowerCase(),
-			realm: realm.trim().toLowerCase().replace(/\s+/g, '-'),
-			name: name.trim().toLowerCase()
-		};
-		const known = ['us', 'eu', 'kr', 'tw'].includes(key.region);
-		return known && key.realm && key.name && key.name.length <= 24 ? key : null;
-	}
-}));
+// The real logger, quietened, so the test holds whichever logging helper the route uses.
+vi.spyOn(console, 'error').mockImplementation(() => {});
+vi.spyOn(console, 'warn').mockImplementation(() => {});
+// characterKeyFrom is not mocked: these cases test the endpoint's real rule
+// for what names a character (slugs, apostrophes, squashed realm names).
 
 import { POST } from '../+server';
 
@@ -102,6 +94,22 @@ describe('POST /api/gradient/refresh', () => {
 		expect(await response.json()).toEqual({ error: 'No gradient for this character' });
 	});
 
+	it('names the character as Battle.net slugs its realm', async () => {
+		await call({ region: 'us', realm: "Mal'Ganis", name: 'Testchar' });
+		expect(profiles.refreshCharacterAccount).toHaveBeenLastCalledWith(
+			{ region: 'us', realm: 'malganis', name: 'testchar' },
+			'Testchar',
+			{ viewerId: null }
+		);
+		// The addons write realms squashed, as the game spells them.
+		await call({ region: 'eu', realm: 'tarrenmill', name: 'Testchar' });
+		expect(profiles.refreshCharacterAccount).toHaveBeenLastCalledWith(
+			{ region: 'eu', realm: 'tarren-mill', name: 'testchar' },
+			'Testchar',
+			{ viewerId: null }
+		);
+	});
+
 	it('refuses what does not name a character', async () => {
 		for (const body of [
 			{},
@@ -111,7 +119,8 @@ describe('POST /api/gradient/refresh', () => {
 			{ region: 'xx', realm: 'tarren-mill', name: 'Thrall' },
 			{ region: 'eu', realm: '', name: 'Thrall' },
 			{ region: 'eu', realm: 'tarren-mill', name: 42 },
-			{ region: 'eu', realm: 'tarren-mill', name: 'a'.repeat(25) }
+			{ region: 'eu', realm: 'tarren-mill', name: 'a'.repeat(25) },
+			{ region: 'eu', realm: '   ', name: 'Thrall' }
 		]) {
 			expect((await call(body)).status, JSON.stringify(body)).toBe(400);
 		}

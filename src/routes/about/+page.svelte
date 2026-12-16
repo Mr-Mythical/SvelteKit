@@ -1,9 +1,61 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
-	import { Button } from '$lib/components/ui/button/index.js';
 	import { ADDONS, DISCORD_URL, FLAGSHIP_ADDON } from '$lib/data/addons';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import {
+		BOSS_GUIDES,
+		CHARACTER_LOOKUP,
+		GEARING,
+		GRADIENT_GRINDER,
+		GUILD_LOOKUP,
+		LOG_VISUALIZER,
+		SCORE_CALCULATOR,
+		TEAM_PLANNER,
+		THIS_WEEK
+	} from '$lib/data/siteNav';
+
+	// Names and links come from the site navigation, so this list calls each
+	// tool what the header and footer call it.
+	const WEB_TOOLS = [
+		{
+			link: SCORE_CALCULATOR,
+			text: 'Set a target rating and see which keystones get you there. You can import characters, share plans with a URL, and adjust for affixes.'
+		},
+		{
+			link: TEAM_PLANNER,
+			text: 'Add up to five characters and see which dungeons give your group the most score at a key level. Share the plan by link.'
+		},
+		{
+			link: THIS_WEEK,
+			text: "This week's affixes, reset times for every region, the season title cutoff with its trend, and the highest keys timed this week."
+		},
+		{
+			link: GRADIENT_GRINDER,
+			text: "All your alts' Mythic+ scores as one colour gradient, with the push that adds the most."
+		},
+		{
+			link: CHARACTER_LOOKUP,
+			text: "Any character's Mythic+ score, runs and ranks, the next keys to run, and the biggest gear upgrade to farm."
+		},
+		{
+			link: GUILD_LOOKUP,
+			text: "A guild's Mythic+ leaderboard for every max-level member, with best timed keys and this week's biggest gains."
+		},
+		{
+			link: GEARING,
+			text: 'Load equipped gear from Battle.net, then rank Midnight Season 2 dungeon and raid loot by what to farm first. Typical farm scans finish immediately.'
+		},
+		{
+			link: LOG_VISUALIZER,
+			text: 'Paste a Warcraft Logs report to see damage and healing per second on one timeline, with ability overlays. You can also browse public logs when you want comps and pull lengths for a boss.'
+		},
+		{
+			link: BOSS_GUIDES,
+			text: 'Quick boss guides, plus averaged damage taken and death hotspots from public Heroic and Mythic kills, so you can see the spikes that tend to wipe pulls.'
+		}
+	];
 </script>
 
 <SEO title={PAGE_SEO.about.title} description={PAGE_SEO.about.description} />
@@ -21,42 +73,28 @@
 
 		<h2 class="mt-8 mb-4 text-2xl font-bold">Web tools</h2>
 		<ul class="mb-6 ml-6 list-disc space-y-2">
-			<li>
-				<strong>Mythic+ Score Calculator:</strong> Set a target rating and see which keystones get you
-				there. You can import characters, share plans with a URL, and adjust for affixes.
-			</li>
-			<li>
-				<strong>Farm Priority:</strong> Load equipped gear from Battle.net, then rank Midnight Season
-				2 dungeon and raid loot. Typical farm scans finish immediately.
-			</li>
-			<li>
-				<strong>Raid Log Visualizer:</strong> Paste a Warcraft Logs report to see damage and healing
-				per second on one timeline, with ability overlays. You can also browse public logs when you want
-				comps and pull lengths for a boss.
-			</li>
-			<li>
-				<strong>Boss Damage &amp; Death Profiles:</strong> Averaged damage taken and death hotspots from
-				public Mythic kills, so you can see the spikes that tend to wipe pulls.
-			</li>
+			{#each WEB_TOOLS as tool (tool.link.href)}
+				<li>
+					<a class="text-link font-semibold" href={tool.link.href}>{tool.link.label}</a>:
+					{tool.text}
+				</li>
+			{/each}
 		</ul>
 
 		<h2 class="mt-8 mb-4 text-2xl font-bold">In-game addons</h2>
 		<p class="mb-4">
 			There is also an addon suite for World of Warcraft. Start with
-			<Button
-				class="text-link p-0 text-[1.03rem] font-bold"
-				variant="link"
-				href={`/addons/${FLAGSHIP_ADDON.id}`}
-			>
-				{FLAGSHIP_ADDON.name}
-			</Button>
-			, then pick up the others if you need them, or browse the full
-			<a class="text-link font-semibold" href="/addons">addons page</a>:
+			<a class="text-link font-semibold" href={resolve('/addons/[id]', { id: FLAGSHIP_ADDON.id })}
+				>{FLAGSHIP_ADDON.name}</a
+			>, then pick up the others if you need them, or browse the full
+			<a class="text-link font-semibold" href={resolve('/addons')}>addons page</a>:
 		</p>
 		<ul class="mb-6 ml-6 list-disc space-y-2">
 			{#each ADDONS as addon (addon.id)}
 				<li>
-					<a class="text-link font-semibold" href={`/addons/${addon.id}`}>{addon.name}</a>:
+					<a class="text-link font-semibold" href={resolve('/addons/[id]', { id: addon.id })}
+						>{addon.name}</a
+					>:
 					{addon.tagline}
 					{#if addon.links.curseforge && addon.links.wago}
 						<a
@@ -102,70 +140,57 @@
 		<h2 class="mt-8 mb-4 text-2xl font-bold">Community and open source</h2>
 		<p class="mb-6">
 			Join the
-			<Button
-				class="text-link p-0 text-[1.03rem] font-bold"
-				variant="link"
+			<a
+				class="text-link font-semibold"
 				href={DISCORD_URL}
 				target="_blank"
-				rel="noopener noreferrer"
+				rel="noopener noreferrer">Discord</a
 			>
-				Discord
-			</Button>
 			for feedback, bug reports, and addon talk, or contribute on
-			<Button
-				class="text-link p-0 text-[1.03rem] font-bold"
-				variant="link"
+			<a
+				class="text-link font-semibold"
 				href="https://github.com/Mr-Mythical/SvelteKit"
 				target="_blank"
-				rel="noopener noreferrer"
-			>
-				GitHub
-			</Button>. Code, issues, and suggestions are welcome.
+				rel="noopener noreferrer">GitHub</a
+			>. Code, issues, and suggestions are welcome.
 		</p>
 
 		<h2 class="mt-8 mb-4 text-2xl font-bold">Support</h2>
 		<p class="mb-6">
 			The site and addons stay free. If they help your keys or your raid, you can support
 			development on
-			<Button
-				class="text-link p-0 text-[1.03rem] font-bold"
-				variant="link"
-				href="https://www.patreon.com/mrmythical"
+			<a
+				class="text-link font-semibold"
+				href="https://www.patreon.com/MrMythical"
 				target="_blank"
-				rel="noopener noreferrer"
-			>
-				Patreon
-			</Button>.
+				rel="noopener noreferrer">Patreon</a
+			>.
 		</p>
 
 		<h2 class="mt-8 mb-4 text-2xl font-bold">Privacy</h2>
 		<p class="mb-6">
-			There are no tracking or analytics services. More detail is in the
-			<Button class="text-link p-0 text-[1.03rem] font-bold" variant="link" href="/privacy">
-				Privacy Policy
-			</Button>.
+			To see which tools get used, the site keeps anonymous daily totals of page views, of clicks on
+			some buttons and links, and of events such as sign-ins. They hold no cookie, IP address or
+			visitor ID. Page views and clicks from a browser that sends Do Not Track or Global Privacy
+			Control are not counted. Ads come from Google AdSense, which uses cookies; supporters see no
+			ads. What is stored when you sign in, and the rest, is in the
+			<a class="text-link font-semibold" href={resolve('/privacy')}>Privacy Policy</a> and the
+			<a class="text-link font-semibold" href={resolve('/cookie')}>Cookie Policy</a>.
 		</p>
 
 		<h2 class="mt-8 mb-4 text-2xl font-bold">Get in touch</h2>
 		<p class="mb-6">
 			Got an idea, some feedback, or a bug? Join the
-			<Button
-				class="text-link p-0 text-[1.03rem] font-bold"
-				variant="link"
+			<a
+				class="text-link font-semibold"
 				href={DISCORD_URL}
 				target="_blank"
-				rel="noopener noreferrer"
+				rel="noopener noreferrer">Discord</a
 			>
-				Discord
-			</Button>
 			or email
-			<Button
-				class="text-link p-0 text-[1.03rem] font-bold"
-				variant="link"
-				href="mailto:mythical@mrmythical.com"
-			>
-				mythical@mrmythical.com
-			</Button>.
+			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com"
+				>mythical@mrmythical.com</a
+			>.
 		</p>
 	</article>
 </main>

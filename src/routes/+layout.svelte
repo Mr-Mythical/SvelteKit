@@ -1,8 +1,26 @@
 <script>
+	// The fonts are served from this site, not Google Fonts, so a page view
+	// sends nothing to Google unless ads are shown. Only the weights the CSS
+	// uses; each file covers every script and the browser downloads only the
+	// faces a page needs.
+	import '@fontsource/league-spartan/400.css';
+	import '@fontsource/league-spartan/500.css';
+	import '@fontsource/league-spartan/600.css';
+	import '@fontsource/league-spartan/700.css';
+	import '@fontsource/league-spartan/800.css';
+	import '@fontsource/roboto/400.css';
+	// Italic is only used for small body text at weight 400 ("Updated: ..." lines,
+	// score notes); browsers download it only on pages that use it.
+	import '@fontsource/roboto/400-italic.css';
+	import '@fontsource/roboto/500.css';
+	import '@fontsource/roboto/600.css';
+	import '@fontsource/roboto/700.css';
+	import '@fontsource/roboto/800.css';
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { initUsageTracking, track, trackArrival } from '$lib/analytics/client';
+	import { isNewPageview } from '$lib/analytics/pageview';
 	import { loadMissingScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { ModeWatcher } from 'mode-watcher';
 	import Header from '../components/layout/header.svelte';
@@ -15,7 +33,7 @@
 		void loadMissingScoreTiers();
 	});
 	afterNavigate((navigation) => {
-		track('pageview');
+		if (isNewPageview(navigation)) track('pageview');
 		if (navigation.type === 'enter') trackArrival();
 	});
 </script>

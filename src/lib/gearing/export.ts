@@ -34,9 +34,9 @@ function parseStats(raw: unknown): CombatStats {
 	return out;
 }
 
-function parseSource(raw: unknown): GearSource {
-	if (raw === 'equipped' || raw === 'bag' || raw === 'vault') return raw;
-	return 'bag';
+/** The piece's own source, or the list it came from when it has none. */
+function parseSource(raw: unknown, fallback: GearSource): GearSource {
+	return raw === 'equipped' || raw === 'bag' || raw === 'vault' ? raw : fallback;
 }
 
 function parsePiece(raw: unknown, index: number, fallbackSource: GearSource): GearPiece | null {
@@ -57,7 +57,7 @@ function parsePiece(raw: unknown, index: number, fallbackSource: GearSource): Ge
 		key,
 		link: link || `item:${itemId}`,
 		itemId,
-		source: parseSource(obj.source) || fallbackSource,
+		source: parseSource(obj.source, fallbackSource),
 		stats: parseStats(obj.stats)
 	};
 
@@ -87,16 +87,36 @@ function parsePiece(raw: unknown, index: number, fallbackSource: GearSource): Ge
 	return piece;
 }
 
+const SOURCE_NOUNS: Record<GearSource, string> = {
+	equipped: 'equipped item',
+	bag: 'bag item',
+	vault: 'Great Vault item'
+};
+
+/** Plain warning for pieces of one list that could not be read. */
+export function skippedPiecesWarning(source: GearSource, count: number): string {
+	const noun = SOURCE_NOUNS[source];
+	return count === 1
+		? `Skipped 1 ${noun} the export could not read.`
+		: `Skipped ${count} ${noun}s the export could not read.`;
+}
+
 function parsePieceList(raw: unknown, fallbackSource: GearSource, warnings: string[]): GearPiece[] {
 	if (!Array.isArray(raw)) return [];
 	const out: GearPiece[] = [];
+	let skipped = 0;
 	for (let i = 0; i < raw.length; i++) {
 		const piece = parsePiece(raw[i], i, fallbackSource);
 		if (piece) out.push(piece);
-		else warnings.push(`Skipped invalid ${fallbackSource} entry at index ${i}.`);
+		else skipped += 1;
 	}
+	if (skipped) warnings.push(skippedPiecesWarning(fallbackSource, skipped));
 	return out;
 }
+
+/** Warning for an export with no version number; it is read as the current format. */
+export const MISSING_VERSION_WARNING =
+	"This export doesn't say which format it uses, so it was read as the current one.";
 
 /** Accepts a JSON string or already-parsed object. */
 export function parseAddonExport(
@@ -118,26 +138,34 @@ export function parseAddonExport(
 				ok: false,
 				state: null,
 				warnings,
-				error: 'Could not parse JSON. Copy again with /mrdps export in-game.'
+				error: 'Could not read that paste. Copy it again with /mrdps export in-game.'
 			};
 		}
 	}
 
 	if (!raw || typeof raw !== 'object') {
-		return { ok: false, state: null, warnings, error: 'Export root must be a JSON object.' };
+		return {
+			ok: false,
+			state: null,
+			warnings,
+			error: "That paste isn't an add-on export. Copy it again with /mrdps export in-game."
+		};
 	}
 
 	const obj = raw as Record<string, unknown>;
 	const schemaVersion = asNumber(obj.schemaVersion ?? obj.schema_version, 0);
 	if (schemaVersion !== EXPORT_SCHEMA_VERSION) {
 		if (schemaVersion === 0) {
-			warnings.push('Missing schemaVersion — treating as v1 best-effort.');
+			warnings.push(MISSING_VERSION_WARNING);
 		} else {
 			return {
 				ok: false,
 				state: null,
 				warnings,
-				error: `Unsupported export schemaVersion ${schemaVersion} (expected ${EXPORT_SCHEMA_VERSION}).`
+				error:
+					schemaVersion > EXPORT_SCHEMA_VERSION
+						? 'This export comes from a newer add-on. Reload this page and try again.'
+						: 'This export comes from an older add-on. Update the add-on, then run /mrdps export again.'
 			};
 		}
 	}
@@ -149,7 +177,7 @@ export function parseAddonExport(
 		'';
 
 	if (!profileKey) {
-		warnings.push('No profileKey in export — pick a spec profile manually.');
+		warnings.push("The export doesn't say which spec it is for. Pick your spec.");
 	}
 
 	const stats = parseStats(obj.stats);
@@ -158,7 +186,7 @@ export function parseAddonExport(
 	const vault = parsePieceList(obj.vault, 'vault', warnings);
 
 	if (equipped.length === 0 && bags.length === 0 && vault.length === 0) {
-		warnings.push('Export has no equipped, bag, or vault items.');
+		warnings.push('The export has no equipped, bag or Great Vault items.');
 	}
 
 	const character =
@@ -188,15 +216,4 @@ export function parseAddonExport(
 	};
 
 	return { ok: true, state, warnings };
-}
-
-/** Apply export into Compare form fields (stats + profile). */
-export function applyExportToCompareFields(state: CharacterState): {
-	stats: CombatStats;
-	profileKey: string;
-} {
-	return {
-		stats: { ...state.stats },
-		profileKey: state.profileKey
-	};
 }

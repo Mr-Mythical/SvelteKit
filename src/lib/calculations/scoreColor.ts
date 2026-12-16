@@ -31,19 +31,25 @@ export function parseScoreTiers(json: unknown): ScoreTier[] | null {
 	return [...colors].sort((a, b) => b[0] - a[0]);
 }
 
-/** Whether a value is a scale as parseScoreTiers returns it, for copies read back from a cache. */
+/** A colour as parseScoreTiers stores it: six lowercase hex digits, no '#'. */
+const STORED_HEX = /^[0-9a-f]{6}$/;
+
+/**
+ * Whether a value is a scale as parseScoreTiers returns it, for copies read
+ * back from a cache: finite scores, highest first with no repeats, and
+ * colours as six lowercase hex digits without a '#'.
+ */
 export function isScoreTiers(value: unknown): value is ScoreTier[] {
-	return (
-		Array.isArray(value) &&
-		value.length > 0 &&
-		value.every(
-			(tier) =>
-				Array.isArray(tier) &&
-				typeof tier[0] === 'number' &&
-				typeof tier[1] === 'string' &&
-				HEX.test(tier[1])
-		)
-	);
+	if (!Array.isArray(value) || value.length === 0) return false;
+	let previous = Infinity;
+	for (const tier of value) {
+		if (!Array.isArray(tier) || tier.length !== 2) return false;
+		const [score, color] = tier as unknown[];
+		if (typeof score !== 'number' || !Number.isFinite(score) || score >= previous) return false;
+		if (typeof color !== 'string' || !STORED_HEX.test(color)) return false;
+		previous = score;
+	}
+	return true;
 }
 
 /**

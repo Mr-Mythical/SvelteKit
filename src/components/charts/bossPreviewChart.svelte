@@ -11,7 +11,12 @@
 	} from 'chart.js';
 	import type { ChartData, ChartOptions } from 'chart.js';
 	import { logClientError } from '$lib/clientLog';
-	import { RaidDifficulty, type AveragePoint, type ChartDifficulty } from '$lib/raidDifficulty';
+	import { RaidDifficulty, type ChartDifficulty } from '$lib/raidDifficulty';
+	import {
+		keepSampledPoints,
+		loadDamageAverage,
+		type DamageAverageRecord
+	} from '$lib/raid/chartDataCache';
 
 	interface Props {
 		bossId: number;
@@ -21,40 +26,6 @@
 
 	let { bossId, difficulty = 'heroic' }: Props = $props();
 	let emphasized = $derived(RaidDifficulty.resolve(difficulty).name);
-
-	function getCache<T>(key: string): T | null {
-		try {
-			const raw = localStorage.getItem(key);
-			if (!raw) return null;
-			const parsed = JSON.parse(raw);
-			if (!parsed || typeof parsed !== 'object') return null;
-			const { ts, ttl, value } = parsed as { ts: number; ttl: number; value: T };
-			if (!ts || !ttl) return null;
-			const now = Date.now();
-			if (now - ts > ttl) {
-				localStorage.removeItem(key);
-				return null;
-			}
-			return value as T;
-		} catch {
-			return null;
-		}
-	}
-
-	function setCache<T>(key: string, value: T, ttlMs: number): void {
-		try {
-			localStorage.setItem(key, JSON.stringify({ ts: Date.now(), ttl: ttlMs, value }));
-		} catch {
-			// ignore storage errors
-		}
-	}
-
-	interface AverageRecord extends AveragePoint {
-		std: number;
-		n: number;
-		ci: number;
-		encounter_id: number;
-	}
 
 	let chartData: ChartData<'line', number[], string> | null = $state(null);
 
@@ -95,17 +66,13 @@
 		}
 	};
 
-	async function loadSeries(id: number, diff: ChartDifficulty): Promise<AverageRecord[]> {
-		const diffId = RaidDifficulty.id(diff);
-		const cacheKey = `damage-average:${id}:${diffId}`;
-		const cached = getCache<AverageRecord[]>(cacheKey);
-		if (cached) return cached;
-		const response = await fetch(`/api/damage-average?${RaidDifficulty.query(id, diff)}`);
-		if (!response?.ok) throw new Error('Failed to fetch data');
-		const data = (await response.json()) as AverageRecord[];
-		if (!Array.isArray(data)) return [];
-		setCache(cacheKey, data, 7 * 24 * 60 * 60 * 1000);
-		return data;
+	/**
+	 * Reads through the cache shared with the boss page and the log page: an
+	 * empty answer (a boss with no kills yet) is not stored, so the full chart
+	 * is not left empty once kills arrive.
+	 */
+	async function loadSeries(id: number, diff: ChartDifficulty): Promise<DamageAverageRecord[]> {
+		return keepSampledPoints(await loadDamageAverage(id, diff));
 	}
 
 	async function loadChart(id: number, primary: ChartDifficulty) {
@@ -118,14 +85,14 @@
 						return [diff, await loadSeries(id, diff)] as const;
 					} catch (err) {
 						logClientError('bossPreviewChart', `failed to load ${diff} preview series`, err);
-						return [diff, [] as AverageRecord[]] as const;
+						return [diff, [] as DamageAverageRecord[]] as const;
 					}
 				})
 			);
 
 			if (id !== bossId || primary !== emphasized) return;
 
-			const series = Object.fromEntries(loaded) as Record<ChartDifficulty, AverageRecord[]>;
+			const series = Object.fromEntries(loaded) as Record<ChartDifficulty, DamageAverageRecord[]>;
 			const aligned = RaidDifficulty.alignAverages(series);
 			if (aligned.labels.length === 0) return;
 
@@ -157,15 +124,23 @@
 	});
 </script>
 
-{#if loading}
-	<div class="flex h-full w-full items-center justify-center">
-		<div
-			class="border-primary h-4 w-4 animate-spin rounded-full border-2 border-t-transparent"
-		></div>
-	</div>
-{:else if chartData}
-	<div class="h-full w-full">
-		<p class="sr-only">Heroic (solid) and Mythic (dashed) average damage taken</p>
+<!--
+	Every caller shows the preview as decoration next to the boss name (inside
+	the boss link on /raid), so it is hidden from screen readers here rather
+	than adding chart text to each link's name.
+-->
+<div class="h-full w-full" aria-hidden="true">
+	{#if loading}
+		<div class="flex h-full w-full items-center justify-center">
+			<div
+				class="border-primary h-4 w-4 animate-spin rounded-full border-2 border-t-transparent"
+			></div>
+		</div>
+	{:else if chartData}
 		<Chart type="line" data={chartData} {options} />
-	</div>
-{/if}
+	{:else}
+		<div class="text-muted-foreground flex h-full w-full items-center justify-center text-xs">
+			No data yet
+		</div>
+	{/if}
+</div>

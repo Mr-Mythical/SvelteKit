@@ -1,3 +1,11 @@
+<script lang="ts" module>
+	export type GearingRosterPick = {
+		characterName: string;
+		region: string;
+		realm: string;
+	};
+</script>
+
 <script lang="ts">
 	/**
 	 * Battle.net roster picker for /gearing — characters only (no score, no recents).
@@ -5,12 +13,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { signIn } from '@auth/sveltekit/client';
-	import {
-		usRealmOptions,
-		euRealmOptions,
-		krRealmOptions,
-		twRealmOptions
-	} from '$lib/types/realms';
+	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { Button } from '$lib/components/ui/button';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import LogIn from '@lucide/svelte/icons/log-in';
@@ -19,13 +22,6 @@
 	import { myWowCharacters, type MyWowCharacter } from '$lib/data/myWowCharacters';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
-
-	export type GearingRosterPick = {
-		characterName: string;
-		region: string;
-		realm: string;
-		className?: string | null;
-	};
 
 	interface Props {
 		loadCharacter: (character: GearingRosterPick) => void;
@@ -41,6 +37,8 @@
 	let loaded = $state(false);
 	let hasAccount = $state(false);
 	let hasScope = $state(false);
+	/** The last roster load failed, so `hasAccount` cannot be trusted. */
+	let loadFailed = $state(false);
 	let listLoading = $state(false);
 	let signingIn = $state(false);
 
@@ -48,7 +46,6 @@
 	const roster = $derived(
 		characters
 			.filter((c) => c.level >= MIN_LEVEL)
-			.slice()
 			.sort((a, b) => {
 				const byLevel = b.level - a.level;
 				if (byLevel !== 0) return byLevel;
@@ -61,6 +58,7 @@
 		loaded = state.loaded;
 		hasAccount = state.hasAccount;
 		hasScope = state.hasScope;
+		loadFailed = state.error;
 	});
 	const unsubLoading = myWowCharacters.loading.subscribe((v) => {
 		listLoading = v;
@@ -84,17 +82,9 @@
 		return name.charAt(0).toUpperCase() + name.slice(1);
 	}
 
-	function realmLabel(region: string, realmSlug: string, realmName?: string): string {
+	function realmLabel(region: Region, realmSlug: string, realmName?: string): string {
 		if (realmName) return realmName;
-		const options =
-			region === 'us'
-				? usRealmOptions
-				: region === 'eu'
-					? euRealmOptions
-					: region === 'kr'
-						? krRealmOptions
-						: twRealmOptions;
-		return options.find((r) => r.value === realmSlug)?.label ?? realmSlug;
+		return realmsForRegion(region).find((r) => r.value === realmSlug)?.label ?? realmSlug;
 	}
 
 	async function login() {
@@ -113,8 +103,14 @@
 			await myWowCharacters.refresh();
 			toast.success('Battle.net roster refreshed.');
 		} catch (error) {
+			// refresh() rejects with a message fit for a toast when the roster
+			// could not be refreshed; anything else gets the generic one.
+			const message =
+				error instanceof Error && error.name === 'RosterRefreshError'
+					? error.message
+					: 'Failed to refresh Battle.net roster.';
 			logClientError('gearing/bnetPicker', 'roster refresh failed', error);
-			toast.error('Failed to refresh Battle.net roster.');
+			toast.error(message);
 		}
 	}
 
@@ -123,8 +119,7 @@
 		loadCharacter({
 			characterName: char.characterName,
 			realm: char.realm,
-			region: char.region,
-			className: char.className
+			region: char.region
 		});
 	}
 </script>
@@ -165,10 +160,21 @@
 				<Loader2 class="text-muted-foreground mx-auto h-5 w-5 animate-spin" />
 				<p class="meta-line">Loading roster…</p>
 			</div>
+		{:else if loadFailed && characters.length === 0}
+			<!-- A server error is not "no account": say so and offer a retry. -->
+			<p class="meta-line" role="alert">Could not load your roster. Try again.</p>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				onclick={refresh}
+				disabled={listLoading || disabled}
+			>
+				Try again
+			</Button>
 		{:else if !hasAccount}
 			<p class="meta-line">
-				No Battle.net account is linked to this session. Sign in again, or load a character manually
-				below.
+				No Battle.net account is linked to this session. Sign in again, or use Load manually.
 			</p>
 			<Button type="button" variant="outline" size="sm" onclick={login} disabled={signingIn}>
 				Sign in with Battle.net
@@ -180,7 +186,7 @@
 			</Button>
 		{:else if roster.length === 0}
 			<p class="meta-line">
-				No level {MIN_LEVEL}+ characters found. Refresh your roster or load manually below.
+				No level {MIN_LEVEL}+ characters found. Refresh your roster or use Load manually.
 			</p>
 		{:else}
 			<ul class="bnet-char-list">
@@ -195,7 +201,7 @@
 									{displayName(char.characterName)}
 								</span>
 								<span class="bnet-char-meta">
-									{char.className || 'Unknown'} · Lv {char.level} ·
+									{char.className || 'Unknown'} · Level {char.level} ·
 									{realmLabel(char.region, char.realm, char.realmName)}
 									({char.region.toUpperCase()})
 								</span>

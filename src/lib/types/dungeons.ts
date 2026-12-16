@@ -1,4 +1,4 @@
-export const dungeonCount = 8;
+import { SEASON_DUNGEONS } from '$lib/data/season';
 
 export interface Run {
 	dungeon: string;
@@ -9,17 +9,25 @@ export interface Run {
 	score: number;
 }
 
-/** Midnight Season 2 Mythic+ pool (short names match MrMythical SHORT_NAMES). */
-export const dungeons = [
-	{ value: 'Altar of Fangs', label: 'Altar of Fangs', short_name: 'AOF' },
-	{ value: 'The Blinding Vale', label: 'The Blinding Vale', short_name: 'BV' },
-	{ value: 'Den of Nalorakk', label: 'Den of Nalorakk', short_name: 'DON' },
-	{ value: "Kings' Rest", label: "Kings' Rest", short_name: 'KR' },
-	{ value: 'Murder Row', label: 'Murder Row', short_name: 'MR' },
-	{ value: 'Ruby Life Pools', label: 'Ruby Life Pools', short_name: 'RLP' },
-	{ value: 'Temple of Sethraliss', label: 'Temple of Sethraliss', short_name: 'TOS' },
-	{ value: 'Voidscar Arena', label: 'Voidscar Arena', short_name: 'VA' }
-];
+export interface DungeonOption {
+	value: string;
+	label: string;
+	/** Short name as the rest of the site writes it (matches MrMythical SHORT_NAMES). */
+	short_name: string;
+}
+
+/**
+ * The current season's Mythic+ pool for the calculator, team planner and
+ * goal plans. It comes from SEASON_DUNGEONS in $lib/data/season, so a new
+ * season is one edit there.
+ */
+export const dungeons: DungeonOption[] = SEASON_DUNGEONS.map((d) => ({
+	value: d.name,
+	label: d.name,
+	short_name: d.shortName
+}));
+
+export const dungeonCount = dungeons.length;
 
 export class Dungeons {
 	runs: Run[];

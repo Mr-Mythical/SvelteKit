@@ -61,6 +61,33 @@ describe('isScoreTiers', () => {
 		expect(isScoreTiers([[3000, 'red']])).toBe(false);
 		expect(isScoreTiers([['3000', '256ede']])).toBe(false);
 	});
+
+	it('refuses what parseScoreTiers never returns', () => {
+		// A '#' would make scoreColor write '##0070dd'.
+		expect(isScoreTiers([[3000, '#0070dd']])).toBe(false);
+		expect(isScoreTiers([[3000, '0070DD']])).toBe(false);
+		expect(isScoreTiers([[Infinity, '0070dd']])).toBe(false);
+		expect(isScoreTiers([[NaN, '0070dd']])).toBe(false);
+		// Lowest first would give every score the lowest tier.
+		expect(
+			isScoreTiers([
+				[1000, 'ffffff'],
+				[3000, '0070dd']
+			])
+		).toBe(false);
+		expect(
+			isScoreTiers([
+				[3000, '0070dd'],
+				[3000, 'ffffff']
+			])
+		).toBe(false);
+		expect(
+			isScoreTiers([
+				[3000, '0070dd'],
+				[1000, 'ffffff']
+			])
+		).toBe(true);
+	});
 });
 
 describe('scoreColor', () => {

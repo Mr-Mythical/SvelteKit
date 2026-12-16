@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	MAX_JSON_BODY_BYTES,
 	parseJsonBody,
+	parseScoreGoalBody,
 	parseRecentCharacterBody,
 	parseRecentReportBody,
 	parseCurrentStateBody
@@ -36,6 +38,49 @@ describe('parseJsonBody', () => {
 		const result = await parseJsonBody(req, () => null);
 		expect(result).toBeInstanceOf(Response);
 		expect((result as Response).status).toBe(400);
+	});
+
+	it('refuses a body over the limit with a 413, without parsing it', async () => {
+		const validate = () => ({});
+		const big = makeRequest({ pad: 'x'.repeat(MAX_JSON_BODY_BYTES) });
+		const result = await parseJsonBody(big, validate);
+		expect((result as Response).status).toBe(413);
+
+		const small = await parseJsonBody(makeRequest({ pad: 'x'.repeat(100) }), validate, {
+			maxBytes: 50
+		});
+		expect((small as Response).status).toBe(413);
+	});
+
+	it('cuts off a large body sent without a Content-Length', async () => {
+		const chunk = new TextEncoder().encode('[' + '1,'.repeat(1000));
+		let sent = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				sent += 1;
+				if (sent > 100) controller.close();
+				else controller.enqueue(chunk);
+			}
+		});
+		const req = new Request('http://localhost/api/test', {
+			method: 'POST',
+			body: stream,
+			// @ts-expect-error Node needs this for a streamed body; browsers ignore it.
+			duplex: 'half'
+		});
+		const result = await parseJsonBody(req, () => ({}), { maxBytes: 4096 });
+		expect((result as Response).status).toBe(413);
+		expect(sent).toBeLessThan(100);
+	});
+});
+
+describe('parseScoreGoalBody', () => {
+	it('stores the realm as its slug, whatever spelling was sent', () => {
+		const goal = (realm: string) =>
+			parseScoreGoalBody({ characterName: 'Testchar', realm, region: 'EU', targetScore: 3000 });
+		expect(goal('Tarren Mill')).toMatchObject({ realm: 'tarren-mill', region: 'eu' });
+		expect(goal('tarrenmill')).toMatchObject({ realm: 'tarren-mill' });
+		expect(goal('Chants éternels')).toMatchObject({ realm: 'chants-éternels' });
 	});
 });
 

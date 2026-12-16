@@ -1,18 +1,8 @@
 <script lang="ts">
 	import { RaidDifficulty, type ChartDifficulty } from '$lib/raidDifficulty';
-
-	interface HotspotRow {
-		time_seconds: number;
-		death_count: number;
-		sample_count: number;
-	}
-
-	interface HotspotWindow {
-		start_seconds: number;
-		end_seconds: number;
-		death_count: number;
-		sample_count: number;
-	}
+	import { loadDeathHotspots, type DeathHotspotRow } from '$lib/raid/chartDataCache';
+	import { buildHotspotWindows } from '$lib/raid/hotspots';
+	import { plural } from '$lib/ui/plural';
 
 	interface Props {
 		bossId: number;
@@ -22,12 +12,11 @@
 	let { bossId, difficulty = 'heroic' }: Props = $props();
 	let difficultyId = $derived(RaidDifficulty.resolve(difficulty).id);
 
-	let rows: HotspotRow[] = $state([]);
+	let rows: DeathHotspotRow[] = $state([]);
 	let loading = $state(true);
 	let error: string | null = $state(null);
-	let lastFetchedKey: string | null = $state(null);
-
-	const WINDOW_SECONDS = 5;
+	// Only read and written inside the effect below; it needs no reactivity.
+	let lastFetchedKey: string | null = null;
 
 	let activeFetchId = 0;
 
@@ -37,16 +26,15 @@
 		error = null;
 		rows = [];
 		try {
-			const response = await fetch(`/api/death-hotspots?${RaidDifficulty.query(id, diff)}`);
-			if (!response.ok) {
-				error = 'Failed to load death hotspots.';
-				return;
-			}
-			const data = (await response.json()) as HotspotRow[];
+			// Shared with the boss chart above, which asks for the same rows:
+			// one request (or the cached copy) serves both.
+			const data = await loadDeathHotspots(id, diff);
 			if (fetchId !== activeFetchId) return;
-			rows = Array.isArray(data) ? data : [];
+			rows = data;
 		} catch (err) {
 			console.warn('death hotspots fetch failed', err);
+			// A late failure for a boss the visitor has already left must not
+			// put an error over the current boss's list.
 			if (fetchId === activeFetchId) {
 				error = 'Failed to load death hotspots.';
 			}
@@ -73,55 +61,6 @@
 		return `${fmtTime(startSeconds)}-${fmtTime(endSeconds)}`;
 	}
 
-	function buildHotspotWindows(sourceRows: HotspotRow[]): HotspotWindow[] {
-		const positiveRows = sourceRows.filter((row) => row.death_count > 0);
-		if (positiveRows.length === 0) return [];
-
-		const rowsBySecond = new Map(sourceRows.map((row) => [row.time_seconds, row]));
-		const firstSecond = Math.min(...positiveRows.map((row) => row.time_seconds));
-		const lastSecond = Math.max(...positiveRows.map((row) => row.time_seconds));
-		const fallbackSampleCount = sourceRows.reduce((max, row) => Math.max(max, row.sample_count), 0);
-		const windows: HotspotWindow[] = [];
-
-		for (let startSecond = firstSecond; startSecond <= lastSecond; startSecond += 1) {
-			let deathCount = 0;
-			let sampleCount = 0;
-
-			for (let offset = 0; offset < WINDOW_SECONDS; offset += 1) {
-				const row = rowsBySecond.get(startSecond + offset);
-				if (!row) continue;
-				deathCount += row.death_count;
-				sampleCount = Math.max(sampleCount, row.sample_count);
-			}
-
-			if (deathCount > 0) {
-				windows.push({
-					start_seconds: startSecond,
-					end_seconds: startSecond + WINDOW_SECONDS - 1,
-					death_count: deathCount,
-					sample_count: sampleCount || fallbackSampleCount
-				});
-			}
-		}
-
-		const selected: HotspotWindow[] = [];
-		for (const hotspotWindow of windows.sort(
-			(a, b) => b.death_count - a.death_count || a.start_seconds - b.start_seconds
-		)) {
-			const overlapsSelectedWindow = selected.some(
-				(selectedWindow) =>
-					hotspotWindow.start_seconds <= selectedWindow.end_seconds &&
-					selectedWindow.start_seconds <= hotspotWindow.end_seconds
-			);
-			if (overlapsSelectedWindow) continue;
-
-			selected.push(hotspotWindow);
-			if (selected.length >= 8) break;
-		}
-
-		return selected;
-	}
-
 	let topWindows = $derived(buildHotspotWindows(rows));
 
 	let maxDeathCount = $derived(
@@ -129,19 +68,21 @@
 	);
 
 	let totalDeaths = $derived(rows.reduce((sum, r) => sum + r.death_count, 0));
-	let totalSamples = $derived(rows.reduce((max, r) => Math.max(max, r.sample_count), 0));
+	let totalKills = $derived(rows.reduce((max, r) => Math.max(max, r.sample_count), 0));
 </script>
 
 <section class="hotspots">
 	<header class="hotspots-head">
 		<div>
 			<h2>Death hotspots</h2>
-			<p class="sub">The worst five-second death windows in this fight.</p>
+			<p class="sub">The worst five-second death windows across logged kills.</p>
 		</div>
-		{#if !loading && !error && totalSamples > 0}
+		{#if !loading && !error && totalKills > 0}
 			<div class="meta">
 				<span class="meta-num">{totalDeaths.toLocaleString()}</span>
-				<span class="meta-label">deaths · {totalSamples.toLocaleString()} fights</span>
+				<span class="meta-label"
+					>{totalDeaths === 1 ? 'death' : 'deaths'} · {plural(totalKills, 'kill')}</span
+				>
 			</div>
 		{/if}
 	</header>
@@ -156,7 +97,7 @@
 		<ol class="moments">
 			{#each topWindows as hotspotWindow, i (`${hotspotWindow.start_seconds}-${hotspotWindow.end_seconds}`)}
 				{@const widthPct = (hotspotWindow.death_count / maxDeathCount) * 100}
-				{@const deathsPerPull = hotspotWindow.sample_count
+				{@const deathsPerKill = hotspotWindow.sample_count
 					? hotspotWindow.death_count / hotspotWindow.sample_count
 					: 0}
 				<li class="moment">
@@ -168,13 +109,13 @@
 						<span class="bar-fill" style="width: {widthPct}%"></span>
 					</div>
 					<span class="deaths">{hotspotWindow.death_count.toLocaleString()}</span>
-					<span class="rate">{deathsPerPull.toFixed(2)}/pull</span>
+					<span class="rate">{deathsPerKill.toFixed(2)}/kill</span>
 				</li>
 			{/each}
 		</ol>
 		<p class="legend">
 			<span class="legend-key">Bar</span> length = total deaths recorded ·
-			<span class="legend-key">/pull</span> = average deaths in that five-second window per logged kill.
+			<span class="legend-key">/kill</span> = average deaths in that five-second window per logged kill.
 		</p>
 	{/if}
 </section>

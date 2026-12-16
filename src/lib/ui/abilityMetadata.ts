@@ -301,30 +301,42 @@ function getAbilityDisplayName(
 	);
 }
 
+function findStaticAbility(
+	id: number | null | undefined,
+	staticAbilities: AbilityMetadata[]
+): AbilityMetadata | undefined {
+	return typeof id === 'number' ? staticAbilities.find((ability) => ability.id === id) : undefined;
+}
+
+// The checks below take the event's static ability already looked up, so
+// buildBossAbilityGroups can use its Map for each event instead of searching
+// the whole list again.
+function isExcludedWith(event: AbilityBearingEvent, staticAbility?: AbilityMetadata): boolean {
+	const id = event.abilityGameID;
+	if (typeof id === 'number' && excludedBossAbilityIds.has(id)) return true;
+	const normalizedName = normalizeAbilityName(getAbilityDisplayName(event, staticAbility));
+	return normalizedName ? excludedBossAbilityNames.has(normalizedName) : false;
+}
+
+function groupKeyWith(event: AbilityBearingEvent, staticAbility?: AbilityMetadata): string {
+	const id = event.abilityGameID;
+	const normalizedName = normalizeAbilityName(getAbilityDisplayName(event, staticAbility));
+	if (normalizedName) return `name:${normalizedName}`;
+	return `id:${typeof id === 'number' ? id : 'unknown'}`;
+}
+
 export function isExcludedBossAbilityEvent(
 	event: AbilityBearingEvent,
 	staticAbilities: AbilityMetadata[] = []
 ): boolean {
-	const id = event.abilityGameID;
-	if (typeof id === 'number' && excludedBossAbilityIds.has(id)) return true;
-
-	const staticAbility =
-		typeof id === 'number' ? staticAbilities.find((ability) => ability.id === id) : undefined;
-	const normalizedName = normalizeAbilityName(getAbilityDisplayName(event, staticAbility));
-	return normalizedName ? excludedBossAbilityNames.has(normalizedName) : false;
+	return isExcludedWith(event, findStaticAbility(event.abilityGameID, staticAbilities));
 }
 
 export function getBossAbilityGroupKey(
 	event: AbilityBearingEvent,
 	staticAbilities: AbilityMetadata[] = []
 ): string {
-	const id = event.abilityGameID;
-	const staticAbility =
-		typeof id === 'number' ? staticAbilities.find((ability) => ability.id === id) : undefined;
-	const normalizedName = normalizeAbilityName(getAbilityDisplayName(event, staticAbility));
-
-	if (normalizedName) return `name:${normalizedName}`;
-	return `id:${typeof id === 'number' ? id : 'unknown'}`;
+	return groupKeyWith(event, findStaticAbility(event.abilityGameID, staticAbilities));
 }
 
 export function isDefaultVisibleBossAbility(
@@ -342,17 +354,21 @@ export function buildBossAbilityGroups(
 	options: { encounterId?: number; staticAbilities?: AbilityMetadata[] } = {}
 ): BossAbilityGroup[] {
 	const staticAbilities = options.staticAbilities ?? [];
-	const staticById = new Map(staticAbilities.map((ability) => [ability.id, ability]));
+	// The first entry wins for a repeated id, as with .find().
+	const staticById = new Map<number, AbilityMetadata>();
+	for (const ability of staticAbilities) {
+		if (!staticById.has(ability.id)) staticById.set(ability.id, ability);
+	}
 	const groups = new Map<string, BossAbilityGroup>();
 
 	for (const event of events) {
 		const id = event.abilityGameID;
 		if (typeof id !== 'number' || !Number.isFinite(id)) continue;
-		if (isExcludedBossAbilityEvent(event, staticAbilities)) continue;
-
 		const staticAbility = staticById.get(id);
+		if (isExcludedWith(event, staticAbility)) continue;
+
 		const name = getAbilityDisplayName(event, staticAbility) || `Ability ${id}`;
-		const key = getBossAbilityGroupKey(event, staticAbilities);
+		const key = groupKeyWith(event, staticAbility);
 		const icon = event.abilityIcon?.trim() || event.ability?.icon?.trim() || staticAbility?.icon;
 		const iconUrl = event.abilityIconUrl?.trim() || getWowIconUrl(icon) || staticAbility?.iconUrl;
 		const existing = groups.get(key);

@@ -3,18 +3,27 @@
 	import Footer from '../../components/layout/footer.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { currentSeasonBosses } from '$lib/types/bossData';
+	import {
+		currentSeasonBosses,
+		defaultChartDifficulty,
+		RAID_ORDER,
+		RAIDS
+	} from '$lib/types/bossData';
 	import YourReports from '../../components/raid/yourReports.svelte';
-	import LogBrowserFilters from '../../components/raid/logBrowser.svelte';
+	import LogBrowserFilters, { type LogSearch } from '../../components/raid/logBrowser.svelte';
 	import LogBrowserResults from '../../components/raid/logBrowserResult.svelte';
 	import BossPreviewChart from '../../components/charts/bossPreviewChart.svelte';
 	import { goto } from '$app/navigation';
 	import { reveal } from '$lib/actions/reveal';
+	import { whenVisible } from '$lib/actions/whenVisible';
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
+	import { logClientError } from '$lib/clientLog';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import type { BrowsedLog } from '$lib/types/apiTypes';
 
 	const seasonBosses = currentSeasonBosses();
+	// The raid the guide panel is about follows the data, not a literal.
+	const currentRaid = RAIDS[RAID_ORDER.find((id) => RAIDS[id].current) ?? RAID_ORDER[0]];
 
 	let reportURL: string = $state('');
 	let loadingFights = $state(false);
@@ -23,6 +32,14 @@
 	let browsedLogs: BrowsedLog[] = $state([]);
 	let totalBrowsedLogs = $state(0);
 	let currentBrowsePage = $state(1);
+	let browseError = $state('');
+	let hasSearched = $state(false);
+	/** The filters of the last search, so the pager can ask for its other pages. */
+	let lastSearch: LogSearch = {};
+	/** Bumped by every search and page change; only the newest answer is shown. */
+	let browseRequestId = 0;
+	/** Boss previews mount once their tile is near the viewport. */
+	let visiblePreviews: Record<number, boolean> = $state({});
 	const browseItemsPerPage = 10;
 
 	function handleReportSelection(code: string) {
@@ -31,36 +48,25 @@
 	}
 
 	async function fetchFights() {
+		// Enter can be pressed again while the report opens.
+		if (loadingFights) return;
 		if (!reportURL.trim()) {
 			error = 'Enter a report URL or code.';
 			return;
 		}
 
-		loadingFights = true;
 		error = '';
 		const codeToFetch = extractWarcraftLogsReportCode(reportURL);
 		if (!codeToFetch) {
-			error = 'Enter a valid WarcraftLogs report URL or 16-character report code.';
-			loadingFights = false;
+			error = 'Enter a valid Warcraft Logs report URL or 16-character report code.';
 			return;
 		}
 
+		// The log page loads the fights itself and explains a private or
+		// missing report, so the hub does not ask Warcraft Logs first.
+		loadingFights = true;
 		try {
-			const response = await fetch('/api/fights', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ code: codeToFetch })
-			});
-			const data = await response.json();
-
-			if (response.ok) {
-				await goto(`/raid/logs=${codeToFetch}`);
-			} else {
-				error = data.error || 'Failed to fetch fights.';
-			}
-		} catch (err) {
-			console.error('Fetch Fights Error:', err);
-			error = 'Something went wrong. Try again in a moment.';
+			await goto(`/raid/logs=${codeToFetch}`);
 		} finally {
 			loadingFights = false;
 		}
@@ -74,46 +80,52 @@
 		if (error) error = '';
 	}
 
-	async function handleLogSearch(detail: {
-		bossId?: number;
-		minDuration?: number;
-		maxDuration?: number;
-		healerSpecs?: string[];
-	}) {
+	/** Fetch one page of public logs for `search`, ignoring answers that a newer request replaced. */
+	async function browse(search: LogSearch, page: number) {
+		const requestId = ++browseRequestId;
 		browseLoading = true;
-		browsedLogs = [];
-		totalBrowsedLogs = 0;
-		currentBrowsePage = 1;
-
-		const params = { ...detail, page: 1, limit: browseItemsPerPage };
+		browseError = '';
 		try {
 			const response = await fetch('/api/browse-logs', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(params)
+				body: JSON.stringify({ ...search, page, limit: browseItemsPerPage })
 			});
-			const data = await response.json();
+			const data = await response.json().catch(() => null);
+			if (requestId !== browseRequestId) return;
 
-			if (response.ok && data.logs) {
+			if (response.ok && data?.logs) {
 				browsedLogs = data.logs;
 				totalBrowsedLogs = data.total ?? 0;
+				currentBrowsePage = data.page ?? page;
 			} else {
 				browsedLogs = [];
 				totalBrowsedLogs = 0;
+				browseError = 'Logs could not be loaded. Try again in a moment.';
+				logClientError('raid', `browse-logs failed status=${response.status}`, data);
 			}
 		} catch (err) {
-			console.error('Error fetching logs:', err);
+			if (requestId !== browseRequestId) return;
 			browsedLogs = [];
 			totalBrowsedLogs = 0;
+			browseError = 'Logs could not be loaded. Try again in a moment.';
+			logClientError('raid', 'browse-logs fetch failed', err);
 		} finally {
-			browseLoading = false;
+			if (requestId === browseRequestId) browseLoading = false;
 		}
 	}
 
-	async function handleBrowsePageChange(_detail: { page: number }) {
-		// Pagination is handled by the LogBrowser component itself; this stub
-		// exists only to satisfy its `onPageChange` prop until server-side paging
-		// is wired up here.
+	async function handleLogSearch(detail: LogSearch) {
+		lastSearch = detail;
+		hasSearched = true;
+		browsedLogs = [];
+		totalBrowsedLogs = 0;
+		currentBrowsePage = 1;
+		await browse(detail, 1);
+	}
+
+	async function handleBrowsePageChange(detail: { page: number }) {
+		await browse(lastSearch, detail.page);
 	}
 
 	function analyzeLogFromBrowse(log: BrowsedLog) {
@@ -124,7 +136,7 @@
 <SEO
 	title={PAGE_SEO.raid.title}
 	description={PAGE_SEO.raid.description}
-	keywords="WoW raid log visualizer, WarcraftLogs analysis, Mythic raid damage timeline, healer cooldown planning, raid log browser, boss damage profiles, WoW raid tools"
+	keywords="WoW raid log visualizer, Warcraft Logs analysis, Mythic raid damage timeline, healer cooldown planning, raid log browser, boss damage profiles, WoW raid tools"
 />
 
 <main class="page">
@@ -132,18 +144,18 @@
 		<p class="eyebrow">Raid toolkit</p>
 		<h1 class="tool-title">WoW Raid Log Visualizer.</h1>
 		<p class="tool-sub">
-			Paste a WarcraftLogs report, browse comparable public kills, or study aggregate boss damage
+			Paste a Warcraft Logs report, browse comparable public kills, or study aggregate boss damage
 			profiles and death hotspots from Mythic progression kills.
 		</p>
 		<div class="tool-input">
-			<label for="reportCodeTop" class="sr-only">WarcraftLogs link or code</label>
+			<label for="reportCodeTop" class="sr-only">Warcraft Logs link or code</label>
 			<Input
 				id="reportCodeTop"
 				type="text"
 				bind:value={reportURL}
 				oninput={onUrlInput}
 				onkeydown={onUrlKey}
-				placeholder="Paste a WarcraftLogs report URL or code"
+				placeholder="Paste a Warcraft Logs report URL or code"
 				class="h-10"
 				aria-describedby="reportCodeTopHint"
 			/>
@@ -152,7 +164,7 @@
 			</Button>
 		</div>
 		<p id="reportCodeTopHint" class="tool-hint">
-			Accepts full WarcraftLogs URLs (including query/hash params) or a 16-character report code.
+			Accepts full Warcraft Logs URLs (including query/hash params) or a 16-character report code.
 		</p>
 		{#if error && !loadingFights}
 			<p class="tool-error" role="alert">{error}</p>
@@ -177,7 +189,7 @@
 				<header class="section-head">
 					<h2 class="section-label">Browse public logs</h2>
 					<span class="section-hint"
-						>Filter public WarcraftLogs reports by boss, pull length, and healer comp</span
+						>Filter public Warcraft Logs reports by boss, pull length, and healer comp</span
 					>
 				</header>
 				<div class="reveal-surface" use:reveal={{ delay: 40 }}>
@@ -185,6 +197,8 @@
 					<LogBrowserResults
 						logs={browsedLogs}
 						loading={browseLoading}
+						searched={hasSearched}
+						error={browseError}
 						totalLogs={totalBrowsedLogs}
 						currentPage={currentBrowsePage}
 						itemsPerPage={browseItemsPerPage}
@@ -197,17 +211,20 @@
 
 		<aside class="raid-col-side reveal-block" use:reveal={{ delay: 0 }}>
 			<header class="section-head">
-				<h2 class="section-label">Venomous Abyss guides</h2>
+				<h2 class="section-label">{currentRaid.name} guides</h2>
 				<span class="section-hint">
-					Midnight Season 2 Heroic and Mythic guides, including Ula'tek.
+					Midnight Season {currentRaid.season} boss guides.
 					<a href="/raid/boss">All raids</a>
 				</span>
 			</header>
 			<div class="boss-grid reveal-surface" use:reveal={{ delay: 40 }}>
 				{#each seasonBosses as boss (boss.id)}
 					<a href={`/raid/boss/${boss.slug}`} class="boss-tile">
-						<div class="boss-thumb">
-							<BossPreviewChart bossId={boss.id} difficulty="heroic" />
+						<!-- Previews mount near the viewport: each one asks the server for two series. -->
+						<div class="boss-thumb" {@attach whenVisible(() => (visiblePreviews[boss.id] = true))}>
+							{#if visiblePreviews[boss.id]}
+								<BossPreviewChart bossId={boss.id} difficulty={defaultChartDifficulty(boss)} />
+							{/if}
 						</div>
 						<div class="boss-meta">
 							<span class="boss-name">{boss.name}</span>
@@ -223,7 +240,7 @@
 		<h2 class="section-label">About the raid toolkit</h2>
 		<div class="reveal-surface" use:reveal={{ delay: 40 }}>
 			<p class="raid-lede">
-				WarcraftLogs analysis for raid leaders, healer cores, and officers who would rather read a
+				Warcraft Logs analysis for raid leaders, healer cores, and officers who would rather read a
 				chart than scroll a damage-taken table. Paste a report to watch a fight unfold
 				second-by-second, open a boss damage profile to see aggregate pressure from real Heroic and
 				Mythic kills, or browse public logs filtered by comp when your own pulls stop teaching you
@@ -251,7 +268,7 @@
 				<div class="feature-row">
 					<dt>Raid log browser with composition filters</dt>
 					<dd>
-						Search public WarcraftLogs reports by encounter, pull length, and healer spec to find
+						Search public Warcraft Logs reports by encounter, pull length, and healer spec to find
 						kills close to your own comp. Useful when your roster does not match the meta build the
 						guide was written for.
 					</dd>
@@ -480,8 +497,14 @@
 		}
 	}
 
-	.reveal-block,
-	.reveal-surface {
+	/*
+	 * The pre-reveal state applies only under html.js, a class an inline
+	 * script sets once JavaScript runs. Without it (scripts blocked, or a
+	 * chunk that failed to load) the server-rendered sections stay visible
+	 * instead of waiting for a reveal that never comes.
+	 */
+	:global(html.js) .reveal-block,
+	:global(html.js) .reveal-surface {
 		opacity: 0;
 		transform: translate3d(0, 10px, 0);
 		transition:
@@ -490,8 +513,8 @@
 		transition-delay: var(--reveal-delay, 0ms);
 	}
 
-	.reveal-block:global([data-revealed='true']),
-	.reveal-surface:global([data-revealed='true']) {
+	:global(html.js) .reveal-block:global([data-revealed='true']),
+	:global(html.js) .reveal-surface:global([data-revealed='true']) {
 		opacity: 1;
 		transform: translate3d(0, 0, 0);
 	}
@@ -567,8 +590,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.reveal-block,
-		.reveal-surface {
+		:global(html.js) .reveal-block,
+		:global(html.js) .reveal-surface {
 			opacity: 1;
 			transform: none;
 			transition: none;

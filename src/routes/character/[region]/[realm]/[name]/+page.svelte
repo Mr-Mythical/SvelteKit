@@ -4,15 +4,18 @@
 	import Footer from '../../../../../components/layout/footer.svelte';
 	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import { classColorVar } from '$lib/ui/classColors';
-	import { characterGradientSeo } from '$lib/data/seoCopy';
+	import { characterGradientSeo, characterSeoTitle } from '$lib/data/seoCopy';
 	import { characterPath, gradientSharePath } from '$lib/calculations/characterProfile';
 	import { shortHash } from '$lib/calculations/shortHash';
+	import { memberKey } from '$lib/calculations/teamPlan';
 	import { SITE_ORIGIN } from '$lib/seo';
 	import CharacterView from './CharacterView.svelte';
 
 	let { data, form } = $props();
 
 	let loading = $state(false);
+	/** Set when the request to load the page got no answer at all; empty otherwise. */
+	let unreachable = $state('');
 </script>
 
 {#if data.pending}
@@ -38,7 +41,11 @@
 		/>
 	{:else}
 		<SEO
-			title={`${character.displayName} - ${character.realmName} (${character.key.region.toUpperCase()})`}
+			title={characterSeoTitle(
+				character.displayName,
+				character.realmName,
+				character.key.region.toUpperCase()
+			)}
 			description={`Mythic+ profile of ${character.displayName}.`}
 			robots="noindex"
 		/>
@@ -53,7 +60,8 @@
 			{#if character.level}· level {character.level}{/if}
 			{#if character.score}
 				· <ScoreColor score={character.score}
-					><span class="tabular">{character.score.toLocaleString('en-US')}</span></ScoreColor
+					><span class="tabular">{Math.round(character.score).toLocaleString('en-US')}</span
+					></ScoreColor
 				> Mythic+ score
 			{/if}
 		</p>
@@ -63,7 +71,15 @@
 			action="?/refresh"
 			use:enhance={() => {
 				loading = true;
-				return async ({ update }) => {
+				unreachable = '';
+				return async ({ result, update }) => {
+					// No answer (offline, or the server failed): say so here rather
+					// than swap the page for the error page.
+					if (result.type === 'error') {
+						loading = false;
+						unreachable = 'Could not load the page. Try again in a minute.';
+						return;
+					}
 					await update();
 					loading = false;
 				};
@@ -73,13 +89,20 @@
 				{loading ? 'Loading…' : 'Load the full page'}
 			</button>
 		</form>
-		{#if form && 'message' in form && form.message}
+		{#if unreachable}
+			<p class="error" role="alert">{unreachable}</p>
+		{:else if form && 'message' in form && form.message}
 			<p class="error" role="alert">{form.message}</p>
 		{/if}
 	</main>
 	<Footer />
 {:else}
-	<CharacterView {data} />
+	<!-- A new view for each character: moving between characters (alts, played
+	     with) must not carry one character's gear picks, goal box or planner
+	     inputs over to the next. A refresh of the same character keeps it. -->
+	{#key memberKey(data.profile.key)}
+		<CharacterView {data} />
+	{/key}
 {/if}
 
 <style>

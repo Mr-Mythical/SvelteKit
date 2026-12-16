@@ -8,12 +8,18 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { runScheduledJobs } from './run-scheduled-jobs.mjs';
+import { PLAYER_SCHEDULE, runScheduledJobs, summarizeResults } from './run-scheduled-jobs.mjs';
 
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('./run-scheduled-jobs.mjs', import.meta.url));
-const playerCron = '23 */3 * * *';
-const guildCron = '23 1,2,4,5,7,8,10,11,13,14,16,17,19,20,22,23 * * *';
+const workflow = await readFile(
+	new URL('../.github/workflows/scheduled-jobs.yml', import.meta.url),
+	'utf8'
+);
+// The workflow's schedules, as GitHub passes them back in github.event.schedule.
+const workflowCrons = [...workflow.matchAll(/^\s*- cron: '([^']+)'\s*$/gm)].map((m) => m[1]);
+const playerCron = PLAYER_SCHEDULE;
+const guildCron = workflowCrons.find((cron) => cron !== PLAYER_SCHEDULE);
 const options = { log() {}, budgets: { guilds: 5000, discord: 5000, players: 5000 }, pauseMs: 0 };
 
 async function fixture(t, respond) {
@@ -66,6 +72,14 @@ function json(res, body) {
 	res.setHeader('content-type', 'application/json');
 	res.end(JSON.stringify(body));
 }
+
+test('the player slot cron is one of the workflow schedules, so player collection runs', () => {
+	assert.ok(
+		workflowCrons.includes(PLAYER_SCHEDULE),
+		`workflow crons: ${workflowCrons.join(' | ')}`
+	);
+	assert.ok(guildCron, 'the workflow also has an hourly guild and Discord schedule');
+});
 
 test('round-robin makes all regions progress and uses the cron that triggered the run', async (t) => {
 	const f = await fixture(t, (res, { path, region }) => {
@@ -185,7 +199,9 @@ test('CLI reports errors via exit code and its summary without logging response 
 	};
 	await assert.rejects(exec(process.execPath, [cli], { env, timeout: 15_000 }), (err) => {
 		assert.equal(err.code, 1);
-		assert.match(err.stdout, /Drained: 3; deferred: 0; failed or unverified: 1/);
+		// The 503 and, on a scheduled run, the Discord phase skipped for its missing secret.
+		assert.match(err.stdout, /Drained: 3; deferred: 0; failed or unverified: 2/);
+		assert.match(err.stdout, /::warning::discord: {2}skipped \(secret missing\)/);
 		assert.doesNotMatch(err.stdout, /private server detail|mock-collector/);
 		return true;
 	});
@@ -231,4 +247,51 @@ test('a call cut off by the phase deadline is a deferral, not a failure', async 
 	});
 	const guilds = results.filter((x) => x.name === 'guilds');
 	assert.ok(guilds.every((x) => x.status === 'deferred (phase budget)'));
+});
+
+test('a missing secret fails a scheduled or hand-started run, but not a local one', () => {
+	const results = [
+		{ name: 'guilds', path: '/api/collect/guilds?region=us', status: 'drained' },
+		{ name: 'discord', status: 'skipped (secret missing)' },
+		{ name: 'players', status: 'skipped (not a player slot)' },
+		{ name: 'guilds', path: '/api/collect/guilds?region=eu', status: 'deferred (call cap)' }
+	];
+	for (const event of ['schedule', 'workflow_dispatch']) {
+		const { deferred, failures } = summarizeResults(results, event);
+		assert.deepEqual(
+			failures.map((x) => x.name),
+			['discord'],
+			event
+		);
+		assert.equal(deferred.length, 1);
+	}
+	// Run by hand on a computer, a phase without its secret is left out on purpose.
+	for (const event of [undefined, 'push', 'pull_request']) {
+		assert.deepEqual(summarizeResults(results, event).failures, [], String(event));
+	}
+});
+
+test('a runner crash names the error instead of always blaming SITE', async () => {
+	await assert.rejects(
+		exec(process.execPath, [cli], {
+			env: { ...process.env, SITE: 'http://example.com', GITHUB_STEP_SUMMARY: '' },
+			timeout: 15_000
+		}),
+		(err) => {
+			assert.equal(err.code, 1);
+			assert.match(err.stderr, /Scheduled jobs runner failed: Error: Invalid scheduled-jobs SITE/);
+			assert.match(err.stderr, /SITE_URL/);
+			return true;
+		}
+	);
+	await assert.rejects(
+		exec(process.execPath, [cli], {
+			env: { ...process.env, SITE: 'not a url', GITHUB_STEP_SUMMARY: '' },
+			timeout: 15_000
+		}),
+		(err) => {
+			assert.match(err.stderr, /Scheduled jobs runner failed: TypeError: Invalid URL/);
+			return true;
+		}
+	);
 });

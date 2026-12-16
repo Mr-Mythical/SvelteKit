@@ -189,7 +189,7 @@
 				<aside class="changes-card" aria-labelledby="changes-title">
 					<h2 id="changes-title" class="block-title">What changed</h2>
 					<ul class="changes-list">
-						{#each currentGuide.changes ?? [] as change (change)}
+						{#each currentGuide.changes ?? [] as change, index (`change-${index}`)}
 							<li><GuideText text={change} /></li>
 						{/each}
 					</ul>
@@ -255,6 +255,23 @@
 				</section>
 			{/if}
 		</article>
+
+		<!-- The encounter guide covers the fight; the abilities, outside guides
+			and chart notes are shown under it as for the older raids. -->
+		<div class="reading-row">
+			{#if currentBoss.abilities.length > 0 || hasResources}
+				<section class="reading-col" aria-labelledby="further-reading-title">
+					<h2 id="further-reading-title" class="col-title">Abilities and other guides</h2>
+					{#if currentBoss.abilities.length > 0}
+						{@render keyAbilities()}
+					{/if}
+					{#if hasResources}
+						{@render resources()}
+					{/if}
+				</section>
+			{/if}
+			{@render chartHelp()}
+		</div>
 	{:else}
 		<div id="guide" class="season-guide">
 			{#if currentGuide.quick}
@@ -296,22 +313,7 @@
 					{/if}
 
 					{#if currentBoss.abilities.length > 0}
-						<div class="block">
-							<h3 class="block-title">Key abilities</h3>
-							<ul class="ability-list">
-								{#each currentBoss.abilities as ability (ability.id)}
-									<li class="ability-item">
-										<a
-											class="ability-link"
-											href={wowheadSpellHref(ability.id)}
-											data-wowhead={wowheadSpellDataAttr(ability.id)}
-											target="_blank"
-											rel="noopener noreferrer">{ability.name}</a
-										>
-									</li>
-								{/each}
-							</ul>
-						</div>
+						{@render keyAbilities()}
 					{/if}
 
 					{#if hasResources}
@@ -319,64 +321,87 @@
 					{/if}
 				</section>
 
-				<section class="reading-col" aria-label="How to read the chart">
-					<h2 class="col-title">How to read this chart</h2>
-
-					<div class="block">
-						<h3 class="block-title">Average damage taken</h3>
-						<p class="block-body">
-							The primary line shows the average damage taken across all logged pulls at each second
-							of the fight. Use it as a baseline to find the consistent spike windows.
-						</p>
-					</div>
-
-					<div class="block">
-						<h3 class="block-title">Standard deviation band</h3>
-						<p class="block-body">
-							The wider band covers one standard deviation either side of the average. About 68% of
-							pulls fall inside it. A wide band points to mechanics with variable outcomes:
-							avoidable damage some players miss, random targeting, or differences in mitigation.
-						</p>
-					</div>
-
-					<div class="block">
-						<h3 class="block-title">95% confidence interval</h3>
-						<p class="block-body">
-							The narrower band is our confidence in the average estimate. A tight band means a lot
-							of logs at that second. A wider band points to thinner data or inconsistent execution.
-						</p>
-					</div>
-
-					<div class="block">
-						<h3 class="block-title">Deaths per pull</h3>
-						<p class="block-body">
-							The death bars on the right axis show the average number of player deaths logged at
-							each second. They usually trail the damage spike by a few seconds, since deaths follow
-							whatever just hit the raid.
-						</p>
-					</div>
-
-					<div class="block">
-						<h3 class="block-title">Hotspot windows</h3>
-						<p class="block-body">
-							The table under the chart picks the top death seconds and groups them into windows.
-							Useful for matching cooldowns to the moments where pulls actually fall apart.
-						</p>
-					</div>
-
-					<div class="block">
-						<h3 class="block-title">Source and selection</h3>
-						<p class="block-body">
-							Data is aggregated from public progression logs (first successful kills) and is
-							anonymized before display.
-						</p>
-					</div>
-				</section>
+				{@render chartHelp()}
 			</div>
 		</div>
 	{/if}
 </main>
 <Footer />
+
+{#snippet keyAbilities()}
+	<div class="block">
+		<h3 class="block-title">Key abilities</h3>
+		<ul class="ability-list">
+			{#each currentBoss.abilities as ability (ability.id)}
+				<li class="ability-item">
+					<a
+						class="ability-link"
+						href={wowheadSpellHref(ability.id)}
+						data-wowhead={wowheadSpellDataAttr(ability.id)}
+						target="_blank"
+						rel="noopener noreferrer">{ability.name}</a
+					>
+				</li>
+			{/each}
+		</ul>
+	</div>
+{/snippet}
+
+{#snippet chartHelp()}
+	<section class="reading-col" aria-label="How to read the chart">
+		<h2 class="col-title">How to read this chart</h2>
+
+		<div class="block">
+			<h3 class="block-title">Average damage taken</h3>
+			<p class="block-body">
+				The primary line shows the average damage taken across all logged pulls at each second of
+				the fight. Use it as a baseline to find the consistent spike windows.
+			</p>
+		</div>
+
+		<div class="block">
+			<h3 class="block-title">Standard deviation band</h3>
+			<p class="block-body">
+				The wider band covers one standard deviation either side of the average. About 68% of pulls
+				fall inside it. A wide band points to mechanics with variable outcomes: avoidable damage
+				some players miss, random targeting, or differences in mitigation.
+			</p>
+		</div>
+
+		<div class="block">
+			<h3 class="block-title">95% confidence interval</h3>
+			<p class="block-body">
+				The narrower band is our confidence in the average estimate. A tight band means a lot of
+				logs at that second. A wider band points to thinner data or inconsistent execution.
+			</p>
+		</div>
+
+		<div class="block">
+			<h3 class="block-title">Deaths per pull</h3>
+			<p class="block-body">
+				The death bars on the right axis show the average number of player deaths logged at each
+				second. They usually trail the damage spike by a few seconds, since deaths follow whatever
+				just hit the raid.
+			</p>
+		</div>
+
+		<div class="block">
+			<h3 class="block-title">Hotspot windows</h3>
+			<p class="block-body">
+				The table under the chart picks the top death seconds and groups them into windows. Useful
+				for matching cooldowns to the moments where pulls actually fall apart.
+			</p>
+		</div>
+
+		<div class="block">
+			<h3 class="block-title">Source and selection</h3>
+			<p class="block-body">
+				Data is aggregated from public progression logs (first successful kills) and is anonymised
+				before display.
+			</p>
+		</div>
+	</section>
+{/snippet}
 
 {#snippet resources()}
 	<div class="block">

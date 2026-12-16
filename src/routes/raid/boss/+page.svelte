@@ -5,19 +5,32 @@
 	import type { PageData } from './$types';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { defaultChartDifficulty } from '$lib/types/bossData';
+	import { whenVisible } from '$lib/actions/whenVisible';
 
 	interface Props {
 		data: PageData;
 	}
 
 	let { data }: Props = $props();
+
+	// Built from the raids on the page, so the keywords follow the data.
+	let keywords = $derived(
+		[
+			...data.raids.flatMap((raid) => [raid.name, `Midnight Season ${raid.season}`]),
+			'Heroic raid guide',
+			'Mythic raid guide',
+			...data.raids.flatMap((raid) => raid.bosses.map((boss) => boss.name)),
+			'raid death timings'
+		]
+			.filter((keyword, index, all) => all.indexOf(keyword) === index)
+			.join(', ')
+	);
+
+	/** Boss previews mount once their row is near the viewport. */
+	let visiblePreviews: Record<number, boolean> = $state({});
 </script>
 
-<SEO
-	title={PAGE_SEO.raidBoss.title}
-	description={PAGE_SEO.raidBoss.description}
-	keywords="Venomous Abyss, Midnight Season 2, Heroic raid guide, Mythic raid guide, Nek'zali, Ula'tek, Twin Fangs, raid death timings"
-/>
+<SEO title={PAGE_SEO.raidBoss.title} description={PAGE_SEO.raidBoss.description} {keywords} />
 
 <main class="container mx-auto px-4 py-8">
 	<header class="page-header">
@@ -25,8 +38,7 @@
 		<h1 class="page-title">Boss quick guides and damage profiles.</h1>
 		<p class="page-lede">
 			Heroic and Mythic plans for Midnight raid bosses, with per-second damage curves and death
-			clusters from public Mythic logs as soon as those kills exist. Ula'tek now has the same phase
-			walkthrough as the rest of the Venomous Abyss.
+			clusters from public Mythic logs as soon as those kills exist.
 		</p>
 	</header>
 
@@ -40,8 +52,16 @@
 				{#each raid.bosses as boss (boss.id)}
 					<li class="boss-row">
 						<a class="boss-link" href={`/raid/boss/${boss.slug}`}>
-							<div class="preview" aria-hidden="true">
-								<BossPreviewChart bossId={boss.id} difficulty={defaultChartDifficulty(boss)} />
+							<!-- Each preview asks the server for two damage series, so only
+								rows near the viewport mount one. -->
+							<div
+								class="preview"
+								aria-hidden="true"
+								{@attach whenVisible(() => (visiblePreviews[boss.id] = true))}
+							>
+								{#if visiblePreviews[boss.id]}
+									<BossPreviewChart bossId={boss.id} difficulty={defaultChartDifficulty(boss)} />
+								{/if}
 							</div>
 							<div class="copy">
 								<h3 class="boss-name">{boss.name}</h3>

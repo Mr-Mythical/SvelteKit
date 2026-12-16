@@ -21,7 +21,12 @@ vi.mock('../leaderboards', () => ({
 	}
 }));
 
-import { checkCharacter, fetchCharacterRuns } from '../characterRuns';
+import {
+	checkCharacter,
+	fetchCharacterRuns,
+	lookupCharacterRuns,
+	lookupCharacterSeason
+} from '../characterRuns';
 import { clearSeasonCache } from '../seasonProfile';
 
 const key = { region: 'eu', realm: 'tarren-mill', name: 'thrall' };
@@ -89,6 +94,41 @@ describe('fetchCharacterRuns', () => {
 		expect(await fetchCharacterRuns('eu', 'Tarren Mill', 'Thrall')).toBeNull();
 		blizzard.failing.add(SEASON_PATH);
 		expect(await fetchCharacterRuns('eu', 'Tarren Mill', 'Thrall')).toBeNull();
+	});
+});
+
+describe('lookupCharacterRuns', () => {
+	it('tells a character Battle.net does not have from a Battle.net failure', async () => {
+		expect(await lookupCharacterRuns('eu', 'Tarren Mill', 'Thrall')).toEqual({ status: 'none' });
+
+		blizzard.failing.add(SEASON_PATH);
+		expect(await lookupCharacterRuns('eu', 'Tarren Mill', 'Thrall')).toEqual({
+			status: 'error'
+		});
+
+		// No runs, and the summary that would say whether the character exists fails.
+		blizzard.failing = new Set([SUMMARY_PATH]);
+		expect(await lookupCharacterRuns('eu', 'Tarren Mill', 'Thrall')).toEqual({
+			status: 'error'
+		});
+	});
+
+	it('answers a found character with its runs', async () => {
+		blizzard.answers.set(SEASON_PATH, seasonProfile);
+		expect(await lookupCharacterRuns('eu', 'Tarren Mill', 'Thrall')).toMatchObject({
+			status: 'ok',
+			character: { name: 'Thrall', score: 320.4 }
+		});
+	});
+});
+
+describe('lookupCharacterSeason', () => {
+	it('asks Battle.net nothing for a region it does not serve', async () => {
+		expect(await lookupCharacterSeason('cn', 'Tarren Mill', 'Thrall')).toEqual({
+			season: null,
+			result: { status: 'none' }
+		});
+		expect(blizzard.asked).toEqual([]);
 	});
 });
 

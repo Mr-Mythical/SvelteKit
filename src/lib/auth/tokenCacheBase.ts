@@ -37,12 +37,32 @@ export interface TokenCacheConfig {
 }
 
 /**
+ * A refresh older than this is treated as lost and a new one starts. On
+ * Workers a pending fetch belongs to the request that started it; if that
+ * request is cancelled the promise may never settle, and without this every
+ * later caller on the isolate would wait on it forever. The token request
+ * itself times out sooner (TOKEN_REQUEST_TIMEOUT_MS in oauthBase.ts).
+ */
+export const STALE_REFRESH_MS = 10_000;
+
+/** Returns the current token; `invalidate()` drops it so the next call fetches a new one. */
+export type TokenGetter = (() => Promise<string>) & {
+	/**
+	 * Forget the cached token. Call it when the provider rejects the token
+	 * (HTTP 401), for example after it was revoked, so the next call does not
+	 * keep sending it until its local expiry.
+	 */
+	invalidate: () => void;
+};
+
+/**
  * Build a `getOrRefreshToken()` closure with its own private cache slot.
  * Concurrent callers during a refresh share the same in-flight Promise.
  */
-export function createTokenCache(config: TokenCacheConfig): () => Promise<string> {
+export function createTokenCache(config: TokenCacheConfig): TokenGetter {
 	let cachedToken: AccessToken | null = null;
 	let inFlight: Promise<AccessToken> | null = null;
+	let inFlightStartedAt = 0;
 
 	async function refresh(): Promise<AccessToken> {
 		const credentials = config.readCredentials();
@@ -52,22 +72,33 @@ export function createTokenCache(config: TokenCacheConfig): () => Promise<string
 		return config.requestToken(credentials.clientId, credentials.clientSecret);
 	}
 
-	return async function getOrRefreshToken(): Promise<string> {
+	const getOrRefreshToken = async function getOrRefreshToken(): Promise<string> {
 		if (cachedToken && !isTokenExpired(cachedToken)) {
 			return cachedToken.token;
 		}
-		if (!inFlight) {
-			inFlight = refresh().finally(() => {
-				inFlight = null;
+		if (!inFlight || Date.now() - inFlightStartedAt > STALE_REFRESH_MS) {
+			const attempt: Promise<AccessToken> = refresh().finally(() => {
+				// A stale attempt that settles late must not clear a newer one.
+				if (inFlight === attempt) inFlight = null;
 			});
+			inFlight = attempt;
+			inFlightStartedAt = Date.now();
 		}
+		const pending = inFlight;
 		try {
-			cachedToken = await inFlight;
-			return cachedToken.token;
+			const token = await pending;
+			cachedToken = token;
+			return token.token;
 		} catch (err) {
 			// Don't pin a failed refresh; let the next caller try again.
 			cachedToken = null;
 			throw err;
 		}
+	} as TokenGetter;
+
+	getOrRefreshToken.invalidate = () => {
+		cachedToken = null;
 	};
+
+	return getOrRefreshToken;
 }

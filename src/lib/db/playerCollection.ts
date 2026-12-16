@@ -32,7 +32,7 @@ export interface CollectorState {
  * `realm_ids` holds `{ ids, board }`. Rows written before boards were tracked
  * hold the bare array of realm ids, which is a crawl at board 0.
  */
-function readRealmIds(value: unknown): { ids: number[]; board: number } {
+export function readRealmIds(value: unknown): { ids: number[]; board: number } {
 	if (Array.isArray(value)) return { ids: value as number[], board: 0 };
 	const stored = value as { ids?: unknown; board?: unknown } | null;
 	return {
@@ -329,15 +329,21 @@ export function charactersDueScore(
 }
 
 /**
- * Look a character's score up again later, at `dueAt`, keeping the score it
- * has: for a lookup Battle.net did not answer. Without it the same few
- * characters would stay at the front of the queue and hold up the rest.
+ * Put a character's next score lookup off, for a lookup Battle.net did not
+ * answer, keeping the score it has: the character counts as looked up at
+ * `treatAsCheckedAt`, so `charactersDueScore` returns it again once that time
+ * is older than its `staleBefore`. Without it the same few characters would
+ * stay at the front of the queue and hold up the rest.
+ *
+ * `score_at` is also the sitemap's last-modified date, so a deferral moves
+ * that date although nothing changed. Keeping the two apart needs a column of
+ * its own for the deferral.
  */
-export function deferKnownScore(key: CharacterKey, dueAt: Date): Promise<void> {
+export function deferKnownScore(key: CharacterKey, treatAsCheckedAt: Date): Promise<void> {
 	return dbOperation('deferKnownScore', async () => {
 		await getUserDb()
 			.update(knownCharacters)
-			.set({ scoreAt: dueAt })
+			.set({ scoreAt: treatAsCheckedAt })
 			.where(
 				and(
 					eq(knownCharacters.region, key.region),
@@ -369,7 +375,11 @@ export interface KnownScore {
 	className: string | null;
 }
 
-/** Latest stored scores for these characters, keyed `region:realm:name` (lowercase). */
+/**
+ * Latest stored scores for these characters, keyed `region:realm:name`
+ * (lowercase). Any number of keys: a long list is read in statements of
+ * a safe size, side by side.
+ */
 export function knownScores(
 	keys: CharacterKey[],
 	db: UserDb = getUserDb()
@@ -378,23 +388,30 @@ export function knownScores(
 		const found = new Map<string, KnownScore>();
 		if (keys.length === 0) return found;
 		const k = knownCharacters;
-		const rows = await db
-			.select({
-				region: k.region,
-				realm: k.realm,
-				name: k.name,
-				score: k.score,
-				className: k.className
-			})
-			.from(k)
-			.where(
-				or(
-					...keys.map((key) =>
-						and(eq(k.region, key.region), eq(k.realm, key.realm), eq(k.name, key.name))
+		const chunks = statementChunks(
+			keys.map((key) => ({ region: key.region, realm: key.realm, name: key.name }))
+		);
+		const read = await Promise.all(
+			chunks.map((chunk) =>
+				db
+					.select({
+						region: k.region,
+						realm: k.realm,
+						name: k.name,
+						score: k.score,
+						className: k.className
+					})
+					.from(k)
+					.where(
+						or(
+							...chunk.map((key) =>
+								and(eq(k.region, key.region), eq(k.realm, key.realm), eq(k.name, key.name))
+							)
+						)
 					)
-				)
-			);
-		for (const row of rows) {
+			)
+		);
+		for (const row of read.flat()) {
 			found.set(`${row.region}:${row.realm}:${row.name}`, {
 				score: row.score,
 				className: row.className
@@ -476,24 +493,32 @@ const sitemapWhere = () =>
 		hiddenFilter(knownCharacters.region, knownCharacters.realm, knownCharacters.name)
 	);
 
+/**
+ * Position of the marker row: it says when the list was built and for how
+ * many characters, so a list with no characters (a new database, the start of
+ * a season) is not built again on every request. Its key is empty, which no
+ * character has. Every read of the list itself starts at position 1.
+ */
+const SITEMAP_MARKER = 0;
+
 /** Whether the stored list was built for `cap` characters and less than SITEMAP_LIST_MS ago. */
 async function sitemapListIsCurrent(cap: number, now: Date, db: UserDbOrTx): Promise<boolean> {
-	const [first] = await db
+	const [marker] = await db
 		.select({ builtAt: sitemapList.builtAt, cap: sitemapList.cap })
 		.from(sitemapList)
-		.where(eq(sitemapList.position, 1));
+		.where(eq(sitemapList.position, SITEMAP_MARKER));
 	return (
-		first !== undefined &&
-		first.cap === cap &&
-		now.getTime() - first.builtAt.getTime() < SITEMAP_LIST_MS
+		marker !== undefined &&
+		marker.cap === cap &&
+		now.getTime() - marker.builtAt.getTime() < SITEMAP_LIST_MS
 	);
 }
 
 /**
  * Build the stored list again unless it is current: the `cap` highest-scored
- * visible characters, in order. Choosing them reads all of known_characters,
- * which is why it happens here, once a day, and not for every sitemap file a
- * crawler asks for.
+ * visible characters, in order, after the marker row. Choosing them reads all
+ * of known_characters, which is why it happens here, once a day, and not for
+ * every sitemap file a crawler asks for.
  */
 async function refreshSitemapList(cap: number, now: Date, db: UserDb): Promise<void> {
 	if (await sitemapListIsCurrent(cap, now, db)) return;
@@ -501,8 +526,12 @@ async function refreshSitemapList(cap: number, now: Date, db: UserDb): Promise<v
 		// One build at a time: a second request waits here, then finds the list current.
 		await tx.execute(sql`select pg_advisory_xact_lock(${SITEMAP_LIST_LOCK}::bigint)`);
 		if (await sitemapListIsCurrent(cap, now, tx)) return;
-		// Every row; the condition is for databases set up to refuse a delete without one.
-		await tx.delete(sitemapList).where(gt(sitemapList.position, 0));
+		// Every row, the marker too; the condition is for databases set up to
+		// refuse a delete without one.
+		await tx.delete(sitemapList).where(gt(sitemapList.position, -1));
+		await tx
+			.insert(sitemapList)
+			.values({ position: SITEMAP_MARKER, region: '', realm: '', name: '', builtAt: now, cap });
 		// Times are stored without a zone, in UTC; the cast drops the Z.
 		await tx.execute(sql`
 			insert into sitemap_characters (position, region, realm, name, score_at, built_at, cap)
@@ -520,11 +549,27 @@ async function refreshSitemapList(cap: number, now: Date, db: UserDb): Promise<v
 	});
 }
 
+/** Postgres's code for a table that does not exist. */
+const UNDEFINED_TABLE = '42P01';
+
 /**
- * Answer from the stored list, built again first when it is due. The list
- * saves reads and the sitemap does not depend on it: when it cannot be used
- * (its table is added by migration 0017), `direct` answers from the characters
- * themselves, as the sitemap did before.
+ * Whether a query failed because a table does not exist. Drizzle wraps the
+ * driver's error, so the code may be on its cause.
+ */
+export function isUndefinedTable(error: unknown): boolean {
+	for (let e = error, depth = 0; e && typeof e === 'object' && depth < 5; depth++) {
+		if ((e as { code?: unknown }).code === UNDEFINED_TABLE) return true;
+		e = (e as { cause?: unknown }).cause;
+	}
+	return false;
+}
+
+/**
+ * Answer from the stored list, built again first when it is due. Before
+ * migration 0017 adds the list's table, `direct` answers from the characters
+ * themselves, as the sitemap did before. Any other error is thrown: `direct`
+ * sorts all of known_characters, the heaviest read there is, and a database
+ * that is already failing or slow should not get it from every crawler request.
  */
 async function fromSitemapList<T>(
 	cap: number,
@@ -537,12 +582,20 @@ async function fromSitemapList<T>(
 		await refreshSitemapList(cap, now, db);
 		return await listed(db);
 	} catch (error) {
-		console.error('[db] sitemap list failed, reading known_characters instead:', error);
+		if (!isUndefinedTable(error)) throw error;
+		console.error('[db] sitemap list table missing, reading known_characters instead:', error);
 		return direct(db);
 	}
 }
 
-/** How many characters the sitemap lists: at most `cap`, the highest scores. */
+/**
+ * How many characters the sitemap lists: at most `cap`, the highest scores.
+ * A character hidden since the list was built is not counted, as it is not
+ * served. Its place in the list stays empty until the next build, so the
+ * page it was on is one short, and up to as many characters at the very end
+ * of the list can fall outside the counted pages. Counting it instead could
+ * leave a last page with nothing on it.
+ */
 export function countSitemapCharacters(cap: number, now: Date = new Date()): Promise<number> {
 	return dbOperation('countSitemapCharacters', async () => {
 		if (cap <= 0) return 0;
@@ -550,7 +603,15 @@ export function countSitemapCharacters(cap: number, now: Date = new Date()): Pro
 			cap,
 			now,
 			async (db) => {
-				const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(sitemapList);
+				const [row] = await db
+					.select({ n: sql<number>`count(*)::int` })
+					.from(sitemapList)
+					.where(
+						and(
+							gt(sitemapList.position, SITEMAP_MARKER),
+							hiddenFilter(sitemapList.region, sitemapList.realm, sitemapList.name)
+						)
+					);
 				return Number(row?.n ?? 0);
 			},
 			async (db) => {
@@ -705,6 +766,13 @@ export function directoryCharacters(
  */
 export type SitemapListing = 'listed' | 'unlisted' | 'unknown';
 
+/**
+ * Whether a character is listed. Unlike other reads here it never throws: a
+ * failed read is logged and answers 'unknown'. A crawler's request asks this
+ * before it loads a character page, and the page still loads without an
+ * answer (by the once-a-day rule for characters not known to be unlisted).
+ * The read is one indexed lookup, so answering 'unknown' adds no heavy query.
+ */
 export async function sitemapListing(
 	key: CharacterKey,
 	db: UserDb = getUserDb()
@@ -716,6 +784,7 @@ export async function sitemapListing(
 					exists (
 						select 1 from sitemap_characters
 						where region = ${key.region} and realm = ${key.realm} and name = ${key.name}
+							and position > ${SITEMAP_MARKER}
 					) as listed,
 					exists (select 1 from sitemap_characters) as built
 			`)
@@ -723,6 +792,7 @@ export async function sitemapListing(
 		if (!row?.built) return 'unknown';
 		return row.listed ? 'listed' : 'unlisted';
 	} catch (error) {
+		if (isUndefinedTable(error)) return 'unknown';
 		console.error('[db] sitemapListing failed, treating the list as unknown:', error);
 		return 'unknown';
 	}

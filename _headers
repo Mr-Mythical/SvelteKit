@@ -1,0 +1,17 @@
+# Headers for the static files Cloudflare Pages serves without starting the
+# server function (everything in static/ and the built /_app files). Responses
+# from the function get theirs from src/hooks.server.ts instead: Pages applies
+# this file only to static assets. adapter-cloudflare copies this file into the
+# build and appends its own /_app rules below it.
+
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# The gearing model and item data. The version is in each file name, so a new
+# build of the data gets a new URL; the short max-age only covers a file that
+# is replaced under the same name.
+/gearing/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400

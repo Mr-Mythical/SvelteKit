@@ -12,6 +12,8 @@
 	import { clockTime } from '$lib/calculations/mythicWeek';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { account, loadAccount } from '$lib/account/accountStore.svelte';
+	import { track } from '$lib/analytics/client';
+	import { longDate } from '$lib/ui/dates';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -37,13 +39,8 @@
 		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 	const whole = (n: number) => Math.round(n).toLocaleString('en-US');
 	const signed = (n: number) => `${n >= 0 ? '+' : '−'}${one(Math.abs(n))}`;
-	const day = (iso: string) =>
-		new Date(iso).toLocaleDateString('en-US', {
-			weekday: 'short',
-			month: 'short',
-			day: 'numeric',
-			timeZone: 'UTC'
-		});
+	// British date order ('Tue 15 Dec'), like the rest of the site.
+	const day = (iso: string) => longDate(iso);
 	const percent = (share: number) =>
 		`${(share * 100).toLocaleString('en-US', { maximumFractionDigits: share < 0.01 ? 2 : 1 })}%`;
 
@@ -186,8 +183,13 @@
 			<div class="mine" aria-live="polite">
 				{#if !signedIn}
 					<p class="muted">
-						<button class="text-btn" type="button" onclick={() => void signIn('battlenet')}
-							>Sign in with Battle.net</button
+						<button
+							class="text-btn"
+							type="button"
+							onclick={() => {
+								track('sign_in_click', 'week');
+								void signIn('battlenet');
+							}}>Sign in with Battle.net</button
 						> to see how far your characters are from the title.
 					</p>
 				{:else if standings && standings.length > 0}
@@ -299,7 +301,9 @@
 							<span
 								class="chest"
 								title={`Timed with ${run.upgrades} upgrade${run.upgrades === 1 ? '' : 's'}`}
-								>+{run.upgrades}</span
+								>+{run.upgrades}<span class="sr-only"
+									>{run.upgrades === 1 ? ' upgrade' : ' upgrades'}</span
+								></span
 							>
 							{clockTime(run.durationMs)} of {clockTime(run.timerMs)}
 							<span class="run-day">{day(run.completedAt)}</span>
@@ -310,7 +314,9 @@
 									<a
 										class="member"
 										href={m.href}
-										title={`${m.specName ?? ''} ${m.className ?? ''}, ${m.realmName}`.trim()}
+										title={[[m.specName, m.className].filter(Boolean).join(' '), m.realmName]
+											.filter(Boolean)
+											.join(', ')}
 									>
 										<span
 											class="class-dot"

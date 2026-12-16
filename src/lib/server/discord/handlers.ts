@@ -13,7 +13,10 @@ import {
 	setReminders,
 	unlinkDiscordUser
 } from '$lib/db/discordLinks';
-import { fetchCharacterRuns, planTargetFor, realmSlug } from '$lib/server/characterRuns';
+import { fetchCharacterRuns, planTargetFor } from '$lib/server/characterRuns';
+import { characterKeyFrom } from '$lib/server/characterProfile';
+import { canonicalRealmSlug } from '$lib/server/realmSlug';
+import { realmSlug } from '$lib/realm';
 import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
 import { getGuild } from '$lib/db/guilds';
 import { MAX_POSTS_PER_SERVER, removeGuildPost, setGuildPost } from '$lib/db/discordGuildPosts';
@@ -38,7 +41,8 @@ import {
 	formatScoreBreakdown,
 	formatTeamWeek,
 	formatTitleLine,
-	formatWeek
+	formatWeek,
+	wholeScore
 } from './format';
 
 export interface Interaction {
@@ -133,7 +137,10 @@ function planCommand(interaction: Interaction): CommandResult {
 	const realm = cleanText(String(option<string>(interaction, 'realm') ?? ''), 40);
 	const region = String(option<string>(interaction, 'region') ?? '').toLowerCase();
 	const target = option<number>(interaction, 'target');
-	if (!name || !realm || !REGIONS.has(region) || !validTarget(target)) {
+	// The realm as Battle.net spells its slug, from any spelling the site accepts
+	// ("Mal Ganis", "malganis", "Mal'Ganis").
+	const key = REGIONS.has(region) && name && realm ? characterKeyFrom(region, realm, name) : null;
+	if (!key || !validTarget(target)) {
 		return {
 			kind: 'message',
 			message: {
@@ -148,8 +155,8 @@ function planCommand(interaction: Interaction): CommandResult {
 		ephemeral: false,
 		run: async () => {
 			const [character, title] = await Promise.all([
-				fetchCharacterRuns(region, realm, name),
-				getRegionTitle(region as TitleRegion).catch(() => null)
+				fetchCharacterRuns(key.region, key.realm, key.name),
+				getRegionTitle(key.region as TitleRegion).catch(() => null)
 			]);
 			if (!character) {
 				return {
@@ -157,13 +164,15 @@ function planCommand(interaction: Interaction): CommandResult {
 				};
 			}
 			const who = `**${cleanText(character.name)}** · ${realm} ${region.toUpperCase()}`;
-			const link = calculatorUrl({ char: name, region, realm: realmSlug(realm) });
+			const link = calculatorUrl({ char: name, region, realm: key.realm });
 			const titleLine = title
 				? `${formatTitleLine(region, titleOutlook(character.score, title.trend))}\n`
 				: '';
+			const shown = wholeScore(character.score);
 			if (character.score >= target) {
+				const reached = shown > target ? `already past ${target}` : 'target reached';
 				return {
-					content: `${who} is at ${character.score.toFixed(0)}, already past ${target}.\n${titleLine}<${link}>`
+					content: `${who} is at ${shown}, ${reached}.\n${titleLine}<${link}>`
 				};
 			}
 			const plan = planKeysForGoal(
@@ -172,7 +181,7 @@ function planCommand(interaction: Interaction): CommandResult {
 			);
 			return {
 				content:
-					`${who}: ${character.score.toFixed(0)} → ${target} (${Math.ceil(target - character.score)} to go)\n` +
+					`${who}: ${shown} → ${target} (${Math.ceil(target - character.score)} to go)\n` +
 					`Keys to time: ${formatPlanSteps(plan)}\n` +
 					titleLine +
 					`Save this as a goal to track it each week: <${link}>`
@@ -250,7 +259,7 @@ function goalsCommand(user: DiscordUser): CommandResult {
 		run: async () => {
 			const link = await getLinkByDiscordUser(user.id);
 			if (!link) return { content: NOT_LINKED };
-			const goals = await buildGoalDigest(link.userId, { compare: 'this-week' });
+			const { goals, total } = await buildGoalDigest(link.userId, { compare: 'this-week' });
 			if (goals.length === 0) {
 				return {
 					content: `You have no score goals yet. Set one on the calculator: <${SITE_ORIGIN}/rating-calculator>`
@@ -260,7 +269,8 @@ function goalsCommand(user: DiscordUser): CommandResult {
 				content: formatGoalDigest(
 					'Your score goals:',
 					goals,
-					`Manage goals: <${SITE_ORIGIN}/rating-calculator>`
+					`Manage goals: <${SITE_ORIGIN}/rating-calculator>`,
+					total - goals.length
 				)
 			};
 		}
@@ -277,7 +287,7 @@ function linkCommand(user: DiscordUser): CommandResult {
 				content:
 					`Open this link and confirm while signed in with Battle.net (valid for 15 minutes):\n` +
 					`<${SITE_ORIGIN}/discord/link?link=${code}>\n` +
-					`Once linked, \`/goals\` shows your saved goals and you get your plan by DM at each weekly reset. \`/remind\` turns that message off.`
+					`Once linked, \`/goals\` shows your saved goals, and after each weekly reset I DM you the next keys for any goal you haven't reached. \`/remind\` turns that message off.`
 			};
 		}
 	};
@@ -343,7 +353,9 @@ function guildPostCommand(interaction: Interaction, user: DiscordUser): CommandR
 	const guildName = cleanText(String(subOption<string>(sub, 'guild') ?? ''), 40);
 	const realm = cleanText(String(subOption<string>(sub, 'realm') ?? ''), 40);
 	const region = String(subOption<string>(sub, 'region') ?? '').toLowerCase();
-	const key = REGIONS.has(region) ? guildKeyFrom(region, realmSlug(realm), guildName) : null;
+	const key = REGIONS.has(region)
+		? guildKeyFrom(region, canonicalRealmSlug(region, realmSlug(realm)), guildName)
+		: null;
 	if (!key) return privateReply('Give the guild name, its realm and its region.');
 
 	return {

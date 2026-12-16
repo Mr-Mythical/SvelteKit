@@ -1,7 +1,7 @@
 /**
  * Guilds, their rosters, and the member lookups that fill in scores and runs.
  * Members are also stored in known_characters, so guild members get character
- * pages, ranks and sitemap entries like collected players. Hidden characters
+ * pages, site search results and sitemap entries like collected players. Hidden characters
  * are left out of everything a guild page shows.
  */
 import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql } from 'drizzle-orm';
@@ -477,7 +477,12 @@ export interface SitemapGuild {
 /** How many guilds the sitemap lists at most. */
 export const SITEMAP_GUILDS_MAX = 5_000;
 
-/** Most recently viewed first; the rest of the key settles ties, so pages of the list don't overlap. */
+/**
+ * Most recently viewed first; the rest of the key settles ties, so one read
+ * has a stable order. A guild viewed between two reads moves to the top, so
+ * pages read one after another can repeat or skip a guild: the list favours
+ * recently viewed guilds over a fixed order.
+ */
 const sitemapGuildOrder = [
 	desc(guilds.lastViewedAt),
 	asc(guilds.region),

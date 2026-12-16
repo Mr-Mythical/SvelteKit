@@ -37,9 +37,10 @@ Mr. Mythical helps players plan Mythic+ keys, read Warcraft Logs, check boss dam
 ## WoW addons
 
 - [All addons](https://mrmythical.com/addons): Mr. Mythical addon suite for World of Warcraft
-- [Mythic+ Dashboard & Tooltips](https://mrmythical.com/addons/dashboard): Customizable keystone tooltips for rewards, crests, score gains, and timers, plus a planning dashboard
+- [Mythic+ Dashboard & Tooltips](https://mrmythical.com/addons/dashboard): Customisable keystone tooltips for rewards, crests, score gains, and timers, plus a planning dashboard
 - [DPS Predictor & Gearing Dashboard](https://mrmythical.com/addons/dps-predictor): In-game gearing dashboard for bag loadouts, season scans, crest plans, and Great Vault. Typical scans finish immediately, with SimulationCraft-trained DPS
 - [Leaderboard](https://mrmythical.com/addons/leaderboard): Top Raider.IO Mythic+ runs on keystone tooltips
+- [Gradient Grinder](https://mrmythical.com/addons/gradient-grinder): Your alts' Mythic+ scores as one colour gradient in game, scored out of 100 with the same rules as the site
 - [Gear Check](https://mrmythical.com/addons/gear-check): Group checks for enchants, gems, and durability
 - [Assistant](https://mrmythical.com/addons/assistant): Unicorn companion with run commentary and optional keystone insert
 

@@ -10,6 +10,7 @@ import { seasonDungeon, SEASON_DUNGEONS } from '$lib/data/season';
 import { specById } from '$lib/data/specIds';
 import { dungeons } from '$lib/types/dungeons';
 import type { GameDataGet } from './leaderboards';
+import { shareInFlight } from './memoryCache';
 
 export interface SeasonProfile {
 	score: number;
@@ -149,7 +150,8 @@ const SEASON_CACHE_MS = 60 * 60 * 1000;
 /**
  * The current Mythic+ season of a region and its start, cached for an hour
  * per isolate. The start only matters for the season's first week, so a
- * failed read of it leaves it null instead of failing.
+ * failed read of it leaves it null instead of failing. Callers of one
+ * request that ask together (a team's five members) share one read.
  */
 export async function currentSeason(
 	region: string,
@@ -158,6 +160,14 @@ export async function currentSeason(
 ): Promise<CurrentSeason | null> {
 	const cached = seasonCache.find((c) => c.region === region && now - c.at < SEASON_CACHE_MS);
 	if (cached) return cached.season;
+	return shareInFlight(`season:${region}`, () => readSeason(region, gameData, now));
+}
+
+async function readSeason(
+	region: string,
+	gameData: GameDataGet,
+	now: number
+): Promise<CurrentSeason | null> {
 	const id = parseCurrentSeasonId(await gameData('/data/wow/mythic-keystone/season/index'));
 	if (id === null) return null;
 	let startsAt: Date | null = null;
@@ -172,15 +182,6 @@ export async function currentSeason(
 	const season = { id, startsAt };
 	seasonCache = [...seasonCache.filter((c) => c.region !== region), { region, season, at: now }];
 	return season;
-}
-
-/** Current Mythic+ season id for a region (see currentSeason). */
-export async function currentSeasonId(
-	region: string,
-	gameData: GameDataGet,
-	now = Date.now()
-): Promise<number | null> {
-	return (await currentSeason(region, gameData, now))?.id ?? null;
 }
 
 /** Test hook. */

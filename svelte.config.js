@@ -25,9 +25,9 @@ const config = {
 	preprocess: vitePreprocess(),
 
 	kit: {
+		// The adapter writes the build to wrangler.toml's pages_build_output_dir
+		// (build/); it takes no output directory option of its own.
 		adapter: adapter({
-			pages: 'build', // Output directory for Cloudflare Pages
-			assets: 'build', // Static assets output
 			routes: {
 				include: ['/*'],
 				exclude: ['<build>', '<prerendered>', '<redirects>', ...staticFileRules()]

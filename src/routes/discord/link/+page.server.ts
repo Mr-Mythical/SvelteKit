@@ -7,40 +7,50 @@ import { logServerError } from '$lib/server/logger';
 const CODE_PATTERN = /^[0-9a-f]{36}$/;
 
 export const load: PageServerLoad = async ({ url, parent }) => {
+	// The one-time code is in this page's address, which ad scripts can read
+	// and send on, so the layout can leave ads off this page.
+	const noAds = true as const;
 	const code = url.searchParams.get('link') ?? '';
-	if (!CODE_PATTERN.test(code)) return { status: 'invalid' as const };
+	// No code, or one cut short when it was copied: not the same as an expired link.
+	if (!CODE_PATTERN.test(code)) return { noAds, status: 'malformed' as const };
 
 	try {
 		const pending = await getLinkCode(code);
-		if (!pending) return { status: 'invalid' as const };
+		if (!pending) return { noAds, status: 'expired' as const };
 		const { session } = await parent();
 		return {
+			noAds,
 			status: session?.user ? ('ready' as const) : ('signin' as const),
 			discordUsername: pending.discordUsername
 		};
 	} catch (error) {
 		logServerError('discord/link', 'failed to load link code', error);
-		return { status: 'error' as const };
+		return { noAds, status: 'error' as const };
 	}
 };
 
 export const actions: Actions = {
-	default: async ({ url, locals }) => {
+	default: async ({ url, locals, platform }) => {
 		const session = await locals.getSession?.();
 		const userId = session?.user?.id;
 		if (!userId) return fail(401, { message: 'Sign in with Battle.net first.' });
 
 		const code = url.searchParams.get('link') ?? '';
-		if (!CODE_PATTERN.test(code)) return fail(400, { message: 'This link is not valid.' });
+		if (!CODE_PATTERN.test(code)) {
+			return fail(400, { message: 'This link is not complete. Run /link in Discord again.' });
+		}
 
 		try {
 			const linked = await redeemLinkCode(userId, code);
 			if (!linked) {
 				return fail(400, { message: 'This link has expired. Run /link in Discord again.' });
 			}
-			recordUsageEvents([{ event: 'discord_link', path: '/discord/link', label: '' }]).catch(
-				(error) => logServerError('discord/link', 'failed to count link', error)
-			);
+			const counted = recordUsageEvents([
+				{ event: 'discord_link', path: '/discord/link', label: '' }
+			]).catch((error) => logServerError('discord/link', 'failed to count link', error));
+			// On Cloudflare the count must be registered or it is cancelled once we respond.
+			if (platform?.context?.waitUntil) platform.context.waitUntil(counted);
+			else await counted;
 			return { linked: true };
 		} catch (error) {
 			logServerError('discord/link', 'failed to redeem link code', error);

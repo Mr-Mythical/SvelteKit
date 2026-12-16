@@ -38,10 +38,15 @@ export async function getBattleNetAccount(userId: string): Promise<BattleNetAcco
 
 /**
  * Refresh an expired Battle.net OAuth token using the stored refresh_token and
- * persist the new values on the `accounts` row. Returns the fresh access token,
- * or null when the refresh failed (user must reauthenticate).
+ * persist the new values on the `accounts` row. Returns the fresh access token
+ * with the scope it carries, or null when the refresh failed (user must
+ * reauthenticate). Never throws.
  */
-async function refreshBattleNetToken(userId: string, refreshToken: string): Promise<string | null> {
+async function refreshBattleNetToken(
+	userId: string,
+	refreshToken: string,
+	storedScope: string | null
+): Promise<{ token: string; scope: string | null } | null> {
 	const clientId = env.AUTH_BATTLENET_ID;
 	const clientSecret = env.AUTH_BATTLENET_SECRET;
 	if (!clientId || !clientSecret) return null;
@@ -52,9 +57,15 @@ async function refreshBattleNetToken(userId: string, refreshToken: string): Prom
 		refresh_token: refreshToken
 	});
 
-	let response: Response;
+	let payload: {
+		access_token?: string;
+		refresh_token?: string;
+		expires_in?: number;
+		scope?: string;
+		token_type?: string;
+	};
 	try {
-		response = await fetch('https://oauth.battle.net/token', {
+		const response = await fetch('https://oauth.battle.net/token', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/x-www-form-urlencoded',
@@ -62,30 +73,26 @@ async function refreshBattleNetToken(userId: string, refreshToken: string): Prom
 			},
 			body
 		});
+		if (!response.ok) {
+			logServerError(
+				'db/bnetAccount',
+				`refresh rejected status=${response.status}`,
+				new Error(`status ${response.status}`)
+			);
+			return null;
+		}
+		// Inside the try: a proxy's HTML error page with a 200 must not throw.
+		payload = await response.json();
 	} catch (error) {
 		logServerError('db/bnetAccount', 'refresh fetch failed', error);
 		return null;
 	}
 
-	if (!response.ok) {
-		logServerError(
-			'db/bnetAccount',
-			`refresh rejected status=${response.status}`,
-			new Error(`status ${response.status}`)
-		);
-		return null;
-	}
-
-	const payload = (await response.json()) as {
-		access_token?: string;
-		refresh_token?: string;
-		expires_in?: number;
-		scope?: string;
-		token_type?: string;
-	};
-
 	if (!payload.access_token || !payload.expires_in) return null;
 
+	// OAuth lets a token response leave out the scope when it has not changed
+	// (RFC 6749 section 5.1), so a missing scope keeps the stored one.
+	const scope = payload.scope ?? storedScope;
 	const nextExpiresAt = Math.floor(Date.now() / 1000) + payload.expires_in;
 	try {
 		const db = getUserDb();
@@ -95,7 +102,7 @@ async function refreshBattleNetToken(userId: string, refreshToken: string): Prom
 				access_token: payload.access_token,
 				refresh_token: payload.refresh_token ?? refreshToken,
 				expires_at: nextExpiresAt,
-				scope: payload.scope ?? null,
+				...(payload.scope ? { scope: payload.scope } : {}),
 				token_type: payload.token_type ?? 'bearer'
 			})
 			.where(and(eq(accounts.userId, userId), eq(accounts.provider, 'battlenet')));
@@ -107,37 +114,46 @@ async function refreshBattleNetToken(userId: string, refreshToken: string): Prom
 		logServerError('db/bnetAccount', 'token-row update failed', error);
 	}
 
-	return payload.access_token;
+	return { token: payload.access_token, scope };
 }
 
 /**
- * Return a valid Battle.net user access token for the signed-in user, refreshing
- * transparently if the stored token has expired. Returns null when no account
- * is linked, the scope is missing, or refresh fails.
+ * The state of the signed-in user's Battle.net sign-in:
+ * - `valid`: a usable access token, refreshed if it had expired, with its scope.
+ * - `none`: no Battle.net account (or no token) is linked.
+ * - `expired`: an account is linked but its token expired and could not be
+ *   refreshed (Battle.net normally issues no refresh token), so the player
+ *   has to sign in again. `scope` is the scope the old token had.
  */
-export async function getValidBattleNetUserToken(userId: string): Promise<{
-	token: string;
-	scope: string | null;
-} | null> {
+export type BattleNetTokenState =
+	| { status: 'valid'; token: string; scope: string | null }
+	| { status: 'none' }
+	| { status: 'expired'; scope: string | null };
+
+/**
+ * Return a valid Battle.net user access token for the signed-in user, refreshing
+ * transparently if the stored token has expired, or why there is none.
+ *
+ * @throws When the `accounts` row cannot be read (database errors are
+ *         rethrown by `dbOperation`). Battle.net errors are never thrown.
+ */
+export async function getValidBattleNetUserToken(userId: string): Promise<BattleNetTokenState> {
 	const account = await getBattleNetAccount(userId);
-	if (!account?.accessToken) return null;
+	if (!account?.accessToken) return { status: 'none' };
 
 	const now = Math.floor(Date.now() / 1000);
 	const stillValid = account.expiresAt !== null && account.expiresAt - EXPIRY_BUFFER_SECONDS > now;
 
 	if (stillValid) {
-		return { token: account.accessToken, scope: account.scope };
+		return { status: 'valid', token: account.accessToken, scope: account.scope };
 	}
 
 	if (!account.refreshToken) {
 		// Token expired and nothing to refresh with - force reauth.
-		return null;
+		return { status: 'expired', scope: account.scope };
 	}
 
-	const refreshed = await refreshBattleNetToken(userId, account.refreshToken);
-	if (!refreshed) return null;
-
-	// Re-read scope since refresh may have rotated it.
-	const reloaded = await getBattleNetAccount(userId);
-	return { token: refreshed, scope: reloaded?.scope ?? account.scope };
+	const refreshed = await refreshBattleNetToken(userId, account.refreshToken, account.scope);
+	if (!refreshed) return { status: 'expired', scope: account.scope };
+	return { status: 'valid', ...refreshed };
 }

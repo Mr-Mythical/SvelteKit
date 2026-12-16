@@ -19,7 +19,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.23.5'
+          node-version-file: '.nvmrc'
           cache: 'npm'
 
       - name: Install dependencies
@@ -28,15 +28,30 @@ jobs:
       - name: Run linting
         run: npm run lint
 
+      # Warnings fail too, so accessibility and reactivity warnings do not pile up unseen.
       - name: Run type checking
-        run: npm run check
+        run: npm run check -- --fail-on-warnings
+
+      # Some faults only show in a production build: a server module imported
+      # into client code, an import SSR cannot resolve, or an adapter error.
+      - name: Build
+        run: npm run build
+
+      # Cloudflare Pages rejects a _routes.json with more than 100 include and
+      # exclude rules, and svelte.config.js adds one per static file or folder.
+      - name: Check the Cloudflare routes limit
+        run: |
+          node -e "
+          const r = JSON.parse(require('fs').readFileSync('build/_routes.json', 'utf8'));
+          const n = r.include.length + r.exclude.length;
+          console.log('_routes.json rules: ' + n + ' of 100');
+          if (n > 100) process.exit(1);
+          "
 
       - name: Test the scheduled job runner
         run: node --test scripts/run-scheduled-jobs.test.mjs
 
-      - name: Run unit tests
-        run: npm run test:run
-
+      # One run of the suite: the coverage run fails on a failing test as well.
       - name: Run tests with coverage
         run: npm run test:coverage
 

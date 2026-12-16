@@ -1,4 +1,4 @@
-﻿import { spell as s } from '$lib/guideText';
+import { spell as s } from '$lib/guideText';
 import type { Boss } from '$lib/types/bossData';
 
 const soulcoilRite = s(1288772, 'Soulcoil Rite');
@@ -181,7 +181,7 @@ export const venomousAbyssBosses: Boss[] = [
 						body: [
 							`Coffins light before ${restlessAmani} climb out. Drag Nek'zali onto the denser spawn so the adds walk through the boss instead of a free path to the ${soulcoilWell}. ${graveboundAdvance} is a magic absorb, so ranged casters (not Hunters) should rip it, then Death Grip or knockbacks finish the gather. Dead Amani leave ${vesselOfAwakening} corpses and a 15-yard ${corpseBlight}. Burn leftover bodies or they revive.`,
 							`${soulcoilIgnition} is the big scripted energy spike. She triggers ${soulcoilRite} several times in a row and covers the raid with ${ritualBurn}. Healers cover that overlap. Everyone else sidesteps ${anguishedEchoes}. Go into Ignition with no ${ritualBurn} stacks.`,
-							`${essenceRend} yanks random players toward the center, then leaves a dispellable DoT. Walk to a safe outer edge before the dispel. The drop is a ${latentCultist} puddle that stays for the rest of the fight. ${possessionBarrage} fires four spirits at the active tank. They explode on the first player they hit, spawn ${restlessAmani} there, and raid damage falls off with distance, so that tank stands at least 30 yards out and nobody stands in the lane. Each echo also applies ${hollowingStrikes} to whoever it hits. Melee applies the same stack, so swap around five or six stacks, ideally as Barrage ends so the offtank taunts into a clean window.`
+							`${essenceRend} yanks random players toward the centre, then leaves a dispellable DoT. Walk to a safe outer edge before the dispel. The drop is a ${latentCultist} puddle that stays for the rest of the fight. ${possessionBarrage} fires four spirits at the active tank. They explode on the first player they hit, spawn ${restlessAmani} there, and raid damage falls off with distance, so that tank stands at least 30 yards out and nobody stands in the lane. Each echo also applies ${hollowingStrikes} to whoever it hits. Melee applies the same stack, so swap around five or six stacks, ideally as Barrage ends so the offtank taunts into a clean window.`
 						]
 					},
 					{
@@ -240,7 +240,7 @@ export const venomousAbyssBosses: Boss[] = [
 							`Coffins light before ${restlessAmani} climb out. Drag Nek'zali onto the denser spawn so the adds walk through the boss instead of a free path to the ${soulcoilWell}. ${graveboundAdvance} is a magic absorb, so ranged casters (not Hunters) should rip it, then Death Grip or knockbacks finish the gather. Dead Amani leave ${vesselOfAwakening} corpses and a 15-yard ${corpseBlight}. Burn leftover bodies or they revive.`,
 							`${graspingDepths} drags the raid into the ${soulcoilWell} until a Drowned Echo dies. Players pulled in enter ${immortalCoil}, then ${soulExhaustion} blocks a repeat trip, so rotate three teams of four DPS and a healer. The platform group still has to break Amani shields while a team is in the water.`,
 							`${soulcoilIgnition} is the big scripted energy spike. She triggers ${soulcoilRite} several times in a row and covers the raid with ${ritualBurn}. Healers cover that overlap, including the team currently in the well. Everyone else sidesteps ${anguishedEchoes}. Go into Ignition with no ${ritualBurn} stacks.`,
-							`${essenceRend} yanks random players toward the center, then leaves a dispellable DoT. Walk to a safe outer edge before the dispel. The drop is a ${latentCultist} puddle that stays for the rest of the fight. ${possessionBarrage} fires four spirits at the active tank. They explode on the first player they hit, spawn ${restlessAmani} there, and raid damage falls off with distance, so that tank stands at least 30 yards out and nobody stands in the lane. Each echo also applies ${hollowingStrikes} to whoever it hits. Melee applies the same stack, so swap around five or six stacks, ideally as Barrage ends so the offtank taunts into a clean window.`
+							`${essenceRend} yanks random players toward the centre, then leaves a dispellable DoT. Walk to a safe outer edge before the dispel. The drop is a ${latentCultist} puddle that stays for the rest of the fight. ${possessionBarrage} fires four spirits at the active tank. They explode on the first player they hit, spawn ${restlessAmani} there, and raid damage falls off with distance, so that tank stands at least 30 yards out and nobody stands in the lane. Each echo also applies ${hollowingStrikes} to whoever it hits. Melee applies the same stack, so swap around five or six stacks, ideally as Barrage ends so the offtank taunts into a clean window.`
 						]
 					},
 					{
@@ -579,6 +579,7 @@ export const venomousAbyssBosses: Boss[] = [
 		name: 'Vashnik the Malignant',
 		slug: 'vashnik-the-malignant',
 		raidId: 'venomous-abyss',
+		lastmod: '2026-12-16',
 		teaser: 'Steer which fountains he Imbibes and kill living venom before it reaches the cavity.',
 		guides: {
 			heroic: {
@@ -587,7 +588,7 @@ export const venomousAbyssBosses: Boss[] = [
 				intro: `Vashnik drinks the two nearest fountains every time he hits 100 energy. Tanks pick the pair by where they hold him. Every add that reaches the cavity triggers ${malignantBurst}.`,
 				overview: [
 					`Three fountains ring a Malignant Cavity in the floor: flame, blood, and shadow. ${imbibe} empowers the two closest, stacks an infusion that doubles that school of damage and inflates those adds' health, and lasts about 90 seconds. Never drink the same pair twice. Carry one fountain and add one new: flame and shadow, then shadow and blood, then blood and flame. The blood fountain sits farther back. Walk him all the way to it. Crossing the painted line still leaves flame and shadow closer, so he drinks those again.`,
-					`Every drink spawns living venom that walks to the cavity. If any add arrives, ${malignantBurst} hits the raid. Adds that live about 60 seconds speed up and become crowd-control immune, so kill them on spawn. Kill order is fire (Burning Venoms), blood (Clotting Venom), then shadow (Shrouded Venoms). Stay loosely stacked near the boss so targeted infections do not have to run a marathon, and aim ${plagueFroth}'s cardinal waves away from the clump. Every ${catalyticBile} needs a player. Ranged stay spread around him so those soaks are covered.`
+					`Every drink spawns living venom that walks to the cavity. If any add arrives, ${malignantBurst} hits the raid. Adds that live about 60 seconds speed up and become crowd-control immune, so kill them on spawn. Kill order is fire (Burning Venoms), blood (Clotting Venom), then shadow (Shrouded Venoms). Stay loosely stacked near the boss so targeted infections do not have to run a marathon, and aim ${plagueFroth}'s cardinal waves away from the clump. Every ${catalyticBile} needs a player. Ranged stay spread around him so those soaks are covered. ${toxicVapor} is steady raid damage for the whole fight, and each later drink is harder to heal on top of it. ${drippingFangs} is the tank debuff. Swap on one stack: a tank who keeps it without a swap is how tanks die here.`
 				],
 				phases: [
 					{
@@ -609,7 +610,7 @@ export const venomousAbyssBosses: Boss[] = [
 						]
 					}
 				],
-				kills: `${imbibe} is the scripted raid hit. ${malignantBurst} fires if any venom reaches the cavity. Stacked ${causticSurge} from simultaneous fire deaths turns the next drink into a healer check. ${toxicVapor} turns later drinks into healer checks. ${plagueFroth} clips stacked groups. Tank deaths follow ${drippingFangs} without a swap. Missing the blood fountain re-empowers flame and shadow and snowballs the add health.`,
+				kills: `${imbibe} is the scripted raid hit. ${malignantBurst} fires if any venom reaches the cavity. Stacked ${causticSurge} from simultaneous fire deaths turns the next drink into a healer check. ${toxicVapor} makes each later drink harder to heal. ${plagueFroth} clips stacked groups. Tank deaths follow ${drippingFangs} without a swap. Missing the blood fountain re-empowers flame and shadow and snowballs the add health.`,
 				quick: {
 					tanks: `Face him away. Between drinks, hold him between the two fountains you want next. Walk him all the way to blood. Crossing the painted line is not far enough. Swap ${drippingFangs} on one stack. After the hit, help collapse adds.`,
 					healers: `${toxicVapor} is the baseline. ${imbibe} and ${malignantBurst} are the peaks. Flame infections need a pre-heal on the runner. Blood infections need bodies in the circle. Shadow infections need absorbs broken while the player kites. Call staggered fire deaths so ${causticSurge} ticks do not stack.`,
@@ -617,7 +618,7 @@ export const venomousAbyssBosses: Boss[] = [
 				},
 				faqs: [
 					{
-						question: 'What happens if venom reaches the center?',
+						question: 'What happens if venom reaches the centre?',
 						answer: `${malignantBurst} hits the raid. Kill every living venom on the way to the cavity.`
 					},
 					{
@@ -640,7 +641,7 @@ export const venomousAbyssBosses: Boss[] = [
 				intro: `Vashnik drinks the two nearest fountains every time he hits 100 energy. Tanks pick the pair by where they hold him. Break Malignant Tumors with ${plagueFroth}. Every add that reaches the cavity triggers ${malignantBurst}.`,
 				overview: [
 					`Three fountains ring a Malignant Cavity in the floor: flame, blood, and shadow. ${imbibe} empowers the two closest, stacks an infusion that doubles that school of damage and inflates those adds' health, and lasts about 90 seconds. Each drink also pulls Malignant Tumors. They take 99% less damage from ${hardenedVenom} until a ${plagueWave} hits them. Aim ${plagueFroth} through tumors before you tunnel them. Never drink the same pair twice. Carry one fountain and add one new: flame and shadow, then shadow and blood, then blood and flame. The blood fountain sits farther back. Walk him all the way to it. Crossing the painted line still leaves flame and shadow closer, so he drinks those again.`,
-					`Every drink spawns living venom that walks to the cavity. If any add arrives, ${malignantBurst} hits the raid and applies a one-minute stacking DoT. One leaked add ends the pull. Adds that live about 60 seconds speed up and become crowd-control immune, so kill them on spawn. Kill order is fire (Burning Venoms), blood (Clotting Venom), then shadow (Shrouded Venoms). Stay loosely stacked near the boss so targeted infections do not have to run a marathon. Every ${catalyticBile} needs a player. Ranged stay spread around him so those soaks are covered.`
+					`Every drink spawns living venom that walks to the cavity. If any add arrives, ${malignantBurst} hits the raid and applies a one-minute stacking DoT. One leaked add ends the pull. Adds that live about 60 seconds speed up and become crowd-control immune, so kill them on spawn. Kill order is fire (Burning Venoms), blood (Clotting Venom), then shadow (Shrouded Venoms). Stay loosely stacked near the boss so targeted infections do not have to run a marathon. Every ${catalyticBile} needs a player. Ranged stay spread around him so those soaks are covered. ${toxicVapor} is steady raid damage for the whole fight, and each later drink is harder to heal on top of it. ${drippingFangs} is the tank debuff. Swap on one stack: a tank who keeps it without a swap is how tanks die here.`
 				],
 				phases: [
 					{
@@ -662,7 +663,7 @@ export const venomousAbyssBosses: Boss[] = [
 						]
 					}
 				],
-				kills: `${imbibe} is the scripted raid hit. ${malignantBurst} fires if any venom reaches the cavity, and the one-minute stacking DoT means a single leak ends the pull. Stacked ${causticSurge} from simultaneous fire deaths turns the next drink into a healer check. Tumors left in ${hardenedVenom} stall the add kill. ${toxicVapor} turns later drinks into healer checks. ${plagueFroth} clips stacked groups if you miss the tumor line. Tank deaths follow ${drippingFangs} without a swap. Missing the blood fountain re-empowers flame and shadow and snowballs the add health.`,
+				kills: `${imbibe} is the scripted raid hit. ${malignantBurst} fires if any venom reaches the cavity, and the one-minute stacking DoT means a single leak ends the pull. Stacked ${causticSurge} from simultaneous fire deaths turns the next drink into a healer check. Tumors left in ${hardenedVenom} stall the add kill. ${toxicVapor} makes each later drink harder to heal. ${plagueFroth} clips stacked groups if you miss the tumor line. Tank deaths follow ${drippingFangs} without a swap. Missing the blood fountain re-empowers flame and shadow and snowballs the add health.`,
 				quick: {
 					tanks: `Face him away. Between drinks, hold him between the two fountains you want next. Walk him all the way to blood. Crossing the painted line is not far enough. Swap ${drippingFangs} on one stack. After the hit, help collapse adds.`,
 					healers: `${toxicVapor} is the baseline. ${imbibe} and ${malignantBurst} are the peaks. A leaked add applies a one-minute stacking DoT. One leak ends the pull. Flame infections need a pre-heal on the runner. Blood infections need bodies in the circle. Shadow infections need absorbs broken while the player kites. Call staggered fire deaths so ${causticSurge} ticks do not stack.`,
@@ -670,7 +671,7 @@ export const venomousAbyssBosses: Boss[] = [
 				},
 				faqs: [
 					{
-						question: 'What happens if venom reaches the center?',
+						question: 'What happens if venom reaches the centre?',
 						answer: `${malignantBurst} hits the raid and applies a one-minute stacking DoT. One leaked add ends the pull. Kill every living venom on the way to the cavity.`
 					},
 					{
@@ -701,6 +702,7 @@ export const venomousAbyssBosses: Boss[] = [
 		name: 'Sszorak',
 		slug: 'sszorak',
 		raidId: 'venomous-abyss',
+		lastmod: '2026-12-16',
 		teaser: 'Wind knockbacks off a platform, with a 25-second burn while he Digs In.',
 		guides: {
 			heroic: {
@@ -708,7 +710,7 @@ export const venomousAbyssBosses: Boss[] = [
 				intro: `Sszorak is a single-target platform fight. The altar tells you the knockback order on pull. ${venomousSurge} drops the orbs you will need to bounce back to the middle during ${howlingMaelstrom}.`,
 				overview: [
 					`On pull, and after every intermission, wind motes light the tunnels around the Altar of Six Winds. That is the ${howlingMaelstrom} sequence. Mark the opposite pads and drop ${viscousCyst}s there from ${venomousSurge} so the later knockbacks have something to hit. ${howlingMaelstrom} is also the burn. ${digIn} makes him take 30% more damage for 25 seconds, about every two minutes.`,
-					`Between storms you solve ${apexPredator} (a five-hit tank combo) and pair ${ragingCrosswinds}. ${venomousSurge} explodes harder the closer the raid is, so drop it on the marked pads, never in melee. Hold him on the rim so ${causticClaws} residue sits on the edge where the storm can push it off. Knockbacks are what kill people here.`
+					`Between storms you solve ${apexPredator} (a five-hit tank combo) and pair ${ragingCrosswinds}. ${venomousSurge} explodes harder the closer the raid is, so drop it on the marked pads, never in melee. Hold him on the rim so ${causticClaws} residue sits on the edge where the storm can push it off. ${ulateksPresence} ticks the whole raid for the entire fight, so every spike lands on top of it. Knockbacks are what kill people here.`
 				],
 				phases: [
 					{
@@ -756,14 +758,14 @@ export const venomousAbyssBosses: Boss[] = [
 				intro: `Sszorak is a single-target platform fight. The altar tells you the knockback order on pull. ${venomousSurge} drops the orbs you will need to bounce back to the middle during ${howlingMaelstrom}. ${serpentsFury} fills a rage bar that wipes the raid at 100 unless fourteen people spend it.`,
 				overview: [
 					`On pull, and after every intermission, wind motes light the tunnels around the Altar of Six Winds. That is the ${howlingMaelstrom} sequence. Mark the opposite pads and drop ${viscousCyst}s there from ${venomousSurge} so the later knockbacks have something to hit. ${howlingMaelstrom} is also the burn. ${digIn} makes him take 30% more damage for 25 seconds, about every two minutes.`,
-					`Between storms you solve ${apexPredator} (a five-hit tank combo), pair ${ragingCrosswinds} on all four cardinals, and soak ${serpentsFury} before ${unboundFerocity}. ${venomousSurge} explodes harder the closer the raid is, so drop it on the marked pads, never in melee. Hold him on the rim so ${causticClaws} residue sits on the edge where the storm can push it off. Knockbacks are what kill people here.`
+					`Between storms you solve ${apexPredator} (a five-hit tank combo), pair ${ragingCrosswinds} on all four cardinals, and soak ${serpentsFury} before ${unboundFerocity}. ${venomousSurge} explodes harder the closer the raid is, so drop it on the marked pads, never in melee. Hold him on the rim so ${causticClaws} residue sits on the edge where the storm can push it off. ${ulateksPresence} ticks the whole raid for the entire fight, so every spike lands on top of it. Knockbacks are what kill people here.`
 				],
 				phases: [
 					{
 						title: 'Apex Predator',
 						body: [
 							`${apexPredator} is five hits in a random order: two ${ravage}, two ${mutilate}, one ${tempest}. ${tempest} is never first or last, which is why you can swap after the first ${ravage} or ${mutilate} and still get a taunt-DR reset in the ${tempest} gap. ${ravage} is a tank-only frontal. ${mutilate} is a split soak that applies 500% damage taken. Assign two groups of at least five so the same group does not soak twice. Dodge the ${tempest} tornadoes.`,
-							`${serpentsFury} marks a player (often whoever is farthest) and fills a rage bar. At 100 he ${unboundFerocity} wipes. Fourteen people inside 8 yards of the mark spends the rage into ${toTheSlaughter}, a charge that applies ${virulence}. Spread after the soak so those beams do not bounce.`,
+							`${serpentsFury} marks a player (often whoever is farthest) and fills a rage bar. At 100 rage he casts ${unboundFerocity} and the raid wipes. Fourteen people inside 8 yards of the mark spend the rage on ${toTheSlaughter}, a charge that applies ${virulence}. Spread after the soak so those beams do not bounce.`,
 							`${venomousSurge} players drop cysts on the marked pads, one per pad. The explode hits harder the closer the raid is, so never let it pop in melee. Tanks keep him off those pads and hold him on the rim so ${causticClaws} residue can be shoved off later. ${ragingCrosswinds} uses all four cardinals. Pre-assign compass pairs, then collide in mid-air so you bounce home. ${corrodingVenom} swaps around six stacks, which lines up with the combo.`
 						]
 					},
@@ -795,7 +797,7 @@ export const venomousAbyssBosses: Boss[] = [
 					},
 					{
 						question: "How do you spend Serpent's Fury?",
-						answer: `${serpentsFury} marks a player and fills a rage bar. Fourteen people inside 8 yards of the mark spends it into ${toTheSlaughter}, a charge that applies ${virulence}. Spread so those beams do not bounce. At 100 rage he ${unboundFerocity} wipes.`
+						answer: `${serpentsFury} marks a player and fills a rage bar. Fourteen people inside 8 yards of the mark spend it on ${toTheSlaughter}, a charge that applies ${virulence}. Spread so those beams do not bounce. At 100 rage he casts ${unboundFerocity} and the raid wipes.`
 					}
 				]
 			}
@@ -815,6 +817,7 @@ export const venomousAbyssBosses: Boss[] = [
 		name: 'The Twin Fangs',
 		slug: 'the-twin-fangs',
 		raidId: 'venomous-abyss',
+		lastmod: '2026-12-16',
 		teaser: 'Eternal Venom only comes off in Ravenous Feast. Kill Vexhul and Ithraz together.',
 		guides: {
 			heroic: {
@@ -822,7 +825,7 @@ export const venomousAbyssBosses: Boss[] = [
 				intro: `Vexhul and Ithraz do not share health and cannot be moved. Almost every green ability applies ${eternalVenom}, a stacking DoT that never falls off on its own and kills at 10 stacks. ${ravenousFeast} is the only cleanse. Kill them in the same window. The survivor gains ${uncoiledWrath} and ramps.`,
 				overview: [
 					`${eternalVenom} is the whole encounter. Soak ${ravenousFeast} to strip one stack per hit. Each hit applies ${feasted} and knocks you back, so the same player cannot soak twice. Use three assigned groups, one soak each. Face the knock into safe ground.`,
-					`They ${submerge} after two main-phase cycles. The third ${submerge} is the practical enrage: the floor is gone, and ${uncoiledWrath} will have already started if the health bars diverged. They cannot be moved, so spread loosely around both. Lust on pull. Keep them within a few percent and kill them in the same window.`
+					`They ${submerge} after two main-phase cycles. The third ${submerge} is the practical enrage: the floor is gone, and ${uncoiledWrath} will have already started if the health bars diverged. They cannot be moved, so spread loosely around both. ${toxicFumes} is constant chip damage on the raid under every other mechanic. Lust on pull. Keep them within a few percent and kill them in the same window.`
 				],
 				phases: [
 					{
@@ -877,7 +880,7 @@ export const venomousAbyssBosses: Boss[] = [
 				intro: `Vexhul and Ithraz do not share health and cannot be moved. Almost every green ability applies ${eternalVenom}, a stacking DoT that never falls off on its own and kills at 9 stacks. ${ravenousFeast} is the only cleanse. Kill them in the same window. The survivor gains ${uncoiledWrath} and ramps.`,
 				overview: [
 					`${eternalVenom} is the whole encounter. Soak ${ravenousFeast} to strip one stack per hit. Each hit applies ${feasted} and knocks you back, so the same player cannot soak twice. Use three assigned groups, one soak each. That knock drops ${taintedBloodTwins}. The group that just soaked has eight seconds to soak those puddles.`,
-					`They ${submerge} after two main-phase cycles. The third ${submerge} is the practical enrage: the floor is gone, and ${uncoiledWrath} will have already started if the health bars diverged. They cannot be moved, so spread loosely around both. Lust on pull. Keep them within a few percent and kill them in the same window. Dying with ${eternalVenom} spawns extra globules, so a messy death snowballs the soak plan.`
+					`They ${submerge} after two main-phase cycles. The third ${submerge} is the practical enrage: the floor is gone, and ${uncoiledWrath} will have already started if the health bars diverged. They cannot be moved, so spread loosely around both. ${toxicFumes} is constant chip damage on the raid under every other mechanic. Lust on pull. Keep them within a few percent and kill them in the same window. Dying with ${eternalVenom} spawns extra globules, so a messy death snowballs the soak plan.`
 				],
 				phases: [
 					{
@@ -941,13 +944,14 @@ export const venomousAbyssBosses: Boss[] = [
 		name: 'The Coiled Altar',
 		slug: 'the-coiled-altar',
 		raidId: 'venomous-abyss',
+		lastmod: '2026-12-16',
 		teaser:
-			"Zul'jan's axes, then Hex Lord Malacrass. Break Twilight Veil before Eternal Nightfall.",
+			"Zul'jan's axes, then Hex Lord Malacrass. Break Veil of Twilight before Eternal Nightfall.",
 		guides: {
 			heroic: {
 				teaser:
-					"Zul'jan's axes, then Hex Lord Malacrass. Break Twilight Veil before Eternal Nightfall.",
-				intro: `Two acts, then both kits at once. Zul'jan is a stacked-cleave axe fight. Hex Lord Malacrass is shields, ghosts, and an interrupt you cannot take until the veil is gone. The last stretch is a ${soulbinding} race.`,
+					"Zul'jan's axes, then Hex Lord Malacrass. Break Veil of Twilight before Eternal Nightfall.",
+				intro: `Two acts, then both kits at once. Zul'jan is a stacked-cleave axe fight. Hex Lord Malacrass is shields, ghosts, and an interrupt you cannot take until the veil is gone. ${soulbinding} links them in an intermission, your Bloodlust window, before you kill both together.`,
 				overview: [
 					`Stay near Zul'jan. Incoming damage is high enough that a spread raid just dies to ${fangsOfTheCoiledAltar}. Collect ${coalescedVenom} to a dump pad, then have the tank erase the pile with ${sever}. ${venomRupture} is a stacking DoT, so do not detonate the whole dump at once unless healers called it. ${ritualOfTheFang} is the 4-second channel from the altar itself. Intercept those beams or he drinks them. Leftover orbs explode when he dies, so do not transition on a fresh ${toxicDeluge}.`,
 					`Malacrass uses the same stacked raid, but now you break ${dreadmarch} shields, face ${manifestationOfDread} adds, and cut them down with ${soulSever}. They only walk when you look away. ${eternalNightfall} only interrupts after ${veilOfTwilight} is broken. Bloodlust the ${soulbinding} intermission, when Zul'jan takes double damage, then finish both together in Phase 3.`
@@ -956,20 +960,20 @@ export const venomousAbyssBosses: Boss[] = [
 					{
 						title: 'Phase 1',
 						body: [
-							`${toxicDeluge} drops green circles that become ${coalescedVenom}. Assigned runners pick them up, park on the dump pad, and drop when ${volatileVenom} expires. Each pop is ${venomRupture}, a stacking DoT, so do not detonate the whole dump at once unless healers called it. ${sever} is a tank frontal that also destroys orbs in the cone and applies a taken-increase. Aim it through the dump, then taunt-swap. ${guillotine} needs two half-raid groups because ${guillotined} is 500% taken. ${widowsKiss} is the follow-up circle: soak, then leave. Dispel ${venomfang}. Watch ${axegrinder} lanes while you do all of that.`
+							`${toxicDeluge} drops green circles that become ${coalescedVenom}. Assigned runners pick them up, park on the dump pad, and drop when ${volatileVenom} expires. Each pop is ${venomRupture}, a stacking DoT, so do not detonate the whole dump at once unless healers called it. ${sever} is a tank frontal that also destroys orbs in the cone and applies a taken-increase. Aim it through the dump, then taunt-swap. ${chopDown} is a heavy tank hit, so save a defensive for each one. ${guillotine} needs two half-raid groups because ${guillotined} is 500% taken. ${widowsKiss} is the follow-up circle: soak, then leave. Dispel ${venomfang}. Watch ${axegrinder} lanes while you do all of that.`
 						]
 					},
 					{
 						title: 'Phase 2',
 						body: [
-							`Stack slightly off-center behind him. ${dreadmarch} mind-controls players toward the nearest edge under an absorb. Breaking it spawns ${manifestationOfDread} adds. Grips and knockbacks help hold those players. Fixated players steer their add to the dump, then stare at it to freeze it. Manifestations reapply ${dreadmarch} if they reach you. ${soulSever} is ${sever} plus three Soul Fragments the tank must reclaim or they die. ${gloombomb} ranged circles explode and apply ${gravebound}. Run out, then collect fragments.`,
+							`Stack slightly off-centre behind him. ${dreadmarch} mind-controls players toward the nearest edge under an absorb. Breaking it spawns ${manifestationOfDread} adds. Grips and knockbacks help hold those players. Fixated players steer their add to the dump, then stare at it to freeze it. Manifestations reapply ${dreadmarch} if they reach you. ${soulSever} is ${sever} plus three Soul Fragments the tank must reclaim or they die. ${gloombomb} ranged circles explode and apply ${gravebound}. Run out, then collect fragments.`,
 							`${spiritcackle} adds a ${wailOfTerror} caster that teleports when interrupted. Ranged should kill it before it walks into melee. When the veil goes up, swap to shield damage, then interrupt ${eternalNightfall} as late as you safely can. A Nightfall with the veil still up is a wipe. Clear remaining Manifestations before he dies so they do not knock people off in the transition.`
 						]
 					},
 					{
 						title: 'Intermission',
 						body: [
-							`Malacrass links to Zul'jan. ${ghastlyRegeneration} heals Zul'jan while he takes 100% more damage. Lust, potions, everything. Fragments of Malacrass walk in and ${reclaimEssence} if they land. Intercepting one is ${spiritErasure} (raid-wide). Stagger soaks. If the raid is too low, skip a fragment and eat the heal rather than a chain-wipe.`
+							`In ${soulbinding}, Malacrass links to Zul'jan. ${ghastlyRegeneration} heals Zul'jan while he takes 100% more damage. Lust, potions, everything. Fragments of Malacrass walk in and ${reclaimEssence} if they land. Intercepting one is ${spiritErasure} (raid-wide). Stagger soaks. If the raid is too low, skip a fragment and eat the heal rather than a chain-wipe.`
 						]
 					},
 					{
@@ -979,11 +983,11 @@ export const venomousAbyssBosses: Boss[] = [
 						]
 					}
 				],
-				kills: `Phase 1 deaths are ${sever} on the raid, ${axegrinder} lanes, a whole dump detonating ${venomRupture} at once, overlapping ${guillotined} soaks, and leftover orbs exploding on the transition. Phase 2 wipes are ${dreadmarch} walking people off, Manifestations reapplying it, ${eternalNightfall} landing with ${veilOfTwilight} up, or ${soulbinding} finishing. Tank deaths are ${chopDown} or ${soulSever} eaten as a group.`,
+				kills: `Phase 1 deaths are ${sever} on the raid, ${axegrinder} lanes, a whole dump detonating ${venomRupture} at once, overlapping ${guillotined} soaks, and leftover orbs exploding on the transition. Phase 2 wipes are ${dreadmarch} walking people off, Manifestations reapplying it, or ${eternalNightfall} landing with ${veilOfTwilight} up. Tank deaths are ${chopDown} or ${soulSever} eaten as a group.`,
 				quick: {
 					tanks: `Face both bosses away. Intercept ${ritualOfTheFang}. Aim ${sever} and ${soulSever} through orbs and Manifestations, then swap. Collect Soul Fragments immediately.`,
 					healers: `Ramp ${fangsOfTheCoiledAltar}, staggered ${venomRupture} pops, split ${guillotine} groups, and ${eternalNightfall}. Break ${dreadmarch} shields before those players walk off. Stagger ${spiritErasure} soaks.`,
-					dps: `Collect venom to the dump and pop it in waves. Dodge ${axegrinder}. Herd Manifestations into ${soulSever}. Kill the ${spiritcackle} caster at range. Break ${veilOfTwilight}, interrupt ${eternalNightfall}, soak Fragments, and kill both bosses together before ${soulbinding} completes.`
+					dps: `Collect venom to the dump and pop it in waves. Dodge ${axegrinder}. Herd Manifestations into ${soulSever}. Kill the ${spiritcackle} caster at range. Break ${veilOfTwilight} and interrupt ${eternalNightfall}. Lust ${soulbinding} and soak Fragments, then kill both bosses together in Phase 3.`
 				},
 				faqs: [
 					{
@@ -1002,14 +1006,14 @@ export const venomousAbyssBosses: Boss[] = [
 			},
 			mythic: {
 				teaser:
-					'Kill Virulent Mutation, rotate collectors, then lust Soulbinding before it finishes.',
+					'Kill Virulent Mutation, rotate collectors, lust Soulbinding, then kill both bosses together.',
 				changes: [
 					`Kill ${virulentMutation}.`,
 					`${volatileVenom} applies ${taintedBloodAltar}. Rotate collectors.`,
 					`Manifestations are only visible to their fixate. Two touching is ${malevolentResonance}.`,
 					`${guillotined} pads and ${axegrinder} lanes never despawn.`
 				],
-				intro: `Two acts, then both kits at once. Zul'jan is a stacked-cleave axe fight with mutating orbs and a shrinking floor. Hex Lord Malacrass is shields, ghosts only their fixate can see, and an interrupt you cannot take until the veil is gone. The last stretch is a ${soulbinding} race.`,
+				intro: `Two acts, then both kits at once. Zul'jan is a stacked-cleave axe fight with mutating orbs and a shrinking floor. Hex Lord Malacrass is shields, ghosts only their fixate can see, and an interrupt you cannot take until the veil is gone. ${soulbinding} links them in an intermission, your Bloodlust window, before you kill both together.`,
 				overview: [
 					`Stay near Zul'jan. Incoming damage is high enough that a spread raid just dies to ${fangsOfTheCoiledAltar}. Collect ${coalescedVenom} to a dump pad, then have the tank erase the pile with ${sever}. ${volatileVenom} applies ${taintedBloodAltar}, so rotate collectors. ${venomRupture} is a stacking DoT, so do not detonate the whole dump at once unless healers called it. A ${virulentMutation} among the venom orbs launches two extra globules every six seconds. Kill it. Some orbs mutate and pulse the raid. ${ritualOfTheFang} is the 4-second channel from the altar itself. Intercept those beams or he drinks them. Leftover orbs explode when he dies, so do not transition on a fresh ${toxicDeluge}.`,
 					`Malacrass uses the same stacked raid, but now you break ${dreadmarch} shields, face ${manifestationOfDread} adds that only their fixate can see, and cut them down with ${soulSever}. They only walk when you look away. Two adds touching is ${malevolentResonance}. ${eternalNightfall} only interrupts after ${veilOfTwilight} is broken. Bloodlust the ${soulbinding} intermission, when Zul'jan takes double damage, then finish both together in Phase 3.`
@@ -1018,20 +1022,20 @@ export const venomousAbyssBosses: Boss[] = [
 					{
 						title: 'Phase 1',
 						body: [
-							`${toxicDeluge} drops green circles that become ${coalescedVenom}. Assigned runners pick them up, park on the dump pad, and drop when ${volatileVenom} expires. ${volatileVenom} applies ${taintedBloodAltar}, so rotate collectors. Each pop is ${venomRupture}, a stacking DoT, so do not detonate the whole dump at once unless healers called it. A ${virulentMutation} among the orbs launches two extra globules every six seconds. Kill it. Some orbs mutate and pulse the raid. ${sever} is a tank frontal that also destroys orbs in the cone and applies a taken-increase. Aim it through the dump, then taunt-swap. ${guillotine} needs two half-raid groups because ${guillotined} is 500% taken. ${guillotined} and ${axegrinder} stay on the floor and shrink the space you have left. ${widowsKiss} is the follow-up circle: soak, then leave. Dispel ${venomfang}.`
+							`${toxicDeluge} drops green circles that become ${coalescedVenom}. Assigned runners pick them up, park on the dump pad, and drop when ${volatileVenom} expires. ${volatileVenom} applies ${taintedBloodAltar}, so rotate collectors. Each pop is ${venomRupture}, a stacking DoT, so do not detonate the whole dump at once unless healers called it. A ${virulentMutation} among the orbs launches two extra globules every six seconds. Kill it. Some orbs mutate and pulse the raid. ${sever} is a tank frontal that also destroys orbs in the cone and applies a taken-increase. Aim it through the dump, then taunt-swap. ${chopDown} is a heavy tank hit, so save a defensive for each one. ${guillotine} needs two half-raid groups because ${guillotined} is 500% taken. ${guillotined} and ${axegrinder} stay on the floor and shrink the space you have left. ${widowsKiss} is the follow-up circle: soak, then leave. Dispel ${venomfang}.`
 						]
 					},
 					{
 						title: 'Phase 2',
 						body: [
-							`Stack slightly off-center behind him. ${dreadmarch} mind-controls players toward the nearest edge under an absorb. Breaking it spawns ${manifestationOfDread} adds that are visible only to their fixate. Two adds touching is ${malevolentResonance}. Grips and knockbacks help hold those players. Fixated players steer their add to the dump, then stare at it to freeze it. Manifestations reapply ${dreadmarch} if they reach you. ${soulSever} is ${sever} plus three Soul Fragments the tank must reclaim or they die. ${gloombomb} ranged circles explode and apply ${gravebound}. Run out, then collect fragments. ${gloombomb} is also how you break the ${spiritcackle} Soulcoiler's 99% shield.`,
+							`Stack slightly off-centre behind him. ${dreadmarch} mind-controls players toward the nearest edge under an absorb. Breaking it spawns ${manifestationOfDread} adds that are visible only to their fixate. Two adds touching is ${malevolentResonance}. Grips and knockbacks help hold those players. Fixated players steer their add to the dump, then stare at it to freeze it. Manifestations reapply ${dreadmarch} if they reach you. ${soulSever} is ${sever} plus three Soul Fragments the tank must reclaim or they die. ${gloombomb} ranged circles explode and apply ${gravebound}. Run out, then collect fragments. ${gloombomb} is also how you break the ${spiritcackle} Soulcoiler's 99% shield.`,
 							`${spiritcackle} adds a ${wailOfTerror} caster that teleports when interrupted. Ranged should kill it before it walks into melee, after the shield is broken. When the veil goes up, swap to shield damage, then interrupt ${eternalNightfall} as late as you safely can. A Nightfall with the veil still up is a wipe. Clear remaining Manifestations before he dies so they do not knock people off in the transition.`
 						]
 					},
 					{
 						title: 'Intermission',
 						body: [
-							`Malacrass links to Zul'jan. ${ghastlyRegeneration} heals Zul'jan while he takes 100% more damage. Lust, potions, everything. Fragments of Malacrass walk in and ${reclaimEssence} if they land. Intercepting one is ${spiritErasure} (raid-wide). Stagger soaks. If the raid is too low, skip a fragment and eat the heal rather than a chain-wipe.`
+							`In ${soulbinding}, Malacrass links to Zul'jan. ${ghastlyRegeneration} heals Zul'jan while he takes 100% more damage. Lust, potions, everything. Fragments of Malacrass walk in and ${reclaimEssence} if they land. Intercepting one is ${spiritErasure} (raid-wide). Stagger soaks. If the raid is too low, skip a fragment and eat the heal rather than a chain-wipe.`
 						]
 					},
 					{
@@ -1041,11 +1045,11 @@ export const venomousAbyssBosses: Boss[] = [
 						]
 					}
 				],
-				kills: `Phase 1 deaths are ${sever} on the raid, leftover ${axegrinder} lanes, a whole dump detonating ${venomRupture} at once, overlapping ${guillotined} soaks, an unkilled ${virulentMutation}, and leftover orbs exploding on the transition. Phase 2 wipes are ${dreadmarch} walking people off, two Manifestations touching for ${malevolentResonance}, ${eternalNightfall} landing with ${veilOfTwilight} up, or ${soulbinding} finishing. Tank deaths are ${chopDown} or ${soulSever} eaten as a group.`,
+				kills: `Phase 1 deaths are ${sever} on the raid, leftover ${axegrinder} lanes, a whole dump detonating ${venomRupture} at once, overlapping ${guillotined} soaks, an unkilled ${virulentMutation}, and leftover orbs exploding on the transition. Phase 2 wipes are ${dreadmarch} walking people off, two Manifestations touching for ${malevolentResonance}, or ${eternalNightfall} landing with ${veilOfTwilight} up. Tank deaths are ${chopDown} or ${soulSever} eaten as a group.`,
 				quick: {
 					tanks: `Face both bosses away. Intercept ${ritualOfTheFang}. Aim ${sever} and ${soulSever} through orbs and Manifestations, then swap. Collect Soul Fragments immediately.`,
 					healers: `Ramp ${fangsOfTheCoiledAltar}, staggered ${venomRupture} pops, split ${guillotine} groups, and ${eternalNightfall}. Break ${dreadmarch} shields before those players walk off. Stagger ${spiritErasure} soaks. Call ${malevolentResonance} if two unseen adds are about to touch.`,
-					dps: `Rotate collectors because ${volatileVenom} applies ${taintedBloodAltar}. Kill ${virulentMutation}. Dodge ${axegrinder} lanes that stay down. Herd Manifestations you can see into ${soulSever}, and keep them apart. ${gloombomb} breaks the ${spiritcackle} Soulcoiler's 99% shield. Break ${veilOfTwilight}, interrupt ${eternalNightfall}, soak Fragments, and kill both bosses together before ${soulbinding} completes.`
+					dps: `Rotate collectors because ${volatileVenom} applies ${taintedBloodAltar}. Kill ${virulentMutation}. Dodge ${axegrinder} lanes that stay down. Herd Manifestations you can see into ${soulSever}, and keep them apart. ${gloombomb} breaks the ${spiritcackle} Soulcoiler's 99% shield. Break ${veilOfTwilight} and interrupt ${eternalNightfall}. Lust ${soulbinding} and soak Fragments, then kill both bosses together in Phase 3.`
 				},
 				faqs: [
 					{
@@ -1087,6 +1091,7 @@ export const venomousAbyssBosses: Boss[] = [
 		name: "Ula'tek",
 		slug: 'ulatek',
 		raidId: 'venomous-abyss',
+		lastmod: '2026-09-06',
 		teaser: 'Carry eggs into Spectral Coils, then lust the first Venomous Heart.',
 		guides: {
 			heroic: {
@@ -1131,7 +1136,7 @@ export const venomousAbyssBosses: Boss[] = [
 				quick: {
 					tanks: `Hold Ula'tek and the tail. Swap during ${causticWaves}. Stay in melee for ${mothersWrath} and run back into the red pool. In Phase 2, stack the Warden on glowing eggs. In Phase 3, taunt Shriekers onto the boss.`,
 					healers: `${putridMembrane} is the tax for every Viper. Ramp ${spectralCoils} and the ${venomousHeart} windows. Cover ${blightVein} when tethers snap. Assign extra soakers to the healer ${serpentsBite}, then spread for ${volatilePurge}.`,
-					dps: `Carry eggs, stay out of green, and soak your ${spectralCoils}. Interrupt Malice and Anguished Cry. Snap ${graspingFangs} in pairs. Kill clutch eggs and Shriekers. Lust the first ${rageOfTheShackled}.`
+					dps: `Carry eggs, stay out of green, and soak your ${spectralCoils}. Interrupt Anguished Cry. Snap ${graspingFangs} in pairs. Kill clutch eggs and Shriekers. Lust the first ${rageOfTheShackled}.`
 				},
 				faqs: [
 					{
@@ -1201,7 +1206,7 @@ export const venomousAbyssBosses: Boss[] = [
 				quick: {
 					tanks: `Hold Ula'tek and the tail. Swap during ${causticWaves}. Stay in melee for ${mothersWrath} and run back into the red pool. In Phase 2, stack the Warden on glowing eggs and call the paired Weakened Doomscale kill. In Phase 3, taunt Shriekers onto the boss.`,
 					healers: `${putridMembrane} is the tax for every Viper. Ramp ${spectralCoils} and the ${venomousHeart} windows. Cover stacked ${blightVeinMythic} when tethers snap. Assign extra soakers to the healer ${serpentsBite}, then spread so ${volatilePurge} waves miss the group.`,
-					dps: `Break Hardened, rotate carriers, and keep 3 yards between Noxious Shells. Intercept Toxic Incubation. Soak your ${spectralCoils}. Interrupt Malice and Anguished Cry. Snap ${graspingFangs} in pairs. Kill clutch eggs and Shriekers before they boil. Lust the first ${rageOfTheShackled}.`
+					dps: `Break Hardened, rotate carriers, and keep 3 yards between Noxious Shells. Intercept Toxic Incubation. Soak your ${spectralCoils}. Interrupt Anguished Cry. Snap ${graspingFangs} in pairs. Kill clutch eggs and Shriekers before they boil. Lust the first ${rageOfTheShackled}.`
 				},
 				faqs: [
 					{
@@ -1214,7 +1219,7 @@ export const venomousAbyssBosses: Boss[] = [
 					},
 					{
 						question: 'How do you handle Hardened eggs?',
-						answer: `Break the absorb first. Then one player picks it up. Keep carriers 3 yards apart. After the drop, Rancid Yolk increases the next Noxious Shell, so rotate carriers.`
+						answer: `Break an egg's absorb first. Then one player picks it up. Keep carriers 3 yards apart. After the drop, Rancid Yolk increases the next Noxious Shell, so rotate carriers.`
 					},
 					{
 						question: 'How do you handle Toxic Incubation?',

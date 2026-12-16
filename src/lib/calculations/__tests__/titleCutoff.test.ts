@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	cutoffTrend,
+	gapTo,
+	isTitleRegion,
 	nextTarget,
 	parseSeasonCutoffs,
 	titleStanding,
@@ -171,6 +173,33 @@ describe('titleStanding', () => {
 
 	it('is in range at or above the cutoff', () => {
 		expect(titleStanding(4200, trend)).toMatchObject({ gap: 0, inRange: true, projectedGap: 0 });
+	});
+
+	it('never says 0 to go while the score is below the cutoff', () => {
+		// The cutoff is 4108.1; scores carry more decimals than that.
+		expect(titleStanding(4108.06, trend)).toMatchObject({ gap: 0.1, inRange: false });
+		expect(titleStanding(4107.7, trend)).toMatchObject({ gap: 0.4, inRange: false });
+		expect(titleStanding(4108.1, trend)).toMatchObject({ gap: 0, inRange: true });
+	});
+});
+
+describe('gapTo', () => {
+	it('rounds up to a tenth and is 0 only once the target is reached', () => {
+		expect(gapTo(100, 100)).toBe(0);
+		expect(gapTo(100, 100.5)).toBe(0);
+		expect(gapTo(100, 99.99)).toBe(0.1);
+		expect(gapTo(100, 99.91)).toBe(0.1);
+		expect(gapTo(100, 99.89)).toBe(0.2);
+		// Float noise must not add a tenth: 4108.1 - 4107.8 is 0.3000000000002.
+		expect(gapTo(4108.1, 4107.8)).toBe(0.3);
+		expect(gapTo(4108.1, 3912.4)).toBe(195.7);
+	});
+});
+
+describe('isTitleRegion', () => {
+	it('knows the four regions', () => {
+		expect(['us', 'eu', 'kr', 'tw'].every(isTitleRegion)).toBe(true);
+		expect(isTitleRegion('cn')).toBe(false);
 	});
 });
 

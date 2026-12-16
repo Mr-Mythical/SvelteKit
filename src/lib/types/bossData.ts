@@ -84,6 +84,12 @@ export interface Boss {
 	};
 	resources?: BossResources;
 	abilities: Ability[];
+	/**
+	 * ISO date (YYYY-MM-DD) when this boss's guide copy last changed. The
+	 * sitemap and the guide's "updated" line use it. Left out, the date is the
+	 * one the season's guides were first published.
+	 */
+	lastmod?: string;
 }
 
 export const bosses: Boss[] = [
@@ -143,7 +149,8 @@ export const bosses: Boss[] = [
 		name: 'Fallen-King Salhadaar',
 		slug: 'fallenking-salhadaar',
 		raidId: 'voidspire',
-		teaser: 'Stop void orbs from reaching the king, survive the rotating beam phase.',
+		teaser: 'Stop void orbs from reaching the king. Survive the rotating beam phase.',
+		lastmod: '2026-12-16',
 		guide: {
 			intro:
 				"Fallen-King Salhadaar is bound by Xal'atath while void orbs march toward him through the arena. The raid stops orbs from reaching the boss while alternating between rotating beam intermissions and direct damage on the king.",
@@ -168,7 +175,8 @@ export const bosses: Boss[] = [
 		name: 'Vaelgor & Ezzorak',
 		slug: 'vaelgor-ezzorak',
 		raidId: 'voidspire',
-		teaser: 'Two dragons share a damage budget, an empowerment buff if you fall behind.',
+		teaser: 'Two dragons share one damage budget. Push one too low and Twilight Bond empowers it.',
+		lastmod: '2026-12-16',
 		guide: {
 			intro:
 				"Vaelgor and Ezzorak are corrupted dragon guardians fought together. The raid balances damage between the pair to keep Twilight Bond from empowering the lower-health dragon while juggling the dragons' separate breath and zone mechanics.",
@@ -193,7 +201,8 @@ export const bosses: Boss[] = [
 		name: 'Lightblinded Vanguard',
 		slug: 'lightblinded-vanguard',
 		raidId: 'voidspire',
-		teaser: 'Three paladins, three auras, separation is mandatory at every 100 energy.',
+		teaser: 'Three paladins, three auras. Keep them apart at every 100 energy.',
+		lastmod: '2026-12-16',
 		guide: {
 			intro:
 				'A council of three corrupted paladins (Bellamy, Venel, and Senn) who buff each other through proximity auras. The raid keeps the bosses apart, dispels protective effects, and absorbs heavy single-target burst around energy thresholds.',
@@ -243,7 +252,8 @@ export const bosses: Boss[] = [
 		name: 'Chimaerus the Undreamt God',
 		slug: 'chimaerus-the-undreamt-god',
 		raidId: 'dreamrift',
-		teaser: 'Permanent vertical raid split, adds downstairs while the boss tanks upstairs.',
+		teaser: 'A permanent raid split: adds downstairs, the boss upstairs.',
+		lastmod: '2026-12-16',
 		guide: {
 			intro:
 				'Chimaerus is the only encounter in the Dreamrift, a single-boss raid. The fight enforces a permanent raid split where one group manages adds downstairs while the other group fights the boss upstairs, with progress on each side gating the other.',
@@ -265,12 +275,14 @@ export const bosses: Boss[] = [
 		name: "Belo'ren, Child of Al'ar",
 		slug: 'beloren-child-of-alar',
 		raidId: 'quel-danas',
-		teaser: 'Phoenix encounter at the Sunwell. Mechanic-by-mechanic coverage pending.',
+		teaser:
+			'Phoenix fight at the Sunwell. See where damage and deaths cluster across logged pulls.',
+		lastmod: '2026-12-16',
 		guide: {
 			intro:
 				"Belo'ren is the first encounter of March on Quel'Danas, a phoenix-style fight tied to the Sunwell egg. Players manage simultaneous light and void mechanics across multi-stage transitions.",
 			kills:
-				"Source coverage for Belo'ren is thin at the time of writing, so detailed mechanic-to-spike correlations need to be filled in once Method or Wowhead publish a full guide. The chart still surfaces where damage and deaths cluster across all logged pulls."
+				'The chart shows where raid damage spikes and where deaths cluster across every logged pull.'
 		},
 		resources: {},
 		abilities: []

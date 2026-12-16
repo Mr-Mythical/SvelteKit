@@ -1,8 +1,12 @@
 import { getOrRefreshAccessToken } from '$lib/auth/tokenCache';
 import { apiError, apiOk } from '$lib/server/apiResponses';
-import { logServerError } from '$lib/server/logger';
+import { logServerError, logServerWarn } from '$lib/server/logger';
+import { parseJsonBody } from '$lib/server/requestBody';
+import { fetchWithTimeout } from '$lib/server/scoreSources';
 
 export const WCL_GRAPHQL_URL = 'https://www.warcraftlogs.com/api/v2/client';
+/** How long a Warcraft Logs query may take, body included. */
+const WCL_TIMEOUT_MS = 10_000;
 
 export class WclQueryError extends Error {
 	constructor(
@@ -28,16 +32,21 @@ export async function executeWclQuery<T>(
 ): Promise<T> {
 	const accessToken = await getOrRefreshAccessToken();
 
-	const response = await fetch(WCL_GRAPHQL_URL, {
-		method: 'POST',
-		headers: {
-			'Content-Type': 'application/json',
-			Authorization: `Bearer ${accessToken}`
+	const response = await fetchWithTimeout(
+		WCL_GRAPHQL_URL,
+		{
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: `Bearer ${accessToken}`
+			},
+			body: JSON.stringify({ query, variables })
 		},
-		body: JSON.stringify({ query, variables })
-	});
+		WCL_TIMEOUT_MS
+	);
 
 	if (!response.ok) {
+		await response.body?.cancel().catch(() => {});
 		throw new WclQueryError(
 			`WCL HTTP ${response.status}`,
 			'http',
@@ -67,20 +76,31 @@ export interface FightRequestBody {
 	endTime: number;
 }
 
+/** Warcraft Logs report codes are short and alphanumeric (16 characters today). */
+const REPORT_CODE = /^[A-Za-z0-9]{1,32}$/;
+
+function isTime(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
 /**
  * Validate the body shape used by every per-fight WCL endpoint
  * (cast/damage/healing/death/boss events). Returns the typed body or `null`
- * when validation fails so callers can return a 400 with a unified message.
+ * when validation fails so callers can return a 400 with a unified message,
+ * rather than passing a bad value on to Warcraft Logs and answering 502.
  */
 export function parseFightRequestBody(body: unknown): FightRequestBody | null {
 	if (!body || typeof body !== 'object') return null;
 	const { fightID, code, startTime, endTime } = body as Record<string, unknown>;
 	if (
 		typeof fightID !== 'number' ||
+		!Number.isInteger(fightID) ||
+		fightID < 0 ||
 		typeof code !== 'string' ||
-		!code ||
-		typeof startTime !== 'number' ||
-		typeof endTime !== 'number'
+		!REPORT_CODE.test(code) ||
+		!isTime(startTime) ||
+		!isTime(endTime) ||
+		endTime < startTime
 	) {
 		return null;
 	}
@@ -105,8 +125,10 @@ export async function handleWclFightRequest<TData, TBody>(
 		extraVariables?: (body: FightRequestBody) => Record<string, unknown>;
 	}
 ): Promise<Response> {
-	const body = parseFightRequestBody(await request.json().catch(() => null));
-	if (!body) return apiError('Invalid or missing fight ID and/or report code.', 400);
+	const body = await parseJsonBody(request, parseFightRequestBody, {
+		invalidMessage: 'Invalid or missing fight ID and/or report code.'
+	});
+	if (body instanceof Response) return body;
 
 	try {
 		const variables = {
@@ -121,11 +143,25 @@ export async function handleWclFightRequest<TData, TBody>(
 		return apiOk(result);
 	} catch (error) {
 		if (error instanceof WclQueryError) {
+			logWclError(options.operation, error);
 			return wclErrorToResponse(error, options.fetchErrorMessage);
 		}
 		logServerError(options.operation, 'request failed', error);
 		return apiError('Internal Server Error.');
 	}
+}
+
+/**
+ * Log a Warcraft Logs failure (bad credentials, an outage, a GraphQL error
+ * such as a private report) so it leaves a trace. A 429 is only a warning
+ * without detail: it is expected when the hourly points run out.
+ */
+export function logWclError(operation: string, error: WclQueryError): void {
+	if (error.status === 429) {
+		logServerWarn(operation, 'Warcraft Logs rate limit reached');
+		return;
+	}
+	logServerWarn(operation, error.message, { status: error.status, detail: error.detail });
 }
 
 /**

@@ -1,15 +1,6 @@
-import type { EntryGenerator, PageServerLoad } from './$types';
+import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
 import { bosses, hasSplitGuides, type GuideDifficulty } from '$lib/types/bossData';
-
-export const entries: EntryGenerator = () =>
-	bosses.flatMap((boss) => {
-		const routes = [{ bossname: boss.slug, difficulty: '' }];
-		if (hasSplitGuides(boss)) {
-			routes.push({ bossname: boss.slug, difficulty: 'mythic' });
-		}
-		return routes;
-	});
 
 export const load: PageServerLoad = ({ params }) => {
 	const bossSlug = params.bossname;

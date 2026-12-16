@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createTokenCache } from '../tokenCacheBase';
+import { createTokenCache, STALE_REFRESH_MS } from '../tokenCacheBase';
 
 const baseToken = (
 	overrides: Partial<{ token: string; expiresIn: number; obtainedAt: number }> = {}
@@ -89,6 +89,106 @@ describe('createTokenCache', () => {
 
 		await expect(get()).rejects.toThrow('boom');
 		expect(await get()).toBe('recovered');
+		expect(requestToken).toHaveBeenCalledTimes(2);
+	});
+
+	it('starts a new refresh when the shared one has hung past the limit', async () => {
+		vi.useFakeTimers();
+		try {
+			const requestToken = vi
+				.fn()
+				// Never settles, as when the request that started it was cancelled.
+				.mockImplementationOnce(() => new Promise(() => {}))
+				.mockResolvedValueOnce(baseToken({ token: 'second' }));
+			const get = createTokenCache({
+				providerLabel: 'P',
+				readCredentials: () => ({ clientId: 'a', clientSecret: 'b' }),
+				requestToken
+			});
+
+			void get();
+			vi.advanceTimersByTime(STALE_REFRESH_MS + 1);
+			expect(await get()).toBe('second');
+			expect(requestToken).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps sharing a refresh that is still within the limit', async () => {
+		vi.useFakeTimers();
+		try {
+			let resolveToken!: (value: ReturnType<typeof baseToken>) => void;
+			const requestToken = vi.fn().mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						resolveToken = resolve;
+					})
+			);
+			const get = createTokenCache({
+				providerLabel: 'P',
+				readCredentials: () => ({ clientId: 'a', clientSecret: 'b' }),
+				requestToken
+			});
+
+			const first = get();
+			vi.advanceTimersByTime(STALE_REFRESH_MS - 1);
+			const second = get();
+			resolveToken(baseToken({ token: 'shared' }));
+			expect(await first).toBe('shared');
+			expect(await second).toBe('shared');
+			expect(requestToken).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('does not let a stale refresh that settles late clear the newer one', async () => {
+		vi.useFakeTimers();
+		try {
+			let resolveStale!: (value: ReturnType<typeof baseToken>) => void;
+			let resolveNewer!: (value: ReturnType<typeof baseToken>) => void;
+			const requestToken = vi
+				.fn()
+				.mockImplementationOnce(() => new Promise((resolve) => (resolveStale = resolve)))
+				.mockImplementationOnce(() => new Promise((resolve) => (resolveNewer = resolve)));
+			const get = createTokenCache({
+				providerLabel: 'P',
+				readCredentials: () => ({ clientId: 'a', clientSecret: 'b' }),
+				requestToken
+			});
+
+			const stale = get();
+			vi.advanceTimersByTime(STALE_REFRESH_MS + 1);
+			const newer = get();
+			// The stale attempt settles first, with an already expired token.
+			resolveStale(baseToken({ token: 'old', expiresIn: 1, obtainedAt: 0 }));
+			await stale;
+			// A caller now must join the newer refresh, not start a third.
+			const joined = get();
+			resolveNewer(baseToken({ token: 'new' }));
+			expect(await newer).toBe('new');
+			expect(await joined).toBe('new');
+			expect(requestToken).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('fetches a new token after invalidate()', async () => {
+		const requestToken = vi
+			.fn()
+			.mockResolvedValueOnce(baseToken({ token: 'revoked' }))
+			.mockResolvedValueOnce(baseToken({ token: 'replacement' }));
+		const get = createTokenCache({
+			providerLabel: 'P',
+			readCredentials: () => ({ clientId: 'a', clientSecret: 'b' }),
+			requestToken
+		});
+
+		expect(await get()).toBe('revoked');
+		get.invalidate();
+		expect(await get()).toBe('replacement');
 		expect(requestToken).toHaveBeenCalledTimes(2);
 	});
 });

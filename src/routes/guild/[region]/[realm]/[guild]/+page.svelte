@@ -14,6 +14,7 @@
 	import { gradientShape, points } from '$lib/calculations/gradientView';
 	import type { GuildPlayer } from '$lib/calculations/guildPlayers';
 	import { classColorVar } from '$lib/ui/classColors';
+	import { longDate } from '$lib/ui/dates';
 	import { currentScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { track } from '$lib/analytics/client';
 	import { logClientError } from '$lib/clientLog';
@@ -90,6 +91,8 @@
 	const shownPlayers = $derived(showAllPlayers ? players : players.slice(0, PLAYERS_TOP));
 	/** The player of each member that has one, by the member's key. */
 	const playerOf = $derived.by(() => {
+		// Built fresh on each run and never changed afterwards, so a plain Map is enough.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const byMember = new Map<string, PlayerRow>();
 		if (!bar) return byMember;
 		for (const player of players) {
@@ -114,18 +117,31 @@
 		return first > reset ? { date: first, firstVisit: true } : { date: reset, firstVisit: false };
 	});
 
+	// Dates as the rest of the site writes them (British, in UTC): the server
+	// and every browser write the same day, so the text does not change when
+	// the page hydrates, and a reset at 04:00 UTC is not shown as the day before.
 	function dayLabel(date: Date): string {
-		return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+		return longDate(date);
 	}
 
 	/** For a gain that counts from a later first check than the reset. */
 	function sinceLabel(date: Date): string {
-		return `since ${date.toLocaleDateString(undefined, { weekday: 'short' })}`;
+		const day = new Date(date).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+		return `since ${day}`;
 	}
 
 	function fmt(n: number): string {
 		return Math.round(n).toLocaleString('en-US');
 	}
+
+	/**
+	 * Scores have decimals, so a faster clear of a key can gain 0.1. Gains show
+	 * as whole points, and one under half a point would read "+0".
+	 */
+	function showsGain(gain: number | null | undefined): gain is number {
+		return Math.round(gain ?? 0) >= 1;
+	}
+	const gainers = $derived(view.gainers.filter((entry) => showsGain(entry.weekGain)));
 
 	// Fill in members without a recent lookup, a batch at a time.
 	let filling = $state(false);
@@ -263,7 +279,9 @@
 	<div class="toolbar">
 		<div class="progress-block">
 			<p class="updated tabular" aria-live="polite">
-				{#if filling}
+				{#if view.maxLevelCount === 0}
+					No member is at max level yet.
+				{:else if filling}
 					Looking up members on Battle.net: {fmt(checked)} of {fmt(view.maxLevelCount)}
 					done
 				{:else}
@@ -315,9 +333,9 @@
 				{dayLabel(gainsSince.date)}
 			</p>
 		</div>
-		{#if view.gainers.length > 0}
+		{#if gainers.length > 0}
 			<ol class="gain-list">
-				{#each view.gainers as entry, i (entry.key)}
+				{#each gainers as entry, i (entry.key)}
 					<li class="gain-item">
 						<span class="rank tabular">{i + 1}</span>
 						<span class="member-cell">
@@ -410,7 +428,7 @@
 									><ScoreColor score={entry.score}>{fmt(entry.score)}</ScoreColor></td
 								>
 								<td class="num tabular">
-									{#if entry.weekGain}<span class="gain">+{fmt(entry.weekGain)}</span
+									{#if showsGain(entry.weekGain)}<span class="gain">+{fmt(entry.weekGain)}</span
 										>{#if entry.gainSince}<span class="since">{sinceLabel(entry.gainSince)}</span
 											>{/if}{:else}<span class="muted">—</span>{/if}
 								</td>
@@ -429,7 +447,11 @@
 			{/if}
 		{:else}
 			<p class="empty">
-				{filling ? 'Scores are loading…' : 'No max-level member has a Mythic+ score yet.'}
+				{filling
+					? 'Scores are loading…'
+					: view.maxLevelCount === 0
+						? 'No member is at max level yet.'
+						: 'No max-level member has a Mythic+ score yet.'}
 			</p>
 		{/if}
 
@@ -461,9 +483,9 @@
 			page is open, it looks up every member not checked since the weekly reset or in the last 6
 			hours. Gains count from the reset, using the time Battle.net records for each key; a gain
 			marked "since" a day counts from then, because the member was first checked after they had
-			played. Characters whose owners hid their page are left out.{#if playerOf.size > 0}
-				{' '}A gradient bar marks a member whose player signed in here: it shows the score colours
-				all of that player's characters light, and opens their main character's page.{/if}
+			played. Characters whose owners hid their page are left out. {#if playerOf.size > 0}A gradient
+				bar marks a member whose player signed in here: it shows the score colours all of that
+				player's characters light, and opens their main character's page.{/if}
 		</p>
 	</section>
 
@@ -552,8 +574,8 @@
 										<span class="muted">—</span>
 									{/if}
 								</td>
-								<td class="num tabular week" class:none={player.weekGain <= 0}>
-									{#if player.weekGain > 0}
+								<td class="num tabular week" class:none={!showsGain(player.weekGain)}>
+									{#if showsGain(player.weekGain)}
 										<span class="gain">+{fmt(player.weekGain)}</span>
 									{:else}
 										<span class="muted">—</span>

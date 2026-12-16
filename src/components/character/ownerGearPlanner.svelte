@@ -4,7 +4,7 @@
 	 * player's crest counts, and Great Vault picks from a pasted addon export.
 	 * Inputs stay in this browser (localStorage), nothing is sent to the server.
 	 */
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 	import type { LoadedGameData } from '$lib/gearing/loadGameData';
 	import {
@@ -110,14 +110,24 @@
 		}
 	}
 
-	onMount(() => {
-		try {
-			const raw = localStorage.getItem(`mm:crests:${storageKey}`);
-			if (raw) balances = JSON.parse(raw) as Record<number, number>;
-			exportText = localStorage.getItem(`mm:export:${storageKey}`) ?? '';
-		} catch {
-			// Ignore unreadable saved inputs.
-		}
+	// The saved inputs of this character, read again when the planner is given
+	// another one: one character's crests and export are never shown on, or
+	// saved under, another's page.
+	$effect(() => {
+		const key = storageKey;
+		untrack(() => {
+			balances = {};
+			exportText = '';
+			crests = null;
+			vault = null;
+			try {
+				const raw = localStorage.getItem(`mm:crests:${key}`);
+				if (raw) balances = JSON.parse(raw) as Record<number, number>;
+				exportText = localStorage.getItem(`mm:export:${key}`) ?? '';
+			} catch {
+				// Ignore unreadable saved inputs.
+			}
+		});
 	});
 </script>
 
@@ -146,10 +156,13 @@
 								inputmode="numeric"
 								value={balances[currency.id] ?? ''}
 								oninput={(e) => {
-									balances = {
-										...balances,
-										[currency.id]: Math.max(0, Number(e.currentTarget.value) || 0)
-									};
+									const text = e.currentTarget.value;
+									// An emptied box stays empty (a missing count plans as none),
+									// rather than getting a 0 put back while the player types.
+									const next = { ...balances };
+									if (text === '') delete next[currency.id];
+									else next[currency.id] = Math.max(0, Number(text) || 0);
+									balances = next;
 								}}
 							/>
 						</label>

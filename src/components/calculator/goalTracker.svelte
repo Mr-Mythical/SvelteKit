@@ -7,7 +7,8 @@
 	import X from '@lucide/svelte/icons/x';
 	import type { ScoreGoal } from '$lib/db/scoreGoals';
 	import { planKeysForGoal, type GoalPlan } from '$lib/calculations/goalPlan';
-	import { fetchRuns } from '$lib/data/characterData';
+	import { fetchRuns, type FetchRunsResult } from '$lib/data/characterData';
+	import { MAX_TARGET_SCORE, parseScoreInput } from '$lib/calculations/calculatorState';
 	import { myWowCharacters } from '$lib/data/myWowCharacters';
 	import { activeCharacter, wowSummaryStore } from '$lib/stores/calculator';
 	import { classColorVar } from '$lib/ui/classColors';
@@ -64,11 +65,9 @@
 
 	const options = $derived.by(() => {
 		const list: CharacterOption[] = [];
-		const seen = new Set<string>();
 		const add = (o: Omit<CharacterOption, 'key' | 'label'> & { realmName?: string }) => {
 			const key = optionKey(o.region, o.realm, o.characterName);
-			if (seen.has(key)) return;
-			seen.add(key);
+			if (list.some((option) => option.key === key)) return;
 			list.push({
 				key,
 				characterName: o.characterName,
@@ -105,18 +104,40 @@
 	});
 
 	const selected = $derived(options.find((o) => o.key === selectedKey) ?? null);
-	const target = $derived.by(() => {
-		const n = Number(targetInput.replace(/[^\d]/g, ''));
-		return Number.isInteger(n) && n > 0 && n <= 5000 ? n : null;
-	});
+	const typedTarget = $derived(parseScoreInput(targetInput));
+	const targetTooHigh = $derived(typedTarget !== null && typedTarget > MAX_TARGET_SCORE);
+	const target = $derived(typedTarget !== null && !targetTooHigh ? typedTarget : null);
 	const selectedHasGoal = $derived(
 		!!selected && goals.some((g) => optionKey(g.region, g.realm, g.characterName) === selected.key)
 	);
 
+	// Plans can be asked for twice for one goal: once on mount and again when
+	// the refresh finds a new score. The runs are the same both times, so they
+	// are fetched once per character, and only the latest request for a goal
+	// may write its plan. Neither needs to be reactive.
+	const runsRequests: Record<string, Promise<FetchRunsResult>> = {};
+	const planSeq: Record<number, number> = {};
+
+	function runsFor(goal: ScoreGoal): Promise<FetchRunsResult> {
+		const key = optionKey(goal.region, goal.realm, goal.characterName);
+		let request = runsRequests[key];
+		if (!request) {
+			request = fetchRuns(goal.region, goal.realm, goal.characterName).then((result) => {
+				// A failed fetch is tried again next time instead of being kept.
+				if (result.kind === 'error') delete runsRequests[key];
+				return result;
+			});
+			runsRequests[key] = request;
+		}
+		return request;
+	}
+
 	async function loadPlan(goal: ScoreGoal) {
+		const seq = (planSeq[goal.id] = (planSeq[goal.id] ?? 0) + 1);
 		if (goal.currentScore >= goal.targetScore) return;
 		plans[goal.id] = { status: 'loading' };
-		const result = await fetchRuns(goal.region, goal.realm, goal.characterName);
+		const result = await runsFor(goal);
+		if (seq !== planSeq[goal.id]) return;
 		if (result.kind === 'error') {
 			plans[goal.id] = { status: 'error' };
 			return;
@@ -164,6 +185,9 @@
 	async function saveGoal(e: SubmitEvent) {
 		e.preventDefault();
 		if (!selected || target === null || saving) return;
+		// The input is cleared below, which also clears `target`, so keep what was saved.
+		const savedTarget = target;
+		const savedName = capitalize(selected.characterName);
 		saving = true;
 		try {
 			const response = await fetch('/api/score-goals', {
@@ -174,7 +198,7 @@
 					realm: selected.realm,
 					region: selected.region,
 					className: selected.className,
-					targetScore: target
+					targetScore: savedTarget
 				})
 			});
 			const data = (await response.json()) as { goals?: ScoreGoal[]; error?: string };
@@ -185,7 +209,7 @@
 			applyGoals(data.goals);
 			track('goal_saved');
 			targetInput = '';
-			toast.success(`Tracking ${capitalize(selected.characterName)} to ${target}.`);
+			toast.success(`Tracking ${savedName} to ${savedTarget}.`);
 		} catch (error) {
 			logClientError('goalTracker', 'Failed to save score goal', error);
 			toast.error('Failed to save goal.');
@@ -423,11 +447,16 @@
 						class="form-control tabular"
 						type="text"
 						inputmode="numeric"
-						pattern="[0-9]*"
 						placeholder="e.g. 3000"
 						list="goal-milestones"
+						aria-describedby={targetTooHigh ? 'goal-target-hint' : undefined}
 						bind:value={targetInput}
 					/>
+					{#if targetTooHigh}
+						<span id="goal-target-hint" class="target-hint" role="status">
+							Targets go up to {MAX_TARGET_SCORE}.
+						</span>
+					{/if}
 					<datalist id="goal-milestones">
 						{#each MILESTONES as milestone (milestone)}
 							<option value={milestone}></option>
@@ -723,6 +752,12 @@
 	}
 
 	.plan-gain {
+		color: hsl(var(--muted-foreground));
+	}
+
+	.target-hint {
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
 		color: hsl(var(--muted-foreground));
 	}
 

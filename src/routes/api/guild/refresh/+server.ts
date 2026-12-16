@@ -28,8 +28,14 @@ export const POST: RequestHandler = async ({ request }) => {
 	const key = body ? guildKeyFrom(text(body.region), text(body.realm), text(body.guild)) : null;
 	if (!key) return apiError('Unknown guild', 400);
 
-	// Only guilds someone opened: the page stores the roster first.
-	if (!(await getGuild(key))) return apiError('Open the guild page first', 404);
+	// Only guilds someone opened: the page stores the roster first. A database
+	// failure here is ours, not Battle.net's, so it gets its own message.
+	try {
+		if (!(await getGuild(key))) return apiError('Open the guild page first', 404);
+	} catch (error) {
+		logServerError('guild/refresh', 'guild lookup failed', error);
+		return apiError('Could not load this guild right now', 503);
+	}
 
 	try {
 		return apiOk<RefreshProgress>(await refreshGuildMembers(key));

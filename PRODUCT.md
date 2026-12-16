@@ -39,4 +39,4 @@ Sharp, precise, competitive. Tone is that of a veteran teammate in voice chat at
 - Honor `prefers-reduced-motion`: no non-essential transitions or transforms for users who request reduction.
 - Support light and dark themes at parity (the app already uses `mode-watcher`); colorblind-safe encoding for any categorical charts — never color alone.
 - Keyboard-first paths through the calculator and log browser; never trap focus in a combobox or popover.
-- Language: English, US-centric but avoid idioms that don't translate (international raiding audience).
+- Language: plain English with British spelling ("colour", "customise"), short sentences; avoid idioms that don't translate (international raiding audience). Product names stay as they are (the "Log visualizer" tool keeps its name).

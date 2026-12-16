@@ -1,0 +1,144 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { weekStartFor } from '$lib/calculations/goalPlan';
+
+const posts = vi.hoisted(() => ({ dueGuildPosts: vi.fn(), markGuildPost: vi.fn() }));
+const guildPost = vi.hoisted(() => ({ buildGuildWeekly: vi.fn() }));
+const discord = vi.hoisted(() => ({ sendChannelMessage: vi.fn() }));
+
+vi.mock('$env/dynamic/private', () => ({
+	env: { DISCORD_CRON_SECRET: 'cron-secret', DISCORD_BOT_TOKEN: 'bot-token' }
+}));
+vi.mock('$lib/db/discordGuildPosts', () => posts);
+vi.mock('$lib/server/discord/guildPost', () => guildPost);
+vi.mock('$lib/server/discord/api', async (original) => ({
+	...(await original<typeof import('$lib/server/discord/api')>()),
+	sendChannelMessage: discord.sendChannelMessage
+}));
+vi.mock('$lib/server/logger', () => ({
+	logServerWarn: vi.fn(),
+	logServerError: vi.fn(),
+	handleApiError: (_scope: string, _error: unknown, message: string) =>
+		new Response(JSON.stringify({ error: message }), { status: 500 })
+}));
+
+import { POST } from '../+server';
+
+type Event = Parameters<typeof POST>[0];
+
+const NOW = new Date('2026-12-09T10:00:00Z');
+const weekStart = weekStartFor('eu', NOW);
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const lastWeek = new Date(weekStart.getTime() - WEEK_MS);
+
+function post(n: number, lastError: string | null = null) {
+	return {
+		channelId: `c${n}`,
+		discordGuildId: 's1',
+		key: { region: 'eu', realm: 'tarren-mill', slug: `lantern-circle-${n}` },
+		lastPostedWeek: lastWeek,
+		lastError
+	};
+}
+
+async function call(query = 'region=eu') {
+	const request = new Request(`http://localhost/api/discord/guild-weekly?${query}`, {
+		method: 'POST',
+		headers: { authorization: 'Bearer cron-secret' }
+	});
+	const response = await POST({ request, url: new URL(request.url) } as unknown as Event);
+	return { status: response.status, body: await response.json() };
+}
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+	posts.markGuildPost.mockResolvedValue(undefined);
+	guildPost.buildGuildWeekly.mockResolvedValue({ content: 'leaderboard' });
+	discord.sendChannelMessage.mockResolvedValue({ ok: true, status: 200 });
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe('POST /api/discord/guild-weekly', () => {
+	it('marks each channel before posting, so a post is never sent twice', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1)]);
+		const order: string[] = [];
+		posts.markGuildPost.mockImplementation(
+			async (id: string, _w: Date, error: string | null) => void order.push(`mark ${id} ${error}`)
+		);
+		discord.sendChannelMessage.mockImplementation(async (_t: string, id: string) => {
+			order.push(`send ${id}`);
+			return { ok: true, status: 200 };
+		});
+		const { body } = await call();
+		expect(order).toEqual(['mark c1 null', 'send c1']);
+		expect(body).toMatchObject({ posted: 1, failed: 0, remaining: false });
+	});
+
+	it('keeps the error when Discord refuses for good', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
+		discord.sendChannelMessage.mockResolvedValueOnce({ ok: false, status: 403 });
+		const { body } = await call();
+		expect(posts.markGuildPost).toHaveBeenCalledWith('c1', weekStart, 'http_403');
+		expect(body).toMatchObject({ posted: 1, failed: 1, retryLater: false });
+	});
+
+	it('gives a channel one more try on the next scheduled call after a brief failure', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1), post(2), post(3)]);
+		discord.sendChannelMessage.mockResolvedValueOnce({ ok: false, status: 502 });
+		const { body } = await call('region=eu&limit=2');
+		expect(posts.markGuildPost).toHaveBeenCalledWith('c1', lastWeek, 'retry_http_502');
+		expect(discord.sendChannelMessage).toHaveBeenCalledTimes(2);
+		expect(body).toMatchObject({ posted: 1, failed: 0, retryLater: true, remaining: false });
+	});
+
+	it('gives up for the week when the second try fails too', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1, 'retry_http_502')]);
+		discord.sendChannelMessage.mockResolvedValueOnce({ ok: false, status: 503 });
+		const { body } = await call();
+		expect(posts.markGuildPost).toHaveBeenLastCalledWith('c1', weekStart, 'http_503');
+		expect(body).toMatchObject({ failed: 1 });
+	});
+
+	it('a channel never posted to before is due again after a brief failure', async () => {
+		posts.dueGuildPosts.mockResolvedValue([{ ...post(1), lastPostedWeek: null }]);
+		discord.sendChannelMessage.mockRejectedValueOnce(new Error('network'));
+		await call();
+		expect(posts.markGuildPost).toHaveBeenLastCalledWith('c1', lastWeek, 'retry_http_0');
+	});
+
+	it('stops at a rate limit', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
+		discord.sendChannelMessage.mockResolvedValueOnce({ ok: false, status: 429 });
+		const { body } = await call();
+		expect(discord.sendChannelMessage).toHaveBeenCalledTimes(1);
+		expect(body).toMatchObject({ retryLater: true, remaining: false });
+	});
+
+	it('posts nothing when the mark cannot be written, and answers anyway', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
+		posts.markGuildPost.mockRejectedValueOnce(new Error('db down'));
+		const { status, body } = await call();
+		expect(status).toBe(200);
+		expect(discord.sendChannelMessage).not.toHaveBeenCalled();
+		expect(body).toMatchObject({ posted: 0, retryLater: true, remaining: false });
+	});
+
+	it('marks a guild that is gone, and one whose message fails to build', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
+		guildPost.buildGuildWeekly
+			.mockResolvedValueOnce(null)
+			.mockRejectedValueOnce(new Error('db down'));
+		const { body } = await call();
+		expect(posts.markGuildPost).toHaveBeenCalledWith('c1', weekStart, 'guild_missing');
+		expect(posts.markGuildPost).toHaveBeenCalledWith('c2', weekStart, 'failed');
+		expect(discord.sendChannelMessage).not.toHaveBeenCalled();
+		expect(body).toMatchObject({ failed: 2 });
+	});
+
+	it('asks to be called again while more channels are due', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1), post(2), post(3)]);
+		const { body } = await call('region=eu&limit=2');
+		expect(body).toMatchObject({ posted: 2, remaining: true });
+	});
+});

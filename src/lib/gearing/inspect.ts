@@ -2,12 +2,13 @@
  * Normalize gear shapes into a single inspect view for the Gearing Dashboard.
  */
 
-import { slotLabel as equipLocLabel, type CrestUpgradeStep } from './crests';
-import { resolveItemStats, type ItemDbEntry, type ItemDbJson, type ResolvedItem } from './itemDb';
+import { slotLabel as equipLocLabel } from './crests';
+import { resolveItemStats, type ItemDbEntry, type ItemDbJson } from './itemDb';
 import { emptyStats, STAT_NAMES, type CombatStats, type StatName } from './model';
 import { SLOT_ID_LABELS } from './slots';
 import { getTierPieceInfo } from './tier';
 import type { GearPiece } from './types';
+import { primaryStatForProfile } from './usable';
 import { bonusIdsFromLink } from './wowhead';
 
 export type InspectableGear = {
@@ -78,44 +79,6 @@ export function inspectFromPiece(
 	};
 }
 
-export function inspectFromResolved(item: ResolvedItem | null | undefined): InspectableGear | null {
-	if (!item || item.missing || !item.itemId) return null;
-	const link =
-		item.bonusIds.length > 0
-			? `item:${item.itemId}:${item.bonusIds.join(',')}`
-			: `item:${item.itemId}`;
-	return {
-		key: `resolved:${item.itemId}:${item.bonusIds.join(',')}`,
-		itemId: item.itemId,
-		name: item.name || `Item ${item.itemId}`,
-		link,
-		ilvl: item.itemLevel,
-		quality: item.quality,
-		equipLoc: item.equipLoc || item.slot,
-		slotLabel: item.equipLoc || item.slot,
-		sourceLabel: 'Resolved',
-		stats: item.stats,
-		bonusIds: [...item.bonusIds]
-	};
-}
-
-/** Crest plan step — inspect the upgraded form (target ilvl + bonus). */
-export function inspectFromCrestStep(step: CrestUpgradeStep): InspectableGear {
-	return {
-		key: `crest:${step.itemId}:${step.toBonusId}`,
-		itemId: step.itemId,
-		name: step.name,
-		link: `item:${step.itemId}:${step.toBonusId}`,
-		ilvl: step.toLevel,
-		equipLoc: step.equipLoc,
-		slotLabel: step.equipLoc,
-		sourceLabel: `Crest upgrade ${step.fromLevel}→${step.toLevel}`,
-		stats: step.upgradedStats,
-		bonusIds: [step.toBonusId],
-		note: `From bonus ${step.fromBonusId} · ${formatCrestCost(step)}`
-	};
-}
-
 /**
  * Resolve an Item DB entry at a target ilvl / bonus list for on-site catalog inspect.
  */
@@ -127,6 +90,8 @@ export function inspectFromItemDb(
 		bonusIds?: number[];
 		sourceLabel?: string;
 		instanceName?: string;
+		/** Spec to show the primary stat for (the largest one when unset). */
+		profileKey?: string;
 		/** Used when the item is in season-loot but not yet in item-db. */
 		fallback?: Pick<ItemDbEntry, 'name' | 'equipLoc' | 'quality'>;
 	}
@@ -137,7 +102,8 @@ export function inspectFromItemDb(
 	const bonusIds = opts?.bonusIds ?? [];
 	const resolved = resolveItemStats(db, itemId, {
 		itemLevel: opts?.itemLevel,
-		bonusIds
+		bonusIds,
+		primaryStat: opts?.profileKey ? primaryStatForProfile(opts.profileKey) : null
 	});
 	const tier = getTierPieceInfo(itemId);
 	const link = bonusIds.length > 0 ? `item:${itemId}:${bonusIds.join(',')}` : `item:${itemId}`;
@@ -145,7 +111,8 @@ export function inspectFromItemDb(
 	const name = entry?.name || fallback?.name || resolved.name || `Item ${itemId}`;
 	const equipLoc = entry?.equipLoc || fallback?.equipLoc || '';
 	const quality = entry?.quality ?? fallback?.quality;
-	const ilvl = opts?.itemLevel ?? resolved.itemLevel ?? entry?.level ?? 0;
+	// The level the stats were computed at (requests outside the scale table are clamped).
+	const ilvl = resolved.itemLevel || entry?.level || 0;
 	return {
 		key: `db:${itemId}:${ilvl}:${bonusIds.join(',')}`,
 		itemId,
@@ -181,7 +148,7 @@ export type SeasonInstanceRef = {
 	itemCount: number;
 };
 
-/** Unique instances from season loot, sorted Dungeon then Raid then name. */
+/** Unique instances from season loot: raids first, then other instances, each by name. */
 export function listSeasonInstances(loot: {
 	items: {
 		instanceName?: string;
@@ -340,8 +307,4 @@ export function searchItemDb(
 		return a.entry.name.localeCompare(b.entry.name);
 	});
 	return hits.slice(0, Number.isFinite(limit) ? limit : hits.length);
-}
-
-function formatCrestCost(step: CrestUpgradeStep): string {
-	return `${step.crestCost} crests · ${step.dpsDelta >= 0 ? '+' : ''}${step.dpsDelta.toFixed(0)} DPS`;
 }

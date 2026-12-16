@@ -12,9 +12,13 @@ if (!process.env.DATABASE_USER_URL) {
 	process.exit(1);
 }
 
-const days = Math.max(1, Number(process.argv[2]) || 30);
-const sql = postgres(process.env.DATABASE_USER_URL, { max: 1 });
-const since = sql`day >= current_date - ${days}::int`;
+// A whole number of days: Postgres rejects a fraction such as 7.5 as an int.
+const days = Math.max(1, Math.floor(Number(process.argv[2])) || 30);
+// prepare: false as in the app (src/lib/db/connection.ts): Supabase's transaction pooler
+// does not keep named prepared statements between queries.
+const sql = postgres(process.env.DATABASE_USER_URL, { max: 1, prepare: false });
+// Exactly `days` dates, today included: with 30, today and the 29 days before it.
+const since = sql`day > current_date - ${days}::int`;
 
 try {
 	const totals = await sql`

@@ -46,17 +46,33 @@
 	// Rotate through the current raid's bosses in the encounter preview.
 	let bossIndex = $state(0);
 	const previewBoss = $derived(seasonBosses[bossIndex] ?? seasonBosses[0]);
+	// Rotation is moving content next to other content, so visitors can stop
+	// it (WCAG 2.2.2), and it holds still while the preview is hovered or
+	// focused, so the caption does not change under someone reading it.
+	let rotating = $state(false);
+	let rotationPaused = $state(false);
+	// Plain flags: only the timer reads them.
+	let previewHovered = false;
+	let previewFocused = false;
 
 	onMount(() => {
-		const reduced =
-			typeof window !== 'undefined' &&
-			window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 		if (reduced || seasonBosses.length <= 1) return;
+		rotating = true;
 		const id = window.setInterval(() => {
+			if (rotationPaused || previewHovered || previewFocused) return;
+			// A hidden tab skips its turns instead of rotating unseen.
+			if (document.visibilityState === 'hidden') return;
 			bossIndex = (bossIndex + 1) % seasonBosses.length;
 		}, 15000);
 		return () => window.clearInterval(id);
 	});
+
+	function previewFocusOut(event: FocusEvent) {
+		// Focus moving between elements inside the figure keeps it held.
+		const figure = event.currentTarget as HTMLElement;
+		previewFocused = figure.contains(event.relatedTarget as Node | null);
+	}
 
 	// Raid log quick-open form.
 	let reportURL = $state('');
@@ -117,14 +133,23 @@
 	{#if signedIn}
 		{#if dashboard}
 			<Dashboard {dashboard} />
-		{:else if !dashboardSettled}
-			<div class="dash-loading" aria-busy="true" aria-label="Loading your week">
-				{#each [0, 1, 2, 3] as i (i)}
-					<div class="dash-placeholder"></div>
-				{/each}
-			</div>
 		{:else}
-			<p class="dash-failed">Your week can't be loaded right now. Reload the page to try again.</p>
+			<!-- One live region for the loading and failed states, so a screen
+			     reader hears that the week is loading and, if it fails, that it did. -->
+			<div role="status">
+				{#if !dashboardSettled}
+					<span class="sr-only">Loading your week…</span>
+					<div class="dash-loading" aria-hidden="true">
+						{#each [0, 1, 2, 3] as i (i)}
+							<div class="dash-placeholder"></div>
+						{/each}
+					</div>
+				{:else}
+					<p class="dash-failed">
+						Your week can't be loaded right now. Reload the page to try again.
+					</p>
+				{/if}
+			</div>
 		{/if}
 	{/if}
 
@@ -133,7 +158,7 @@
 		<!-- Mythic+ score planner. Title left, tool right. -->
 		<article class="tool-row tool-row--planner">
 			<div class="tool-copy">
-				<p class="tool-eyebrow">Mythic+ Score calculator</p>
+				<p class="tool-eyebrow">Mythic+ score calculator</p>
 				<h2 class="tool-title">See the keys you need.</h2>
 				<p class="tool-body">Set a target rating and see the keystones that get you there.</p>
 				<a href="/rating-calculator" class="tool-link">
@@ -222,8 +247,9 @@
 								<span class="accuracy-name">upgrade picks</span>
 							</li>
 							<li>
+								<!-- Same precision as the addon page's validation section. -->
 								<span class="accuracy-value"
-									>{data.validation.upgrade_size_error_pct.toFixed(2)}%</span
+									>{data.validation.upgrade_size_error_pct.toFixed(3)}%</span
 								>
 								<span class="accuracy-name">gap error</span>
 							</li>
@@ -278,7 +304,7 @@
 			</div>
 			<div class="tool-copy">
 				<p class="tool-eyebrow">Raid log visualizer</p>
-				<h2 class="tool-title">Visualize your raid logs.</h2>
+				<h2 class="tool-title">See your raid logs on one timeline.</h2>
 				<p class="tool-body">
 					Per-second damage and healing on a shared timeline, with ability overlays.
 				</p>
@@ -300,7 +326,7 @@
 		<!-- Boss damage and death profile. Title left, tool right. -->
 		<article class="tool-row tool-row--featured">
 			<div class="tool-copy">
-				<p class="tool-eyebrow">Boss Damage & Death overview</p>
+				<p class="tool-eyebrow">Boss damage and deaths</p>
 				<h2 class="tool-title">Read the spikes that decide pulls.</h2>
 				<p class="tool-body">
 					Averaged damage taken and death hotspots from public Heroic and Mythic kills, with the
@@ -319,14 +345,30 @@
 					</svg>
 				</a>
 			</div>
-			<figure class="tool-preview">
+			<figure
+				class="tool-preview"
+				onmouseenter={() => (previewHovered = true)}
+				onmouseleave={() => (previewHovered = false)}
+				onfocusin={() => (previewFocused = true)}
+				onfocusout={previewFocusOut}
+			>
 				<div class="tool-preview-frame">
 					{#key previewBoss.id}
 						<BossPreviewChart bossId={previewBoss.id} difficulty="heroic" />
 					{/key}
 				</div>
 				<figcaption class="tool-preview-caption">
-					Heroic and Mythic {previewBoss.name}
+					<span>Heroic and Mythic {previewBoss.name}</span>
+					{#if rotating}
+						<button
+							type="button"
+							class="preview-toggle"
+							aria-pressed={rotationPaused}
+							onclick={() => (rotationPaused = !rotationPaused)}
+						>
+							{rotationPaused ? 'Resume' : 'Pause'} boss rotation
+						</button>
+					{/if}
 				</figcaption>
 			</figure>
 		</article>
@@ -362,7 +404,19 @@
 								</a>
 							{/if}
 							{#if !addon.links.curseforge && !addon.links.wago}
-								<span class="addon-link addon-link--muted">Coming soon</span>
+								{#if addon.links.github}
+									<!-- Not on the stores yet, but it can be downloaded from GitHub. -->
+									<a
+										href={addon.links.github}
+										class="addon-link addon-link--muted"
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										GitHub
+									</a>
+								{:else}
+									<span class="addon-soon">Coming soon</span>
+								{/if}
 							{/if}
 						</div>
 					</li>
@@ -509,20 +563,18 @@
 		align-items: start;
 	}
 
-	.tool-row--addons {
-		grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
-		align-items: start;
-	}
-
+	/* The addons row is always reversed (list left, copy right). */
 	.tool-row--addons.tool-row--reverse {
 		grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
 	}
 
 	@media (max-width: 800px) {
+		/* The compound addons selector is listed so it does not outrank the
+		   single-column rule on phones. */
 		.tool-row,
 		.tool-row--featured,
 		.tool-row--reverse,
-		.tool-row--addons {
+		.tool-row--addons.tool-row--reverse {
 			grid-template-columns: 1fr;
 			gap: 20px;
 			padding: 28px 0;
@@ -564,7 +616,7 @@
 
 	.tool-title {
 		font-family: var(--font-heading);
-		font-size: clamp(4rem, 2.4vw, 1.777rem);
+		font-size: clamp(1.5rem, 2.4vw, 1.777rem);
 		font-weight: 700;
 		line-height: 1.15;
 		letter-spacing: -0.015em;
@@ -574,7 +626,7 @@
 
 	.tool-body {
 		font-family: var(--font-body);
-		font-size: 1.5rem;
+		font-size: 1rem;
 		line-height: 1.55;
 		color: hsl(var(--foreground));
 		margin: 0;
@@ -797,6 +849,32 @@
 		font-size: 0.8125rem;
 		color: hsl(var(--muted-foreground));
 		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 4px 12px;
+	}
+
+	.preview-toggle {
+		font: inherit;
+		color: hsl(var(--muted-foreground));
+		background: none;
+		border: none;
+		border-bottom: 1px solid hsl(var(--border));
+		padding: 0 0 1px;
+		cursor: pointer;
+	}
+
+	.preview-toggle:hover {
+		color: hsl(var(--link));
+		border-bottom-color: hsl(var(--link));
+	}
+
+	.preview-toggle:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 3px;
+		border-radius: 2px;
 	}
 
 	/* ---- ADDON LIST ---- */
@@ -889,6 +967,14 @@
 	.addon-link:hover {
 		color: hsl(var(--link));
 		border-bottom-color: hsl(var(--link));
+	}
+
+	/* Plain text, not a link: no underline and no hover change. */
+	.addon-soon {
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
 	}
 
 	.addon-link:focus-visible {

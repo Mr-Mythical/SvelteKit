@@ -25,7 +25,8 @@ vi.mock('$lib/server/characterProfile', async (original) => ({
 	loadCharacterProfile: profiles.loadCharacterProfile
 }));
 
-import { accountRegion, loadDashboard, MAIN_PREFERENCE } from '../dashboard';
+import { MAIN_PREFERENCE } from '$lib/account/preferences';
+import { accountRegion, loadDashboard } from '../dashboard';
 
 const NOW = new Date('2026-12-07T10:00:00Z');
 

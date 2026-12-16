@@ -1,9 +1,10 @@
 import { error } from '@sveltejs/kit';
-import type { EntryGenerator, PageServerLoad } from './$types';
+import type { PageServerLoad } from './$types';
 import { ADDONS, getAddonById } from '$lib/data/addons';
 import { loadDpsValidation, specsForDisplay } from '$lib/server/dpsValidation';
 
-export const entries: EntryGenerator = () => ADDONS.map((addon) => ({ id: addon.id }));
+// No `entries` export: nothing is prerendered (the load reads live validation
+// data through platform), so SvelteKit would never call it.
 
 export const load: PageServerLoad = async ({ params, platform }) => {
 	const addon = getAddonById(params.id);
@@ -11,12 +12,12 @@ export const load: PageServerLoad = async ({ params, platform }) => {
 		error(404, 'Addon not found');
 	}
 
+	// Only what the "Other addons" list renders, to keep the page data small.
 	const others = ADDONS.filter((a) => a.id !== addon.id).map(
-		({ id, name, headline, blurb, ctaLabel }) => ({
+		({ id, name, headline, ctaLabel }) => ({
 			id,
 			name,
 			headline,
-			blurb,
 			ctaLabel
 		})
 	);
@@ -29,7 +30,9 @@ export const load: PageServerLoad = async ({ params, platform }) => {
 	return {
 		addon,
 		others,
-		validation,
+		// by_spec goes to the page once, as validationSpecs with labels added;
+		// the validation section only reads the overall figures from this.
+		validation: validation ? { ...validation, by_spec: {} } : null,
 		validationSpecs: validation ? specsForDisplay(validation) : []
 	};
 };

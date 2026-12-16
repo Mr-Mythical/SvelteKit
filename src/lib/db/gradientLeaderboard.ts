@@ -5,11 +5,16 @@
  * costs the Worker no more than reading the list does. See
  * `$lib/server/gradientLeaderboard` for when it is built.
  *
- * Characters are matched to their scores and to hidden pages by the
- * lowercase name, which the query works out with the database's `lower()`.
- * It agrees with JavaScript's for the letters character names use.
+ * Characters are matched to their scores, to hidden pages and to the picked
+ * main by the lowercase name, which the query works out with the database's
+ * `lower()`. Those keys were lowercased in JavaScript, so the two have to
+ * agree on every letter a character name can have. Whether they do depends
+ * on the database's character type setting (LC_CTYPE): with plain `C`,
+ * `lower()` leaves accented letters as they are. Migration 0020 checks the
+ * database it runs on and fails if `lower()` lowercases accented Latin or
+ * Cyrillic capitals differently from JavaScript.
  */
-import { gt, sql, type SQL } from 'drizzle-orm';
+import { eq, gt, sql, type SQL } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { gradientLeaderboard, type LeaderboardCharacter } from './userSchema';
 import { dbOperation, rowsOf, statementChunks } from './_helpers';
@@ -52,18 +57,24 @@ export interface StoredLeaderboardEntry extends RankedProfile {
 	profileExists: boolean;
 }
 
+/**
+ * The marker row's stamp. Read through the table's columns, not raw SQL: the
+ * driver hands a time stored without a zone over as text, and the column
+ * reads it as UTC, as it was written. `new Date()` of that text would read it
+ * in the machine's own zone.
+ */
 async function stampOf(db: UserDbOrTx): Promise<LeaderboardStamp | null> {
-	const [marker] = rowsOf<{ built_at: Date; colours: string }>(
-		await db.execute(
-			sql`select built_at, colours from gradient_leaderboard where position = 0 limit 1`
-		)
-	);
-	return marker ? { builtAt: new Date(marker.built_at), colours: marker.colours } : null;
+	const [marker] = await db
+		.select({ builtAt: gradientLeaderboard.builtAt, colours: gradientLeaderboard.colours })
+		.from(gradientLeaderboard)
+		.where(eq(gradientLeaderboard.position, 0))
+		.limit(1);
+	return marker ?? null;
 }
 
 /** When the list was built, without its rows. Throws when the table does not exist. */
 export function leaderboardStamp(db: UserDb = getUserDb()): Promise<LeaderboardStamp | null> {
-	return stampOf(db);
+	return dbOperation('leaderboardStamp', () => stampOf(db));
 }
 
 /**

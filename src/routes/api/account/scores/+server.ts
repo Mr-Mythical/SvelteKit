@@ -1,9 +1,9 @@
 import type { RequestHandler } from './$types';
-import { apiError, apiOk } from '$lib/server/apiResponses';
+import { apiOk } from '$lib/server/apiResponses';
 import { requireSession } from '$lib/server/requireSession';
 import { refreshAccountScores } from '$lib/server/accountScores';
 import type { RefreshProgress } from '$lib/server/guildService';
-import { logServerError } from '$lib/server/logger';
+import { handleApiError } from '$lib/server/logger';
 
 /**
  * POST /api/account/scores  { asked?: boolean }
@@ -24,10 +24,16 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		// No body: a refresh nobody asked for.
 	}
 
+	// refreshAccountScores counts Battle.net failures in `failed` itself, so
+	// what reaches the catch is the database: say so, not "Battle.net is down".
 	try {
 		return apiOk<RefreshProgress>(await refreshAccountScores(auth.session.user.id, { asked }));
 	} catch (error) {
-		logServerError('account/scores', 'lookups failed', error);
-		return apiError('Battle.net is not responding right now', 503);
+		return handleApiError(
+			'api/account/scores',
+			error,
+			'Could not refresh your scores. Try again shortly.',
+			503
+		);
 	}
 };

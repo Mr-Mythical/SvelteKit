@@ -9,6 +9,8 @@ import type { BestRun } from '$lib/calculations/goalPlan';
 import { ranksFromRaiderIo, type CharacterRanks } from '$lib/calculations/characterRanks';
 import type { WeekRun } from '$lib/calculations/mythicWeek';
 import { weekStartFor } from '$lib/calculations/goalPlan';
+import { isTitleRegion } from '$lib/calculations/titleCutoff';
+import { MAX_REALM_SLUG_LENGTH, realmSlug as slugOf } from '$lib/realm';
 import {
 	getCharacterSnapshot,
 	getCharacterWeeks,
@@ -26,6 +28,7 @@ import {
 	type RaidInstanceProgress
 } from './armory';
 import { lookupCharacterSeason, newerCopy } from './characterRuns';
+import { logServerError, logServerWarn } from './logger';
 import { fetchRaiderIoExtras } from './raiderioCharacter';
 import { canonicalRealmSlug } from './realmSlug';
 
@@ -50,6 +53,12 @@ export interface CharacterProfileData {
 	runs: BestRun[];
 	/** False when Battle.net has no Mythic+ runs for the character this season. */
 	hasMythicPlus: boolean;
+	/**
+	 * True when Battle.net's Mythic+ lookup failed and there was no stored
+	 * copy to fall back to: score and runs are unknown, not zero. Such data is
+	 * never stored, so the next view asks Battle.net again.
+	 */
+	mythicPlusUnavailable?: boolean;
 	/** Highest keys this week when stored; copies stored before this field have none. */
 	weekRuns?: WeekRun[];
 	/** Latest-expansion raid progress; null when Battle.net didn't return it. */
@@ -62,7 +71,11 @@ export interface CharacterProfile {
 	key: CharacterKey;
 	data: CharacterProfileData;
 	fetchedAt: string;
-	/** True when a refresh failed and an older copy is shown. */
+	/**
+	 * True when Battle.net failed: a refresh failed and an older copy is
+	 * shown, or, with no copy stored, the Mythic+ part could not be loaded
+	 * (`data.mythicPlusUnavailable`).
+	 */
 	stale: boolean;
 	/**
 	 * True when the stored copy is shown though it is due for a fetch, which
@@ -86,20 +99,21 @@ function round1(n: number): number {
 /** Lowercase key from URL parts; null when they can't name a character. */
 export function characterKeyFrom(region: string, realm: string, name: string): CharacterKey | null {
 	const r = region.toLowerCase();
-	if (!['us', 'eu', 'kr', 'tw'].includes(r)) return null;
-	const realmSlug = canonicalRealmSlug(
-		r,
-		realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '')
-	);
+	if (!isTitleRegion(r)) return null;
+	const realmSlug = canonicalRealmSlug(r, slugOf(realm));
 	const nameLc = name.trim().toLowerCase();
-	if (!realmSlug || realmSlug.length > 64 || !nameLc || nameLc.length > 24) return null;
+	if (!realmSlug || realmSlug.length > MAX_REALM_SLUG_LENGTH || !nameLc || nameLc.length > 24) {
+		return null;
+	}
 	return { region: r, realm: realmSlug, name: nameLc };
 }
 
 /**
  * Fetch everything again and store it. Null when the character doesn't exist.
  * Throws when Battle.net fails, or when only its Mythic+ lookup fails and a
- * stored copy can be served instead.
+ * stored copy can be served instead. When the Mythic+ lookup fails with no
+ * stored copy, the rest is returned marked `mythicPlusUnavailable` and not
+ * stored: a copy saying "no runs" would be served as fresh for hours.
  */
 async function fetchAndStore(
 	key: CharacterKey,
@@ -119,6 +133,7 @@ async function fetchAndStore(
 		throw new Error('Battle.net Mythic+ lookup failed');
 	}
 
+	const mplusFailed = mplus.result.status === 'error';
 	const profile = mplus.result.status === 'ok' ? mplus.result.profile : null;
 	const runs = profile?.runs ?? [];
 	const data: CharacterProfileData = {
@@ -126,6 +141,7 @@ async function fetchAndStore(
 		score: profile?.score ?? 0,
 		runs,
 		hasMythicPlus: profile !== null,
+		...(mplusFailed ? { mythicPlusUnavailable: true } : {}),
 		// Raider.IO down: keep the stored copy's (runs from an earlier week are not counted).
 		weekRuns: extras?.weekRuns ?? stored?.data.weekRuns ?? [],
 		raids,
@@ -136,31 +152,37 @@ async function fetchAndStore(
 				)
 			: (stored?.data.ranks ?? null)
 	};
-	await saveCharacterSnapshot(key, data, data.score, now, db);
+	if (mplusFailed) return data;
 
-	if (mplus.result.status !== 'error') {
-		// A copy stored while Battle.net had no runs for the character says nothing.
-		const snapshotRuns = stored?.data.hasMythicPlus
-			? { runs: stored.data.runs, checkedAt: stored.fetchedAt }
-			: null;
-		try {
-			await saveCharacterLookups(
-				[
-					{
-						key,
-						displayName: armory.name,
-						className: armory.characterClass ?? null,
-						specName: armory.characterClass && armory.activeSpec ? armory.activeSpec : null,
-						previous: newerCopy(storedRuns, snapshotRuns),
-						profile
-					}
-				],
-				now,
-				{ seasonStart: mplus.season?.startsAt ?? null, db }
-			);
-		} catch (error) {
-			console.error('[characterProfile] could not record the lookup:', error);
-		}
+	// The page has what Battle.net just returned: a failed write is logged,
+	// not shown as Battle.net failing, and the lookups below still run.
+	try {
+		await saveCharacterSnapshot(key, data, data.score, now, db);
+	} catch (error) {
+		logServerError('characterProfile', 'could not store the snapshot', error);
+	}
+
+	// A copy stored while Battle.net had no runs for the character says nothing.
+	const snapshotRuns = stored?.data.hasMythicPlus
+		? { runs: stored.data.runs, checkedAt: stored.fetchedAt }
+		: null;
+	try {
+		await saveCharacterLookups(
+			[
+				{
+					key,
+					displayName: armory.name,
+					className: armory.characterClass ?? null,
+					specName: armory.characterClass && armory.activeSpec ? armory.activeSpec : null,
+					previous: newerCopy(storedRuns, snapshotRuns),
+					profile
+				}
+			],
+			now,
+			{ seasonStart: mplus.season?.startsAt ?? null, db }
+		);
+	} catch (error) {
+		logServerError('characterProfile', 'could not record the lookup', error);
 	}
 	return data;
 }
@@ -214,16 +236,25 @@ export async function loadCharacterProfile(
 			if (!fresh) return null;
 			data = fresh;
 			fetchedAt = now;
-			fetched = true;
+			// Nothing was written when the Mythic+ part failed.
+			fetched = !fresh.mythicPlusUnavailable;
+			stale = fresh.mythicPlusUnavailable === true;
 		} catch (error) {
 			if (!stored) throw error;
-			console.error('[characterProfile] refresh failed, serving stored copy:', error);
+			logServerWarn('characterProfile', 'refresh failed, serving stored copy', error);
 			stale = true;
 		}
 	}
 	if (!data) return null;
 
-	const weeks = fetched ? await getCharacterWeeks(key, db) : storedWeeks;
+	// A failed re-read must not cost the fresh data the visitor waited for: the
+	// weeks read before the fetch only lack what the fetch just wrote.
+	const weeks = fetched
+		? await getCharacterWeeks(key, db).catch((error) => {
+				logServerError('characterProfile', 'could not read the weeks again', error);
+				return storedWeeks;
+			})
+		: storedWeeks;
 	const currentWeek = weekStartFor(key.region, now).getTime();
 	const thisWeek = weeks.find((w) => w.weekStart.getTime() === currentWeek);
 	const week =

@@ -7,6 +7,7 @@
 import type { Dashboard, DashboardCharacter } from '$lib/account/types';
 import { MAIN_PREFERENCE, mainAmong, preferredMain } from '$lib/account/preferences';
 import { summarizeMain } from '$lib/calculations/dashboard';
+import { realmSlug } from '$lib/realm';
 import { memberKey, parseMemberKey } from '$lib/calculations/teamPlan';
 import { isTitleRegion, type TitleRegion } from '$lib/calculations/titleCutoff';
 import { teamSummary } from '$lib/calculations/savedTeam';
@@ -17,11 +18,13 @@ import { listScoreGoals, type ScoreGoal } from '$lib/db/scoreGoals';
 import { getUserProfile } from '$lib/db/users';
 import { accountCharacters } from './account';
 import { characterKeyFrom, loadCharacterProfile } from './characterProfile';
-import { realmSlug } from './characterRuns';
 import { getRegionTitle } from './raiderioSeason';
 import { logServerError } from './logger';
 
-export { MAIN_PREFERENCE, preferredMain };
+// Kept only for routes/api/account/main, which should import it from
+// $lib/account/preferences like every other caller; then this line can go.
+export { MAIN_PREFERENCE };
+
 /** Characters offered in the main switcher. */
 export const SWITCHER_LIMIT = 12;
 

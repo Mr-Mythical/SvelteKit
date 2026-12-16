@@ -54,6 +54,22 @@ describe('computeWeaponLoadoutStatDelta', () => {
 		expect(delta!.crit).toBe(5);
 	});
 
+	it('scores a 2H with nothing in the main hand, like a 1H', () => {
+		const empty = piece({
+			key: 'empty:16',
+			link: '',
+			itemId: 0,
+			equipLoc: '',
+			stats: { primary_stat: 0, crit: 0, haste: 0, mastery: 0, versatility: 0 }
+		});
+		const alone = computeWeaponLoadoutStatDelta(better2h, empty, null, null);
+		expect(alone).toEqual(better2h.stats);
+		// A worn off-hand still comes off.
+		const withOh = computeWeaponLoadoutStatDelta(better2h, empty, null, eqOh);
+		expect(withOh!.primary_stat).toBe(160);
+		expect(withOh!.crit).toBe(15);
+	});
+
 	it('returns null when loadout keys are unchanged', () => {
 		expect(computeWeaponLoadoutStatDelta(eqMh, eqOh, eqMh, eqOh)).toBeNull();
 	});

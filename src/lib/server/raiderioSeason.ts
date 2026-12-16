@@ -26,7 +26,7 @@ import {
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { isScoreTiers, parseScoreTiers, type ScoreTier } from '$lib/calculations/scoreColor';
 import { memoryCacheGetOrSet } from './memoryCache';
-import { fetchWithRateLimit } from './scoreSources';
+import { discardBody, fetchWithRateLimit } from './scoreSources';
 import { logServerError } from './logger';
 
 const BASE = 'https://raider.io/api/v1/mythic-plus';
@@ -41,7 +41,7 @@ const SEASON_TTL_MS = 12 * 60 * MINUTE;
 /** Raider.IO moves the score colours slowly, over days. */
 const SCORE_TIERS_TTL_MS = 6 * 60 * MINUTE;
 /** After a failure, serve the last good copy this long before trying again. */
-export const RETRY_AFTER_MS = 2 * MINUTE;
+export const RAIDERIO_RETRY_AFTER_MS = 2 * MINUTE;
 /** A last good copy older than this is not served. */
 const KEEP_LAST_GOOD_MS = 24 * 60 * MINUTE;
 
@@ -54,7 +54,7 @@ async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Pr
 		const good = lastGood.get(key);
 		return good && Date.now() - good.at < KEEP_LAST_GOOD_MS ? (good.value as T) : null;
 	};
-	if (Date.now() - (failedAt.get(key) ?? -Infinity) < RETRY_AFTER_MS) return fallback();
+	if (Date.now() - (failedAt.get(key) ?? -Infinity) < RAIDERIO_RETRY_AFTER_MS) return fallback();
 
 	try {
 		return await memoryCacheGetOrSet(key, ttlMs, async () => {
@@ -72,7 +72,10 @@ async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Pr
 
 async function raiderIoJson<T>(url: string, parse: (json: unknown) => T | null): Promise<T> {
 	const response = await fetchWithRateLimit(url, undefined, { timeoutMs: 5000, maxRetries: 1 });
-	if (!response.ok) throw new Error(`Raider.IO answered ${response.status}`);
+	if (!response.ok) {
+		await discardBody(response);
+		throw new Error(`Raider.IO answered ${response.status}`);
+	}
 	const value = parse(await response.json());
 	if (value === null) throw new Error('Raider.IO returned no usable data');
 	return value;

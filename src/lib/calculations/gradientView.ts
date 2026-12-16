@@ -15,6 +15,7 @@ import {
 	type GradientBar,
 	type Stretch
 } from './gradient';
+import { KEYSTONE_ACHIEVEMENTS } from './titleCutoff';
 
 /** Scores read from a text field or a link, at most. */
 export const MAX_TYPED_SCORES = 40;
@@ -26,7 +27,9 @@ const MAX_SCORE = 9999;
  */
 export function parseScores(text: string | null | undefined): number[] {
 	if (!text) return [];
-	const plain = text.replace(/(?<![\d.])(\d),(\d{3})(?!\d)/g, '$1$2');
+	// The character before the digit is taken along instead of looked behind
+	// at: Safari before 16.4 cannot parse a lookbehind at all.
+	const plain = text.replace(/(^|[^\d.])(\d),(\d{3})(?!\d)/g, '$1$2$3');
 	return (plain.match(/\d+(?:\.\d+)?/g) ?? [])
 		.map(Number)
 		.filter((score) => score > 0 && score <= MAX_SCORE)
@@ -97,12 +100,18 @@ export interface GradientView extends GradientShape {
 	added: NewCharacter[];
 }
 
-/** Scores of the Keystone achievements a new character is measured at. */
-export const NEW_CHARACTER_SCORES: readonly Omit<NewCharacter, 'gain'>[] = [
-	{ label: 'Keystone Master', score: 2000 },
-	{ label: 'Keystone Hero', score: 2500 },
-	{ label: 'Keystone Legend', score: 3000 }
-];
+/** The Keystone achievements a new character is measured at, lowest first. */
+const NEW_CHARACTER_ACHIEVEMENTS = ['Keystone Master', 'Keystone Hero', 'Keystone Legend'];
+
+/**
+ * Their scores, from the one list in titleCutoff, so a season that moves a
+ * threshold is a change in one place.
+ */
+export const NEW_CHARACTER_SCORES: readonly Omit<NewCharacter, 'gain'>[] =
+	NEW_CHARACTER_ACHIEVEMENTS.flatMap((name) => {
+		const achievement = KEYSTONE_ACHIEVEMENTS.find((a) => a.name === name);
+		return achievement ? [{ label: name, score: achievement.score }] : [];
+	});
 
 const STEP = 100;
 const TOUCH = 1e-9;

@@ -53,41 +53,34 @@
 		return match?.className ?? null;
 	}
 
-	function getVisibleBnetCharacters(): MyWowCharacter[] {
-		return bnetCharacters
+	// Battle.net characters below the level floor are hidden.
+	let visibleBnetCharacters = $derived(
+		bnetCharacters
 			.filter((character) => character.level >= MIN_BNET_LEVEL)
-			.slice()
-			.sort((a, b) => b.level - a.level);
-	}
+			.sort((a, b) => b.level - a.level)
+	);
 
-	// Only dedupe recents if the Battle.net character is level 90+
-	function getBnetKeys(): Set<string> {
-		return new Set(
-			bnetCharacters
-				.filter((character) => character.level >= MIN_BNET_LEVEL)
-				.map((character) =>
-					characterKey(character.region, character.realm, character.characterName)
-				)
+	// A recent that matches any Battle.net character is hidden: one at the
+	// level floor already shows in the Battle.net list, and one below it is
+	// hidden there on purpose, so it stays hidden here too.
+	let visibleRecentCharacters = $derived.by(() => {
+		const bnetKeys = new Set(
+			bnetCharacters.map((character) =>
+				characterKey(character.region, character.realm, character.characterName)
+			)
 		);
-	}
+		return characters.filter(
+			(character) =>
+				!bnetKeys.has(characterKey(character.region, character.realm, character.characterName))
+		);
+	});
 
-	// If a recent matches a Battle.net character but that character is not level 90+, hide it from both lists
-	function getVisibleRecentCharacters(): RecentCharacter[] {
-		// Build a map of all Battle.net characters by key
-		const bnetMap = new Map<string, MyWowCharacter>();
-		for (const bnetChar of bnetCharacters) {
-			bnetMap.set(characterKey(bnetChar.region, bnetChar.realm, bnetChar.characterName), bnetChar);
-		}
-		return characters.filter((character) => {
-			const key = characterKey(character.region, character.realm, character.characterName);
-			const bnetChar = bnetMap.get(key);
-			// If there is a Battle.net character with this key and it's not level 90+, hide it
-			if (bnetChar && bnetChar.level < MIN_BNET_LEVEL) return false;
-			// If there is a Battle.net character with this key and it's level 90+, dedupe (hide from recents)
-			if (bnetChar && bnetChar.level >= MIN_BNET_LEVEL) return false;
-			// Otherwise, show the recent
-			return true;
-		});
+	function visibleBnetKeys(): Set<string> {
+		return new Set(
+			visibleBnetCharacters.map((character) =>
+				characterKey(character.region, character.realm, character.characterName)
+			)
+		);
 	}
 
 	// Handler to load a Battle.net character as a recent
@@ -134,53 +127,50 @@
 		unsubscribeBnetLoading();
 	});
 
-	async function syncRecents() {
-		try {
-			await recentCharacters.init();
-			toast.success('Recent characters synced.');
-		} catch (error) {
-			toast.error('Failed to sync recent characters.');
-		}
-	}
-
 	async function syncBnet() {
+		const beforeVisibleRecentKeys = new Set(
+			visibleRecentCharacters.map((character) =>
+				characterKey(character.region, character.realm, character.characterName)
+			)
+		);
 		try {
-			const beforeVisibleRecents = getVisibleRecentCharacters();
-			const beforeVisibleRecentKeys = new Set(
-				beforeVisibleRecents.map((character) =>
-					characterKey(character.region, character.realm, character.characterName)
-				)
-			);
-
 			await myWowCharacters.refresh();
-
-			const afterVisibleRecentKeys = new Set(
-				getVisibleRecentCharacters().map((character) =>
-					characterKey(character.region, character.realm, character.characterName)
-				)
-			);
-			const afterBnetKeys = getBnetKeys();
-
-			let movedToBnetCount = 0;
-			for (const key of beforeVisibleRecentKeys) {
-				if (!afterVisibleRecentKeys.has(key) && afterBnetKeys.has(key)) {
-					movedToBnetCount += 1;
-				}
-			}
-
-			if (movedToBnetCount > 0) {
-				const noun = movedToBnetCount === 1 ? 'character' : 'characters';
-				toast.success(
-					`Battle.net roster refreshed. ${movedToBnetCount} recent ${noun} moved to Battle.net Characters.`
-				);
-				return;
-			}
-
-			toast.success('Battle.net roster refreshed.');
 		} catch (error) {
+			// refresh() rejects with a message fit for a toast when the roster
+			// could not be refreshed; anything else gets the generic one.
+			const message =
+				error instanceof Error && error.name === 'RosterRefreshError'
+					? error.message
+					: 'Failed to refresh Battle.net roster.';
 			console.error('recentCharacters: bnet sync failed', error);
-			toast.error('Failed to refresh Battle.net roster.');
+			toast.error(message);
+			return;
 		}
+
+		// $derived values recompute when read, so these see the new roster.
+		const afterVisibleRecentKeys = new Set(
+			visibleRecentCharacters.map((character) =>
+				characterKey(character.region, character.realm, character.characterName)
+			)
+		);
+		const afterBnetKeys = visibleBnetKeys();
+
+		let movedToBnetCount = 0;
+		for (const key of beforeVisibleRecentKeys) {
+			if (!afterVisibleRecentKeys.has(key) && afterBnetKeys.has(key)) {
+				movedToBnetCount += 1;
+			}
+		}
+
+		if (movedToBnetCount > 0) {
+			const noun = movedToBnetCount === 1 ? 'character' : 'characters';
+			toast.success(
+				`Battle.net roster refreshed. ${movedToBnetCount} recent ${noun} moved to Battle.net characters.`
+			);
+			return;
+		}
+
+		toast.success('Battle.net roster refreshed.');
 	}
 
 	async function loginWithBattleNet() {
@@ -216,11 +206,11 @@
 	let { loadCharacter }: Props = $props();
 </script>
 
-{#if !session || (session && bnetHasAccount) || getVisibleRecentCharacters().length > 0}
+{#if !session || (session && bnetHasAccount) || visibleRecentCharacters.length > 0}
 	<Card class="recent-characters space-y-4 p-4">
 		{#if !session}
 			<section class="space-y-3">
-				<h3 class="text-lg font-semibold">Quick Import with Battle.net</h3>
+				<h3 class="text-lg font-semibold">Quick import with Battle.net</h3>
 				<p class="text-muted-foreground text-sm">
 					Sign in to quickly access your own characters and import without typing each one.
 				</p>
@@ -232,10 +222,10 @@
 				>
 					{#if isSigningIn}
 						<Loader2 class="mr-2 h-4 w-4 animate-spin" />
-						Redirecting to Battle.net...
+						Redirecting to Battle.net…
 					{:else}
 						<LogIn class="mr-2 h-4 w-4" />
-						Quick Import with Battle.net
+						Quick import with Battle.net
 					{/if}
 				</Button>
 			</section>
@@ -244,7 +234,7 @@
 		{#if session && bnetHasAccount}
 			<section class="space-y-2">
 				<header class="flex items-center justify-between">
-					<h3 class="text-lg font-semibold">Battle.net Characters</h3>
+					<h3 class="text-lg font-semibold">Battle.net characters</h3>
 					<Button
 						variant="ghost"
 						size="icon"
@@ -260,23 +250,23 @@
 				{#if bnetLoading && !bnetLoaded}
 					<div class="py-4 text-center">
 						<Loader2 class="text-muted-foreground mx-auto h-6 w-6 animate-spin" />
-						<p class="text-muted-foreground mt-2 text-sm">Loading Battle.net characters...</p>
+						<p class="text-muted-foreground mt-2 text-sm">Loading Battle.net characters…</p>
 					</div>
 				{:else if !bnetHasScope}
 					<p class="text-muted-foreground text-sm">
 						Re-link Battle.net with the WoW profile scope to see your characters here.
 					</p>
-				{:else if getVisibleBnetCharacters().length === 0}
+				{:else if visibleBnetCharacters.length === 0}
 					<p class="text-muted-foreground text-sm">
 						No Battle.net characters are synced yet. Use the sync button to refresh your roster.
 					</p>
 				{:else}
 					<div class="space-y-2">
-						{#each getVisibleBnetCharacters() as char (characterKey(char.region, char.realm, char.characterName))}
+						{#each visibleBnetCharacters as char (characterKey(char.region, char.realm, char.characterName))}
 							<div class="animate-in fade-in-0 slide-in-from-top-2 duration-300">
 								<Button
 									variant="outline"
-									class="dark:bg-input/30 dark:hover:bg-input/50 w-full justify-between bg-neutral-500 text-left hover:bg-neutral-600"
+									class="w-full justify-between text-left"
 									onclick={() => loadFromBnet(char)}
 								>
 									<div class="min-w-0">
@@ -286,7 +276,7 @@
 										>
 											{char.characterName.charAt(0).toUpperCase() + char.characterName.slice(1)}
 										</span>
-										<span class="text-muted">
+										<span class="text-muted-foreground">
 											- {char.realmName || getRealmLabel(char.region, char.realm)}
 										</span>
 									</div>
@@ -295,7 +285,7 @@
 											<ScoreColor score={char.score}>{char.score.toFixed(1)}</ScoreColor>
 										</span>
 									{:else}
-										<span class="text-muted shrink-0 text-sm">-</span>
+										<span class="text-muted-foreground shrink-0 text-sm">-</span>
 									{/if}
 								</Button>
 							</div>
@@ -304,17 +294,17 @@
 				{/if}
 			</section>
 		{/if}
-		{#if getVisibleRecentCharacters().length > 0}
+		{#if visibleRecentCharacters.length > 0}
 			<section class="space-y-2">
 				<header class="flex items-center justify-between">
-					<h3 class="text-lg font-semibold">Recent Imports</h3>
+					<h3 class="text-lg font-semibold">Recent imports</h3>
 				</header>
 				<div class="space-y-2">
-					{#each getVisibleRecentCharacters() as char (char.characterName + char.realm + char.region)}
+					{#each visibleRecentCharacters as char (char.characterName + char.realm + char.region)}
 						<div class="animate-in fade-in-0 slide-in-from-top-2 duration-300">
 							<Button
 								variant="outline"
-								class="dark:bg-input/30 dark:hover:bg-input/50 w-full justify-between bg-neutral-500 text-left hover:bg-neutral-600"
+								class="w-full justify-between text-left"
 								onclick={() => loadCharacter(char)}
 							>
 								<div>
@@ -324,7 +314,9 @@
 									>
 										{char.characterName.charAt(0).toUpperCase() + char.characterName.slice(1)}
 									</span>
-									<span class="text-muted"> - {getRealmLabel(char.region, char.realm)}</span>
+									<span class="text-muted-foreground">
+										- {getRealmLabel(char.region, char.realm)}</span
+									>
 								</div>
 							</Button>
 						</div>

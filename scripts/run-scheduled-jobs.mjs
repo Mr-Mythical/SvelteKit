@@ -7,7 +7,10 @@ const REGIONS = ['us', 'eu', 'kr', 'tw'];
 const MINUTE = 60_000;
 // Keep a three-minute margin below the workflow's 50-minute job limit.
 const PHASE_BUDGETS = { guilds: 14 * MINUTE, discord: 4 * MINUTE, players: 29 * MINUTE };
-const PLAYER_SCHEDULE = '23 */3 * * *';
+// Must equal one of the `cron:` lines in .github/workflows/scheduled-jobs.yml
+// exactly: a scheduled run gets its cron string back and compares it with this.
+// run-scheduled-jobs.test.mjs reads the workflow to check they agree.
+export const PLAYER_SCHEDULE = '23 */3 * * *';
 // A call cut off on the way (a timeout, a dropped connection, a 5xx) is tried
 // again on the queue's next turn; only this many in a row ends the queue.
 const MAX_TRANSIENT_IN_A_ROW = 3;
@@ -198,10 +201,29 @@ export async function runScheduledJobs(env, options = {}) {
 	return final;
 }
 
+/** Missing secrets only matter on GitHub, where a run is meant to do all its work. */
+const GITHUB_RUNS = new Set(['schedule', 'workflow_dispatch']);
+
+/**
+ * Sorts the results into deferrals (expected under a backlog) and failures
+ * (anything that should turn the run red). On a scheduled or hand-started
+ * GitHub run a phase skipped for a missing secret is a failure: otherwise a
+ * deleted or renamed secret gives green runs that do no work at all.
+ */
+export function summarizeResults(results, eventName) {
+	const strict = GITHUB_RUNS.has(eventName ?? '');
+	const deferred = results.filter((x) => x.status.startsWith('deferred'));
+	const failures = results.filter(
+		(x) =>
+			!/^(?:drained$|deferred|skipped)/.test(x.status) ||
+			(strict && x.status === 'skipped (secret missing)')
+	);
+	return { deferred, failures };
+}
+
 async function main() {
 	const results = await runScheduledJobs(process.env);
-	const deferred = results.filter((x) => x.status.startsWith('deferred'));
-	const failures = results.filter((x) => !/^(?:drained$|deferred|skipped)/.test(x.status));
+	const { deferred, failures } = summarizeResults(results, process.env.GITHUB_EVENT_NAME);
 	for (const { name, path, status, calls } of [...deferred, ...failures]) {
 		console.log(`::warning::${name}: ${path ?? ''} ${status} after ${calls ?? 0} calls`);
 	}
@@ -220,8 +242,14 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-	main().catch(() => {
-		console.error('Scheduled jobs runner failed; check the SITE configuration and runner.');
+	main().catch((error) => {
+		// Only the error's name and message: no response body or secret reaches here,
+		// since fetch errors are caught in requestBatch and the secret is only a header.
+		const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+		const hint = /scheduled-jobs SITE|Invalid URL/.test(detail)
+			? ' Check the SITE_URL repository variable.'
+			: '';
+		console.error(`Scheduled jobs runner failed: ${detail}.${hint}`);
 		process.exitCode = 1;
 	});
 }

@@ -6,6 +6,9 @@ import type { BestRun } from './goalPlan';
 import { weekStartFor } from './goalPlan';
 import { characterPath } from './characterProfile';
 import { memberKey } from './teamPlan';
+import { isRegion } from './regions';
+import { round1 } from './util';
+import { isRealmSlug, realmSlug as toRealmSlug } from '$lib/realm';
 
 export interface GuildKey {
 	region: string;
@@ -15,8 +18,6 @@ export interface GuildKey {
 	slug: string;
 }
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
-
 /**
  * Lowercase key from URL parts or a typed guild name; null when they can't
  * name a guild. A typed name becomes a slug (spaces as hyphens); the guild
@@ -24,10 +25,12 @@ const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
  */
 export function guildKeyFrom(region: string, realm: string, guild: string): GuildKey | null {
 	const r = region.toLowerCase();
-	if (!REGIONS.has(r)) return null;
-	const realmSlug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	if (!isRegion(r)) return null;
+	// Seven EU realm slugs keep their accents ("chants-éternels"), so the realm
+	// check takes any letter. NFC so a combining accent counts as part of it.
+	const realmSlug = toRealmSlug(realm.normalize('NFC'));
 	const slug = guild.trim().toLowerCase().replace(/\s+/g, '-');
-	if (!/^[a-z0-9-]{1,64}$/.test(realmSlug)) return null;
+	if (!isRealmSlug(realmSlug)) return null;
 	if (!/^[\p{L}\p{N}'’-]{2,64}$/u.test(slug)) return null;
 	return { region: r, realm: realmSlug, slug };
 }
@@ -84,10 +87,6 @@ export interface GuildView {
 	/** Max-level members Battle.net reports no Mythic+ score for this season. */
 	unscored: { key: string; href: string; displayName: string; className: string | null }[];
 	gainers: LeaderboardEntry[];
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 export function buildGuildView(

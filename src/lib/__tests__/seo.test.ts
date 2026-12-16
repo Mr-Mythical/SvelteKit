@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { ADDONS } from '$lib/data/addons';
 import { PAGE_SEO, bossSeoDescription, bossSeoTitle, scoreLandingSeo } from '$lib/data/seoCopy';
 import {
+	BOSS_GUIDES,
+	GEARING,
+	LOG_VISUALIZER,
+	SCORE_CALCULATOR,
+	THIS_WEEK
+} from '$lib/data/siteNav';
+import {
 	breadcrumbItems,
 	canonicalUrl,
 	faqPageJsonLd,
@@ -27,6 +34,16 @@ describe('canonicalUrl', () => {
 		).toBe('https://mrmythical.com/rating-calculator');
 	});
 
+	it('keeps the score only on the calculator, the one page with score landings', () => {
+		expect(canonicalUrl('/gearing', new URLSearchParams('score=3000'))).toBe(
+			'https://mrmythical.com/gearing'
+		);
+		expect(canonicalUrl('/', new URLSearchParams('score=3000'))).toBe('https://mrmythical.com/');
+		expect(canonicalUrl('/rating-calculator/', new URLSearchParams('score=3000'))).toBe(
+			'https://mrmythical.com/rating-calculator?score=3000'
+		);
+	});
+
 	it('gives every shared gradient the one Gradient Grinder page', () => {
 		expect(canonicalUrl('/gradient', new URLSearchParams('scores=3250,2900,2650'))).toBe(
 			'https://mrmythical.com/gradient'
@@ -39,10 +56,73 @@ describe('breadcrumbItems', () => {
 		expect(breadcrumbItems('/')).toEqual([]);
 	});
 
-	it('labels a Mythic boss guide breadcrumb', () => {
-		expect(
-			breadcrumbItems('/raid/boss/nekzali-the-soulcoiler/mythic').map((item) => item.name)
-		).toEqual(['Home', 'Raid', 'Bosses', "Nek'zali the Soulcoiler", 'Mythic']);
+	it('labels a Mythic boss guide breadcrumb with the menu name for boss guides', () => {
+		expect(breadcrumbItems('/raid/boss/nekzali-the-soulcoiler/mythic')).toEqual([
+			{ name: 'Home', url: 'https://mrmythical.com/' },
+			{ name: BOSS_GUIDES.label, url: 'https://mrmythical.com/raid/boss' },
+			{
+				name: "Nek'zali the Soulcoiler",
+				url: 'https://mrmythical.com/raid/boss/nekzali-the-soulcoiler'
+			},
+			{ name: 'Mythic', url: 'https://mrmythical.com/raid/boss/nekzali-the-soulcoiler/mythic' }
+		]);
+	});
+
+	it('names pages as the site menu does', () => {
+		const last = (path: string) => breadcrumbItems(path).at(-1)?.name;
+		expect(last('/rating-calculator')).toBe(SCORE_CALCULATOR.label);
+		expect(last('/gearing')).toBe(GEARING.label);
+		expect(last('/week')).toBe(THIS_WEEK.label);
+		expect(last('/raid/boss')).toBe(BOSS_GUIDES.label);
+		expect(last('/team')).toBe('Team planner');
+		expect(last('/support')).toBe('Support');
+		expect(breadcrumbItems('/raid/logs=abc123').map((item) => item.name)).toEqual([
+			'Home',
+			LOG_VISUALIZER.label,
+			'Log'
+		]);
+	});
+
+	it('goes from the lookup page straight to a character, decoding the name', () => {
+		expect(breadcrumbItems('/character/eu/tarren-mill/l%C3%A9a')).toEqual([
+			{ name: 'Home', url: 'https://mrmythical.com/' },
+			{ name: 'Character lookup', url: 'https://mrmythical.com/character' },
+			{ name: 'Léa', url: 'https://mrmythical.com/character/eu/tarren-mill/l%C3%A9a' }
+		]);
+	});
+
+	it('goes from the lookup page straight to a guild', () => {
+		expect(breadcrumbItems('/guild/us/area-52/pugs-anonymous')).toEqual([
+			{ name: 'Home', url: 'https://mrmythical.com/' },
+			{ name: 'Guild lookup', url: 'https://mrmythical.com/guild' },
+			{ name: 'Pugs Anonymous', url: 'https://mrmythical.com/guild/us/area-52/pugs-anonymous' }
+		]);
+	});
+
+	it('keeps the list pages under the lookups', () => {
+		expect(breadcrumbItems('/character/top/2').map((item) => item.url)).toEqual([
+			'https://mrmythical.com/',
+			'https://mrmythical.com/character',
+			'https://mrmythical.com/character/top',
+			'https://mrmythical.com/character/top/2'
+		]);
+		expect(breadcrumbItems('/guild/all').map((item) => item.name)).toEqual([
+			'Home',
+			'Guild lookup',
+			'All guilds'
+		]);
+	});
+
+	it('puts a saved team under the team planner, as /t has no page', () => {
+		expect(breadcrumbItems('/t/x7k2mq')).toEqual([
+			{ name: 'Home', url: 'https://mrmythical.com/' },
+			{ name: 'Team planner', url: 'https://mrmythical.com/team' },
+			{ name: 'Saved team', url: 'https://mrmythical.com/t/x7k2mq' }
+		]);
+	});
+
+	it('keeps a malformed escape instead of throwing', () => {
+		expect(breadcrumbItems('/character/eu/tarren-mill/%E0%A4%A').at(-1)?.name).toBe('%E0%A4%A');
 	});
 
 	it('names Gradient Grinder in full', () => {

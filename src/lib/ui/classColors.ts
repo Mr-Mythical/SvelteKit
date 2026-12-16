@@ -60,35 +60,3 @@ Object.entries(classSpecAbilities).forEach(([className, specs]) => {
 		});
 	});
 });
-
-// Extract class name from spec icon and return the class color
-// Format: "ClassName-SpecName" (e.g., "Mage-Arcane", "Priest-Shadow")
-export function getClassColorFromSpec(specIcon: string): string {
-	if (!specIcon) return '#808080';
-
-	// Split by '-' and take the first part (the class name)
-	const parts = specIcon.split('-');
-	if (parts.length < 1) return '#808080';
-
-	const classNamePart = parts[0]; // First part is the class name
-
-	// Map icon class names to our classColors keys
-	const classMap: Record<string, string> = {
-		DeathKnight: 'DeathKnight',
-		DemonHunter: 'DemonHunter',
-		Druid: 'Druid',
-		Evoker: 'Evoker',
-		Hunter: 'Hunter',
-		Mage: 'Mage',
-		Monk: 'Monk',
-		Paladin: 'Paladin',
-		Priest: 'Priest',
-		Rogue: 'Rogue',
-		Shaman: 'Shaman',
-		Warlock: 'Warlock',
-		Warrior: 'Warrior'
-	};
-
-	const className = classMap[classNamePart];
-	return className ? getClassColor(className, '#808080') : getClassColor(classNamePart, '#808080');
-}

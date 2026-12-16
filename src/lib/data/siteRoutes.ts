@@ -10,7 +10,13 @@ import {
 } from '$lib/data/seoCopy';
 import { ALL_GUILDS_PATH, DIRECTORY_PAGE_SIZE, TOP_CHARACTERS_PATH } from '$lib/directory';
 import { SITE_ORIGIN } from '$lib/seo';
-import { bossGuidePath, bosses, hasSplitGuides, type GuideDifficulty } from '$lib/types/bossData';
+import {
+	bossGuidePath,
+	bosses,
+	hasSplitGuides,
+	listedBossGuides,
+	RAIDS
+} from '$lib/types/bossData';
 
 export { SITE_ORIGIN };
 
@@ -20,7 +26,7 @@ export type SiteRoute = {
 	lastmod: string;
 	changefreq: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never';
 	priority: number;
-	/** Used by RSS / llms.txt */
+	/** Used by the RSS feed. (static/llms.txt is written by hand and does not read this.) */
 	title: string;
 	description: string;
 	/** Include in the public RSS feed */
@@ -34,7 +40,7 @@ export type SiteRoute = {
 export const SITE_ROUTES: SiteRoute[] = [
 	{
 		path: '/',
-		lastmod: '2026-09-06',
+		lastmod: '2026-12-12',
 		changefreq: 'weekly',
 		priority: 1,
 		...PAGE_SEO.home,
@@ -42,7 +48,7 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	{
 		path: '/rating-calculator',
-		lastmod: '2026-08-16',
+		lastmod: '2026-12-07',
 		changefreq: 'weekly',
 		priority: 0.9,
 		...PAGE_SEO.calculator,
@@ -50,7 +56,7 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	...SCORE_LANDINGS.map((score) => ({
 		path: `/rating-calculator?score=${score}`,
-		lastmod: '2026-08-16',
+		lastmod: '2026-12-16',
 		changefreq: 'monthly' as const,
 		priority: 0.5,
 		...scoreLandingSeo(score)
@@ -65,7 +71,7 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	{
 		path: '/raid/boss',
-		lastmod: '2026-09-06',
+		lastmod: '2026-12-16',
 		changefreq: 'weekly',
 		priority: 0.85,
 		...PAGE_SEO.raidBoss,
@@ -73,19 +79,18 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	...bosses.flatMap((boss) => {
 		const split = hasSplitGuides(boss);
-		const difficulties: GuideDifficulty[] = split ? ['heroic', 'mythic'] : ['mythic'];
-		return difficulties.map((difficulty) => {
-			const guide = split ? boss.guides[difficulty] : boss.guide;
-			return {
-				path: bossGuidePath(boss.slug, split ? difficulty : 'heroic'),
-				lastmod: boss.slug === 'ulatek' ? '2026-09-06' : split ? '2026-08-18' : '2026-08-16',
-				changefreq: 'weekly' as const,
-				priority: boss.raidId === 'venomous-abyss' ? (difficulty === 'heroic' ? 0.8 : 0.75) : 0.7,
-				title: bossSeoTitle(boss.name, difficulty),
-				description: bossSeoDescription(boss.name, guide?.teaser ?? boss.teaser, difficulty),
-				inFeed: !split || difficulty === 'heroic'
-			};
-		});
+		const current = RAIDS[boss.raidId].current;
+		// Same list the guide pages and their tests use. A boss with one guide
+		// has it at the plain path, labelled Mythic.
+		return listedBossGuides(boss).map(({ difficulty, guide }) => ({
+			path: bossGuidePath(boss.slug, split ? difficulty : 'heroic'),
+			lastmod: boss.lastmod ?? (split ? '2026-08-18' : '2026-08-16'),
+			changefreq: 'weekly' as const,
+			priority: current ? (difficulty === 'heroic' ? 0.8 : 0.75) : 0.7,
+			title: bossSeoTitle(boss.name, difficulty),
+			description: bossSeoDescription(boss.name, guide.teaser ?? boss.teaser, difficulty),
+			inFeed: !split || difficulty === 'heroic'
+		}));
 	}),
 	{
 		path: '/team',
@@ -150,7 +155,7 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	{
 		path: '/gearing',
-		lastmod: '2026-08-16',
+		lastmod: '2026-12-16',
 		changefreq: 'weekly',
 		priority: 0.9,
 		...PAGE_SEO.gearing,
@@ -158,7 +163,7 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	{
 		path: '/addons',
-		lastmod: '2026-08-16',
+		lastmod: '2026-12-16',
 		changefreq: 'weekly',
 		priority: 0.9,
 		...PAGE_SEO.addons,
@@ -166,7 +171,7 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	...ADDONS.map((addon) => ({
 		path: `/addons/${addon.id}`,
-		lastmod: '2026-08-16',
+		lastmod: addon.lastmod,
 		changefreq: 'weekly' as const,
 		priority: 0.8,
 		title: addon.seoTitle,
@@ -175,7 +180,7 @@ export const SITE_ROUTES: SiteRoute[] = [
 	})),
 	{
 		path: '/about',
-		lastmod: '2026-08-16',
+		lastmod: '2026-12-16',
 		changefreq: 'monthly',
 		priority: 0.6,
 		...PAGE_SEO.about,
@@ -183,7 +188,7 @@ export const SITE_ROUTES: SiteRoute[] = [
 	},
 	{
 		path: '/privacy',
-		lastmod: '2026-08-16',
+		lastmod: '2026-12-08',
 		changefreq: 'yearly',
 		priority: 0.3,
 		...PAGE_SEO.privacy

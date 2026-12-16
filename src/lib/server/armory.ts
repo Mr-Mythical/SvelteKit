@@ -3,7 +3,24 @@
  * gearing dashboard API and the character profile pages.
  */
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
+import { realmSlug } from '$lib/realm';
 import { guildSlugCandidates, guildSlugFromHref } from './guildRoster';
+import { fetchWithRateLimit } from './scoreSources';
+
+/**
+ * These lookups run alongside the page's other Battle.net calls, and every
+ * retry is another subrequest and more wall time, so allow one retry only.
+ */
+const BLIZZARD_FETCH_OPTIONS = { maxRetries: 1 };
+
+/**
+ * Drop a response body that will not be read. Workers count a connection as
+ * open until its body is read or cancelled, and only a few may be open at once.
+ */
+async function discardBody(res: Response): Promise<void> {
+	if (res.bodyUsed) return;
+	await res.body?.cancel().catch(() => {});
+}
 
 const SLOT_TYPES = [
 	'HEAD',
@@ -120,7 +137,7 @@ type BlizzardStatisticsResponse = {
 	versatility?: number;
 };
 
-function combatStatsFromBlizzard(
+export function combatStatsFromBlizzard(
 	stats: NonNullable<NonNullable<BlizzardEquipmentResponse['equipped_items']>[number]['stats']>
 ): ArmoryCombatStats | undefined {
 	const out: ArmoryCombatStats = {
@@ -185,7 +202,7 @@ function effectiveOf(stat: BlizzardEffectiveStat | undefined): number {
 	return Number.isFinite(n) ? n : 0;
 }
 
-function paperDollFromStatistics(stats: BlizzardStatisticsResponse): ArmoryPaperDoll | null {
+export function paperDollFromStatistics(stats: BlizzardStatisticsResponse): ArmoryPaperDoll | null {
 	const strength = effectiveOf(stats.strength);
 	const agility = effectiveOf(stats.agility);
 	const intellect = effectiveOf(stats.intellect);
@@ -238,7 +255,7 @@ export type ArmoryProfile = GearingCharacterResponse & {
 
 export const ARMORY_REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 
-function isPermanentEnchant(e: { enchantment_slot?: { type?: string } }): boolean {
+export function isPermanentEnchant(e: { enchantment_slot?: { type?: string } }): boolean {
 	const slot = e.enchantment_slot?.type;
 	return !slot || slot === 'PERMANENT';
 }
@@ -254,7 +271,7 @@ export async function fetchArmoryProfile(
 	name: string
 ): Promise<ArmoryProfile | null> {
 	const regionLc = region.toLowerCase();
-	const realmLc = realm.toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	const realmLc = realmSlug(realm);
 	const nameLc = name.toLowerCase();
 
 	const token = await getOrRefreshBlizzardAccessToken();
@@ -266,17 +283,31 @@ export async function fetchArmoryProfile(
 	const equipUrl = `${base}/equipment?namespace=${encodeURIComponent(ns)}&locale=en_US`;
 	const statsUrl = `${base}/statistics?namespace=${encodeURIComponent(ns)}&locale=en_US`;
 
-	const [summaryRes, equipRes, statsRes] = await Promise.all([
-		fetch(summaryUrl, { headers: auth }),
-		fetch(equipUrl, { headers: auth }),
-		fetch(statsUrl, { headers: auth })
+	// Settled, so one failed request still lets the bodies of the others be freed.
+	const settled = await Promise.allSettled([
+		fetchWithRateLimit(summaryUrl, { headers: auth }, BLIZZARD_FETCH_OPTIONS),
+		fetchWithRateLimit(equipUrl, { headers: auth }, BLIZZARD_FETCH_OPTIONS),
+		fetchWithRateLimit(statsUrl, { headers: auth }, BLIZZARD_FETCH_OPTIONS)
 	]);
+	const responses = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+	const discardAll = () => Promise.all(responses.map(discardBody));
+	const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+	if (failed) {
+		await discardAll();
+		throw failed.reason;
+	}
+	const [summaryRes, equipRes, statsRes] = responses as [Response, Response, Response];
 
-	if (summaryRes.status === 404 || equipRes.status === 404) return null;
+	if (summaryRes.status === 404 || equipRes.status === 404) {
+		await discardAll();
+		return null;
+	}
 	if (!summaryRes.ok) {
+		await discardAll();
 		throw new Error(`Summary endpoint error: status ${summaryRes.status}`);
 	}
 	if (!equipRes.ok) {
+		await discardAll();
 		throw new Error(`Equipment endpoint error: status ${equipRes.status}`);
 	}
 
@@ -287,6 +318,8 @@ export async function fetchArmoryProfile(
 	if (statsRes.ok) {
 		const statistics = (await statsRes.json()) as BlizzardStatisticsResponse;
 		paperDoll = paperDollFromStatistics(statistics);
+	} else {
+		await discardBody(statsRes);
 	}
 
 	const equipped: EquippedPiece[] = [];
@@ -404,15 +437,22 @@ export async function fetchRaidProgress(
 	name: string
 ): Promise<RaidInstanceProgress[] | null> {
 	const regionLc = region.toLowerCase();
-	const realmLc = realm.toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	const realmLc = realmSlug(realm);
 	try {
 		const token = await getOrRefreshBlizzardAccessToken();
 		const url =
 			`https://${encodeURIComponent(regionLc)}.api.blizzard.com/profile/wow/character/` +
 			`${encodeURIComponent(realmLc)}/${encodeURIComponent(name.toLowerCase())}/encounters/raids` +
 			`?namespace=profile-${encodeURIComponent(regionLc)}&locale=en_US`;
-		const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-		if (!res.ok) return null;
+		const res = await fetchWithRateLimit(
+			url,
+			{ headers: { Authorization: `Bearer ${token}` } },
+			BLIZZARD_FETCH_OPTIONS
+		);
+		if (!res.ok) {
+			await discardBody(res);
+			return null;
+		}
 		return parseRaidProgress((await res.json()) as BlizzardRaidEncountersResponse);
 	} catch {
 		return null;

@@ -8,6 +8,7 @@ import { getStoredCharacters, type StoredCharacter } from '$lib/data/myWow/userC
 import { isCharacterHidden, type CharacterKey } from '$lib/db/characterSnapshots';
 import { getLinkByUser } from '$lib/db/discordLinks';
 import { getScoreGoalRows } from '$lib/db/scoreGoals';
+import { logServerError } from './logger';
 
 const MIN_ALT_LEVEL = 90;
 
@@ -15,7 +16,17 @@ export interface CharacterViewer {
 	signedIn: boolean;
 	owner: boolean;
 	hidden: boolean;
+	/** Null when none is tracked, or when the goals could not be read (see goalUnknown). */
 	goal: { id: number; targetScore: number } | null;
+	/**
+	 * True when the goals could not be read: `goal` is then unknown, not
+	 * absent, so the page should not offer to track one as if there were none.
+	 */
+	goalUnknown?: boolean;
+	/**
+	 * Null when signed out, or, for a signed-in visitor, when the Discord link
+	 * could not be read: unknown, so the page should not ask them to link.
+	 */
 	discord: { linked: boolean; reminders: boolean } | null;
 	alts: { name: string; realmName: string; className: string | null; href: string }[];
 }
@@ -44,14 +55,25 @@ export async function getCharacterViewer(
 		};
 	}
 
+	// The hidden check and the roster (which decides `owner`) must fail
+	// closed, so their errors reach the page. The goal and the Discord switch
+	// are extras: when they fail the page goes on without them.
 	const [stored, goals, link, hidden] = await Promise.all([
 		getStoredCharacters(userId),
-		getScoreGoalRows(userId),
-		getLinkByUser(userId),
+		getScoreGoalRows(userId).catch((error) => {
+			logServerError('characterViewer', 'score goals could not be read', error);
+			// Null, unlike [] (no goals): the goals are unknown.
+			return null;
+		}),
+		getLinkByUser(userId).catch((error) => {
+			logServerError('characterViewer', 'Discord link could not be read', error);
+			// Undefined, unlike null (no link): the link is unknown.
+			return undefined;
+		}),
 		isCharacterHidden(key)
 	]);
 	const owner = ownsCharacter(stored, key);
-	const goal = goals.find(
+	const goal = goals?.find(
 		(g) => g.region === key.region && g.realm === key.realm && g.characterName === key.name
 	);
 
@@ -60,9 +82,13 @@ export async function getCharacterViewer(
 		owner,
 		hidden,
 		goal: goal ? { id: goal.id, targetScore: goal.targetScore } : null,
-		discord: link
-			? { linked: true, reminders: link.remindersEnabled }
-			: { linked: false, reminders: false },
+		...(goals === null ? { goalUnknown: true } : {}),
+		discord:
+			link === undefined
+				? null
+				: link
+					? { linked: true, reminders: link.remindersEnabled }
+					: { linked: false, reminders: false },
 		alts: owner
 			? stored
 					.filter(

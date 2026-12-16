@@ -5,6 +5,13 @@
  *
  * Searches are cooperative (async) so pause/resume/stop control messages can be
  * handled mid-run via the worker message loop.
+ *
+ * Control messages only apply to the search that is running when they arrive.
+ * The client posts each shard's searchPlan before any control for that search,
+ * and messages arrive in order, so a control that finds no running search is
+ * left over from an earlier search (for example a Stop sent after this worker
+ * had already finished its shard) and is dropped. Keeping it would cancel this
+ * worker's shard of the next search.
  */
 
 import {
@@ -18,8 +25,6 @@ import type { LoadoutWorkerRequest, LoadoutWorkerResponse } from './loadoutWorke
 let cachedModel: LoadedModel | null = null;
 /** Active search control — pause/resume/stop messages update this. */
 let activeControl: LoadoutSearchControl | null = null;
-/** Control that arrived before the search loop created `activeControl`. */
-let pendingControlAction: 'pause' | 'resume' | 'stop' | null = null;
 
 function applyControlAction(
 	control: LoadoutSearchControl,
@@ -36,7 +41,6 @@ self.onmessage = async (event: MessageEvent<LoadoutWorkerRequest>) => {
 
 	if (msg.type === 'control') {
 		if (activeControl) applyControlAction(activeControl, msg.action);
-		else pendingControlAction = msg.action;
 		return;
 	}
 
@@ -69,12 +73,10 @@ self.onmessage = async (event: MessageEvent<LoadoutWorkerRequest>) => {
 
 	if (msg.type !== 'searchPlan') return;
 
+	// Set synchronously, before any await, so a control posted right after this
+	// searchPlan always finds it.
 	const control = new LoadoutSearchControl();
 	activeControl = control;
-	if (pendingControlAction) {
-		applyControlAction(control, pendingControlAction);
-		pendingControlAction = null;
-	}
 	try {
 		if (!cachedModel) {
 			throw new Error('Loadout worker model not initialized');
@@ -102,7 +104,5 @@ self.onmessage = async (event: MessageEvent<LoadoutWorkerRequest>) => {
 		self.postMessage(response);
 	} finally {
 		if (activeControl === control) activeControl = null;
-		// Drop stale pause/stop so the next search starts clean.
-		pendingControlAction = null;
 	}
 };

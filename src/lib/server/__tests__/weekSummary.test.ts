@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({ topRunsSince: vi.fn() }));
+const profiles = vi.hoisted(() => ({ hiddenAmong: vi.fn() }));
 const rio = vi.hoisted(() => ({ getRegionTitle: vi.fn(), getWeekAffixes: vi.fn() }));
 vi.mock('$lib/db/weeklyRuns', () => db);
+vi.mock('$lib/db/publicProfiles', () => profiles);
 vi.mock('$lib/server/raiderioSeason', () => rio);
 vi.mock('$lib/server/siteSearch', () => ({
 	realmName: (_region: string, slug: string) => (slug === 'tarren-mill' ? 'Tarren Mill' : slug)
@@ -30,6 +32,7 @@ beforeEach(() => {
 	memoryCacheDelete(`week:top:eu:${EU_WEEK}:20`);
 	rio.getWeekAffixes.mockResolvedValue({ region: 'eu', affixes: [{ id: 9, name: 'Tyrannical' }] });
 	rio.getRegionTitle.mockResolvedValue(null);
+	profiles.hiddenAmong.mockResolvedValue(new Set());
 });
 
 describe('loadWeekSummary', () => {
@@ -73,6 +76,46 @@ describe('loadWeekSummary', () => {
 				]
 			}
 		]);
+	});
+
+	it('drops a character hidden after the runs were cached, at once', async () => {
+		const jaina = { ...thrall, name: 'jaina', displayName: 'Jaina' };
+		db.topRunsSince.mockResolvedValue([
+			{
+				id: 7,
+				dungeonId: 586,
+				level: 22,
+				durationMs: 1_300_000,
+				completedAt: new Date('2026-12-06T21:00:00Z'),
+				members: [thrall, jaina]
+			}
+		]);
+		const first = await loadWeekSummary('eu', NOW);
+		expect(first.topRuns?.[0].members.map((m) => m.displayName)).toEqual(['Thrall', 'Jaina']);
+
+		profiles.hiddenAmong.mockResolvedValue(new Set(['eu:tarren-mill:jaina']));
+		const second = await loadWeekSummary('eu', NOW);
+		expect(second.topRuns?.[0].members.map((m) => m.displayName)).toEqual(['Thrall']);
+		expect(db.topRunsSince).toHaveBeenCalledTimes(1);
+		expect(profiles.hiddenAmong).toHaveBeenLastCalledWith([
+			{ region: 'eu', realm: 'tarren-mill', name: 'thrall' },
+			{ region: 'eu', realm: 'tarren-mill', name: 'jaina' }
+		]);
+	});
+
+	it('shows no runs when the hidden lookup fails', async () => {
+		db.topRunsSince.mockResolvedValue([
+			{
+				id: 7,
+				dungeonId: 586,
+				level: 22,
+				durationMs: 1_300_000,
+				completedAt: new Date('2026-12-06T21:00:00Z'),
+				members: [thrall]
+			}
+		]);
+		profiles.hiddenAmong.mockRejectedValue(new Error('db down'));
+		expect((await loadWeekSummary('eu', NOW)).topRuns).toBeNull();
 	});
 
 	it('lists the next reset in every region', async () => {

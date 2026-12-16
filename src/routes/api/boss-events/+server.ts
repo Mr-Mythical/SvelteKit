@@ -7,6 +7,8 @@ import {
 	type WarcraftLogsAbility
 } from '$lib/ui/abilityMetadata';
 import { handleWclFightRequest } from '$lib/server/wclGraphQL';
+import { apiError } from '$lib/server/apiResponses';
+import { isBotUserAgent } from '$lib/bots';
 
 const QUERY = `
 	query ResourcesBySource($code: String!, $fightID: Int!, $start: Float!, $end: Float!) {
@@ -59,10 +61,15 @@ interface BossEventsResult {
  * Returns:
  * - 200 `{ castEvents, abilities }`
  * - 400 if the body is malformed.
+ * - 403 for crawlers and scripts.
  * - 502 if the WarcraftLogs GraphQL call fails.
  */
-export const POST: RequestHandler = ({ request }) =>
-	handleWclFightRequest<BossEventsData, BossEventsResult>(request, {
+export const POST: RequestHandler = async ({ request }) => {
+	// Crawlers and scripts would otherwise spend the site's Warcraft Logs points.
+	if (isBotUserAgent(request.headers.get('user-agent'))) {
+		return apiError('Not available to crawlers', 403);
+	}
+	return handleWclFightRequest<BossEventsData, BossEventsResult>(request, {
 		query: QUERY,
 		operation: 'api/boss-events',
 		fetchErrorMessage: 'Failed to fetch cast events from API.',
@@ -73,9 +80,12 @@ export const POST: RequestHandler = ({ request }) =>
 				.filter((event) => event.type === 'cast')
 				.map((event) => enrichAbilityEvent(event as unknown as CastEvent, abilityMetadata))
 				.filter((event) => !isExcludedBossAbilityEvent(event));
+			// A set, so a long fight's thousands of casts are walked once, not once per ability.
+			const castIds = new Set(castEvents.map((event) => event.abilityGameID));
 			const abilities = Array.from(abilityMetadata.values())
-				.filter((ability) => castEvents.some((event) => event.abilityGameID === ability.id))
+				.filter((ability) => castIds.has(ability.id))
 				.sort((a, b) => a.name.localeCompare(b.name));
 			return { castEvents, abilities };
 		}
 	});
+};
