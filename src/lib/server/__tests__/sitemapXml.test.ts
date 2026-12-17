@@ -11,7 +11,7 @@ function platformWith(kept?: Response) {
 	const waitUntil = vi.fn();
 	const platform = {
 		caches: { default: { match, put } },
-		context: { waitUntil }
+		ctx: { waitUntil }
 	} as unknown as App.Platform;
 	return { platform, match, put, waitUntil };
 }

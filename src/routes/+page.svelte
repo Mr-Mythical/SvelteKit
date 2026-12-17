@@ -11,7 +11,14 @@
 	import { extractWarcraftLogsReportCode } from '$lib/data/warcraftlogs';
 	import { ADDONS, DISCORD_URL } from '$lib/data/addons';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
-	import { BOSS_GUIDES, GEARING, SCORE_CALCULATOR, TEAM_PLANNER } from '$lib/data/siteNav';
+	import { formatDpsReadError, formatGapError, formatUpgradePicks } from '$lib/data/validation';
+	import {
+		BOSS_GUIDES,
+		GEARING,
+		LOG_VISUALIZER,
+		SCORE_CALCULATOR,
+		TEAM_PLANNER
+	} from '$lib/data/siteNav';
 	import Dashboard from '../components/home/dashboard.svelte';
 	import type { Dashboard as DashboardData } from '$lib/account/types';
 	import type { PageData } from './$types';
@@ -244,18 +251,22 @@
 						<p class="accuracy-label">Addon compared to simulation</p>
 						<ul class="accuracy-metrics">
 							<li>
-								<span class="accuracy-value">{data.validation.upgrade_picks_pct.toFixed(1)}%</span>
+								<span class="accuracy-value"
+									>{formatUpgradePicks(data.validation.upgrade_picks_pct)}</span
+								>
 								<span class="accuracy-name">upgrade picks</span>
 							</li>
 							<li>
-								<!-- Same precision as the addon page's validation section. -->
+								<!-- The shared formatters keep the addon page's precision. -->
 								<span class="accuracy-value"
-									>{data.validation.upgrade_size_error_pct.toFixed(3)}%</span
+									>{formatGapError(data.validation.upgrade_size_error_pct)}</span
 								>
 								<span class="accuracy-name">gap error</span>
 							</li>
 							<li>
-								<span class="accuracy-value">{data.validation.dps_read_error_pct.toFixed(2)}%</span>
+								<span class="accuracy-value"
+									>{formatDpsReadError(data.validation.dps_read_error_pct)}</span
+								>
 								<span class="accuracy-name">DPS read error</span>
 							</li>
 						</ul>
@@ -304,7 +315,7 @@
 				</form>
 			</div>
 			<div class="tool-copy">
-				<p class="tool-eyebrow">Raid log visualizer</p>
+				<p class="tool-eyebrow">{LOG_VISUALIZER.label}</p>
 				<h2 class="tool-title">See your raid logs on one timeline.</h2>
 				<p class="tool-body">
 					Per-second damage and healing on a shared timeline, with ability overlays.

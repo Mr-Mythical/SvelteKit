@@ -20,6 +20,11 @@
 		labelId?: string;
 		/** Screen-reader name for the field when the page shows no label for it. */
 		label?: string;
+		/**
+		 * Ids of the elements that describe the field (a hint or an error), so a
+		 * form's description is read out with the trigger.
+		 */
+		describedBy?: string;
 		class?: string;
 		placeholder?: string;
 	}
@@ -31,6 +36,7 @@
 		triggerId = '',
 		labelId,
 		label,
+		describedBy,
 		class: className = '',
 		placeholder = 'Pick a realm…'
 	}: Props = $props();
@@ -73,6 +79,7 @@
 	<Popover.Trigger
 		id={triggerId}
 		aria-labelledby={labelledBy}
+		aria-describedby={describedBy || undefined}
 		data-placeholder={!hasValue ? '' : undefined}
 		class={cn(
 			"border-input data-placeholder:text-muted-foreground dark:bg-input/30 dark:hover:bg-input/50 focus-visible:border-ring focus-visible:ring-ring/50 flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",

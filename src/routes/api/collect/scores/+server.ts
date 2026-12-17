@@ -5,8 +5,8 @@ import { handleApiError } from '$lib/server/logger';
 import { hasCronSecret } from '$lib/server/cronAuth';
 import { refreshKnownScores } from '$lib/server/collector';
 import { blizzardScoreSource } from '$lib/server/scoreSources';
+import { isRegion } from '$lib/calculations/regions';
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 /**
  * Characters looked up per call. Each lookup is one Battle.net request that
  * fetchWithRateLimit may try twice more after a 429 or 503: 12 lookups make
@@ -30,7 +30,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	if (!hasCronSecret(request, secret)) return apiError('Unauthorized', 401);
 
 	const region = url.searchParams.get('region')?.toLowerCase() ?? '';
-	if (!REGIONS.has(region)) return apiError('Invalid region', 400);
+	if (!isRegion(region)) return apiError('Invalid region', 400);
 	const limit = Math.min(
 		MAX_LIMIT,
 		Math.max(1, Number(url.searchParams.get('limit')) || DEFAULT_LIMIT)

@@ -22,12 +22,8 @@ const TEST_URL = process.env.TEST_DATABASE_URL;
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../userDb', () => ({ getUserDb: () => state.db }));
 
-import {
-	createOrUpdateUserProfile,
-	deleteExpiredSessions,
-	getUserProfile,
-	setUserPreference
-} from '../users';
+import { createOrUpdateUserProfile, deleteExpiredSessions, setUserPreference } from '../users';
+import { getPreferences } from '../publicProfiles';
 import {
 	claimReminder,
 	createLinkCode,
@@ -96,7 +92,7 @@ describe.skipIf(!TEST_URL)('database queries against Postgres', () => {
 		it('creates the profile row when it is missing, so a private choice is kept', async () => {
 			await addUser('pref-a');
 			await setUserPreference('pref-a', 'publicProfile', false);
-			expect(await getUserProfile('pref-a')).toEqual({ preferences: { publicProfile: false } });
+			expect(await getPreferences('pref-a')).toEqual({ publicProfile: false });
 		});
 
 		it('changes one key and keeps the others; null removes it', async () => {
@@ -105,21 +101,17 @@ describe.skipIf(!TEST_URL)('database queries against Postgres', () => {
 			await setUserPreference('pref-b', 'publicProfile', false);
 			await setUserPreference('pref-b', 'mainCharacter', 'eu:silvermoon:tester');
 			await setUserPreference('pref-b', 'publicProfile', true);
-			expect(await getUserProfile('pref-b')).toEqual({
-				preferences: { publicProfile: true, mainCharacter: 'eu:silvermoon:tester' }
+			expect(await getPreferences('pref-b')).toEqual({
+				publicProfile: true,
+				mainCharacter: 'eu:silvermoon:tester'
 			});
 			await setUserPreference('pref-b', 'mainCharacter', null);
-			expect(await getUserProfile('pref-b')).toEqual({ preferences: { publicProfile: true } });
-		});
-
-		it('reads only the preferences, never the other columns', async () => {
-			const profile = await getUserProfile('pref-b');
-			expect(Object.keys(profile ?? {})).toEqual(['preferences']);
+			expect(await getPreferences('pref-b')).toEqual({ publicProfile: true });
 		});
 
 		it('fails for an account that does not exist', async () => {
 			await expect(setUserPreference('nobody', 'publicProfile', false)).rejects.toThrow();
-			expect(await getUserProfile('nobody')).toBeNull();
+			expect(await getPreferences('nobody')).toBeNull();
 		});
 	});
 

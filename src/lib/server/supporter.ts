@@ -104,6 +104,18 @@ export async function refreshSupporterStatus(link: PatreonLink): Promise<boolean
 }
 
 /**
+ * True while a background re-check of this user should not start: one is
+ * already running in this isolate, or the last one failed less than
+ * FAILED_RECHECK_BACKOFF_MS ago. The badge list uses it to pass over such
+ * users before it picks whom to re-check, so they don't take every slot.
+ */
+export function recheckHeldBack(userId: string, now = Date.now()): boolean {
+	if (inFlight.has(userId)) return true;
+	const failed = failedAt.get(userId);
+	return failed !== undefined && now - failed < FAILED_RECHECK_BACKOFF_MS;
+}
+
+/**
  * A background re-check of a user's pledge, or null when none should start:
  * one is already running in this isolate, or the last one failed less than
  * FAILED_RECHECK_BACKOFF_MS ago. Without this, every page view during a
@@ -112,9 +124,7 @@ export async function refreshSupporterStatus(link: PatreonLink): Promise<boolean
  */
 export function recheckInBackground(link: PatreonLink): Promise<void> | null {
 	const { userId } = link;
-	if (inFlight.has(userId)) return null;
-	const failed = failedAt.get(userId);
-	if (failed !== undefined && Date.now() - failed < FAILED_RECHECK_BACKOFF_MS) return null;
+	if (recheckHeldBack(userId)) return null;
 	inFlight.add(userId);
 	return checkSupporterStatus(link)
 		.then(

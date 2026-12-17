@@ -18,9 +18,10 @@ import { GET } from '../+server';
 
 type Event = Parameters<typeof GET>[0];
 
-function call(query: string): Promise<Response> {
+function call(query: string, userAgent = 'Mozilla/5.0 Firefox/120.0'): Promise<Response> {
 	const url = new URL(`https://example.test/api/character-runs?${query}`);
-	return GET({ url, locals: {} } as unknown as Event) as Promise<Response>;
+	const request = new Request(url, { headers: { 'user-agent': userAgent } });
+	return GET({ url, request, locals: {} } as unknown as Event) as Promise<Response>;
 }
 
 const RUN = { dungeon: 'Test Dungeon', mythic_level: 12, num_keystone_upgrades: 1, score: 300 };
@@ -34,6 +35,13 @@ beforeEach(() => {
 });
 
 describe('GET /api/character-runs', () => {
+	it('answers 403 to crawlers and scripts without asking Battle.net', async () => {
+		const response = await call('name=Testchar&region=eu&realm=tarren-mill', 'curl/8.0');
+		expect(response.status).toBe(403);
+		expect(hidden.hiddenFromVisitor).not.toHaveBeenCalled();
+		expect(runs.lookupCharacterSeason).not.toHaveBeenCalled();
+	});
+
 	it("returns a visible character's runs, looked up under the character page's key", async () => {
 		const response = await call('name=%20Testchar%20&region=EU&realm=Tarren%20Mill');
 		expect(response.status).toBe(200);

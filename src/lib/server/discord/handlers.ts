@@ -4,6 +4,7 @@
  * requires the first reply within three seconds).
  */
 import { calculateKeystoneBreakdown } from '$lib/calculations/keystoneCalculations';
+import { MAX_TARGET_SCORE, MIN_TARGET_SCORE } from '$lib/calculations/calculatorState';
 import { planKeysForGoal, weekStartFor } from '$lib/calculations/goalPlan';
 import { dungeonCount } from '$lib/types/dungeons';
 import { SITE_ORIGIN } from '$lib/seo';
@@ -114,16 +115,24 @@ export function canManageServer(permissions: string | undefined): boolean {
 	return (BigInt(permissions) & BigInt(MANAGE_GUILD | ADMINISTRATOR)) !== BigInt(0);
 }
 
+/** The same goal range as the site's score-goals API and character page. */
 function validTarget(value: unknown): value is number {
-	return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5000;
+	return (
+		typeof value === 'number' &&
+		Number.isInteger(value) &&
+		value >= MIN_TARGET_SCORE &&
+		value <= MAX_TARGET_SCORE
+	);
 }
+
+const TARGET_RANGE = `between ${MIN_TARGET_SCORE} and ${MAX_TARGET_SCORE}`;
 
 function scoreCommand(interaction: Interaction): CommandResult {
 	const target = option<number>(interaction, 'target');
 	if (!validTarget(target)) {
 		return {
 			kind: 'message',
-			message: { content: 'Give a target between 1 and 5000.', flags: EPHEMERAL }
+			message: { content: `Give a target ${TARGET_RANGE}.`, flags: EPHEMERAL }
 		};
 	}
 	return {
@@ -160,7 +169,7 @@ function planCommand(interaction: Interaction, user: DiscordUser | undefined): C
 		return {
 			kind: 'message',
 			message: {
-				content: 'Give a character, realm, region and a target between 1 and 5000.',
+				content: `Give a character, realm, region and a target ${TARGET_RANGE}.`,
 				flags: EPHEMERAL
 			}
 		};

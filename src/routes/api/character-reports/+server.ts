@@ -5,13 +5,14 @@ import { requireSession } from '$lib/server/requireSession';
 import { executeWclQuery, WclQueryError } from '$lib/server/wclGraphQL';
 import { logServerError, logServerWarn, handleApiError } from '$lib/server/logger';
 import { memoryCacheGet, memoryCacheSet } from '$lib/server/memoryCache';
+import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 // Returns the most recent Warcraft Logs reports of the guilds the signed-in
 // user's characters are in, plus a deduplicated list of those guilds so the
 // UI can offer a guild filter.
 //
 // The guilds come only from the user's Battle.net roster (characters of
-// level 90 or more that are in a guild); without a linked account with the
+// max level that are in a guild); without a linked account with the
 // `wow.profile` scope the list is empty.
 
 type WarcraftLogsReport = {
@@ -38,7 +39,7 @@ type CharacterReportsResponse = {
 
 const MAX_PERSONAL_GUILD_REPORTS_SHOWN = 6;
 const MAX_GUILD_FILTERS_SHOWN = 8;
-const MIN_CHARACTER_LEVEL = 90;
+const MIN_CHARACTER_LEVEL = MAX_CHARACTER_LEVEL;
 const MAX_GUILDS_QUERIED = 10;
 
 function guildKey(region: string, realm: string, name: string): string {

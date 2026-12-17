@@ -30,8 +30,6 @@ declare global {
 		interface Platform {
 			/** Keeps work running after the response is sent. */
 			ctx: WaitUntilContext;
-			/** @deprecated adapter-cloudflare's old name for `ctx`; both are set. */
-			context: WaitUntilContext;
 			caches: CacheStorage & { default: Cache };
 			/** Cloudflare's details about the request, such as the visitor's country. */
 			cf?: { country?: string; continent?: string };

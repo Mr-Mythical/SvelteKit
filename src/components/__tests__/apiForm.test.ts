@@ -119,6 +119,19 @@ describe('ApiForm', () => {
 		await waitFor(() => expect(trigger).toHaveAccessibleName(/^Realm\b/));
 	});
 
+	it("reads the realm field's description with the picker", async () => {
+		const data = await superValidate(zod4(formSchema));
+		apiPopup.set(true);
+		render(ApiForm, { props: { data } });
+		await screen.findByRole('dialog', { name: 'Import character' });
+
+		const label = screen.getByText('Realm', { selector: 'label' });
+		const trigger = document.getElementById(label.getAttribute('for') ?? '');
+		await waitFor(() =>
+			expect(trigger).toHaveAccessibleDescription('The realm your character is on.')
+		);
+	});
+
 	it('renders nothing while closed', async () => {
 		const data = await superValidate(zod4(formSchema));
 		render(ApiForm, { props: { data } });

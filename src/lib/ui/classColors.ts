@@ -3,11 +3,11 @@ import { classSpecAbilities } from '$lib/types/classData';
 export const classColors: Record<string, string> = {
 	DeathKnight: '#C41E3A',
 	DemonHunter: '#A330C9',
-	Druid: '#FF7D0A',
+	Druid: '#FF7C0A',
 	Evoker: '#33937F',
 	Hunter: '#AAD372',
 	Mage: '#3FC7EB',
-	Monk: '#00FF96',
+	Monk: '#00FF98',
 	Paladin: '#F48CBA',
 	Priest: '#FFFFFF',
 	Rogue: '#FFF468',

@@ -32,11 +32,12 @@ function seriesOf(data: DamageGraphData): Series[] {
 	return data.reportData?.report?.graph?.data?.series ?? [];
 }
 
-export const POST: RequestHandler = ({ request }) =>
+export const POST: RequestHandler = ({ request, platform }) =>
 	handleWclFightRequest<DamageGraphData, { seriesData: Series[] }>(request, {
 		query: QUERY,
 		operation: 'api/damage-events',
 		fetchErrorMessage: 'Failed to fetch damage data from API.',
+		platform,
 		transform: (data) => ({
 			seriesData: seriesOf(data).filter((s) => s.name === 'Total')
 		})

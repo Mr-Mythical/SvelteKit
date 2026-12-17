@@ -9,8 +9,8 @@ import type { RunsCopy } from '$lib/calculations/scoreWeeks';
 import { isTitleRegion } from '$lib/calculations/titleCutoff';
 import { realmSlug } from '$lib/realm';
 import { getStoredRuns, saveCharacterLookups } from '$lib/db/characterLookups';
-import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
-import { getUserDb } from '$lib/db/userDb';
+import type { CharacterKey } from '$lib/db/characterSnapshots';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { blizzardReader } from './leaderboards';
 import { logServerError } from './logger';
 import {

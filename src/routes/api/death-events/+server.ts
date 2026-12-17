@@ -50,11 +50,12 @@ interface DeathsData {
 	};
 }
 
-export const POST: RequestHandler = ({ request }) =>
+export const POST: RequestHandler = ({ request, platform }) =>
 	handleWclFightRequest<DeathsData, { deathEvents: DeathEvent[] }>(request, {
 		query: QUERY,
 		operation: 'api/death-events',
 		fetchErrorMessage: 'Failed to fetch death events.',
+		platform,
 		transform: (data) => {
 			const report = data.reportData?.report;
 			const rawEvents = report?.events?.data ?? [];

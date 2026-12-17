@@ -124,7 +124,7 @@ export const GET: RequestHandler = async ({ params, url, platform }) => {
 			}
 		});
 		const put = cache.put(key, copy).catch(() => undefined);
-		(platform?.ctx ?? platform?.context)?.waitUntil(put);
+		platform?.ctx?.waitUntil(put);
 	}
 	return json(body, {
 		status,

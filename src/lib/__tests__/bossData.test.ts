@@ -77,15 +77,18 @@ describe('raid boss catalog', () => {
 		}
 	});
 
-	// Checks full spell names only. A short form ("Injection" for Bloodvenom
-	// Injection) is not caught here: write the marker or the full name instead.
+	// Checks full spell names, and the short forms the guides have used before
+	// ("Injection" for Bloodvenom Injection). A new short form is not caught:
+	// write the marker or the full name instead.
 	it('never leaves the full name of a linked Season 2 ability as plain text', () => {
+		const shortForms = /\b(?:Presence, Surge|Slam and Injection|Injection left|Crosswinds)\b/;
 		for (const boss of walkthroughBosses()) {
 			for (const { difficulty, guide } of listedBossGuides(boss)) {
 				const prose = guideProse(guide);
 				const spells = spellsFromText(prose);
 				expect(spells.length, `${boss.slug} ${difficulty}`).toBeGreaterThanOrEqual(8);
 				const leftover = prose.replace(/\[\[\d+:[^\]]+\]\]/g, '');
+				expect(leftover, `${boss.slug} ${difficulty} short form`).not.toMatch(shortForms);
 				for (const { name } of [...spells].sort((a, b) => b.name.length - a.name.length)) {
 					expect(leftover.includes(name), `${boss.slug} ${difficulty} leftover ${name}`).toBe(
 						false

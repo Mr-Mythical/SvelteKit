@@ -1,10 +1,13 @@
 import type { RequestHandler } from './$types';
 import type { Player } from '$lib/types/apiTypes';
-import { apiError, apiOk } from '$lib/server/apiResponses';
+import { apiError } from '$lib/server/apiResponses';
 import {
 	executeWclQuery,
 	isMissingReport,
+	keptWclAnswer,
+	answerAndKeep,
 	logWclError,
+	wclCacheKey,
 	WclQueryError,
 	wclErrorToResponse
 } from '$lib/server/wclGraphQL';
@@ -41,7 +44,7 @@ function parsePlayerDetailsBody(body: unknown): { code: string; fightID: number 
 	return { code, fightID };
 }
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, platform }) => {
 	// Crawlers that run scripts would otherwise spend the site's Warcraft Logs points.
 	if (isBotUserAgent(request.headers.get('user-agent'))) {
 		return apiError('Not available to crawlers', 403);
@@ -52,10 +55,15 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (body instanceof Response) return body;
 	const { code, fightID } = body;
 
+	// A fight's players never change, so the same fight asked for again costs no query.
+	const key = wclCacheKey(request, ['api/player-details', code, fightID]);
+	const kept = await keptWclAnswer(platform, key);
+	if (kept) return kept;
+
 	try {
 		const data = await executeWclQuery<PlayerDetailsData>(QUERY, { code, fightID });
 		const healerData = data.reportData?.report?.playerDetails?.data?.playerDetails?.healers ?? [];
-		return apiOk({ healerData });
+		return answerAndKeep(platform, key, { healerData });
 	} catch (error) {
 		if (error instanceof WclQueryError) {
 			// A mistyped or private code is the visitor's mistake, not an outage.

@@ -24,7 +24,7 @@ import { recordUsageEvents } from '$lib/db/analytics';
 function runAfterResponse(promise: Promise<unknown>): void {
 	try {
 		const platform = getRequestEvent().platform;
-		(platform?.ctx ?? platform?.context)?.waitUntil(promise);
+		platform?.ctx?.waitUntil(promise);
 	} catch {
 		// No request in scope (tests, scripts): the promise just runs on its own.
 	}

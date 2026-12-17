@@ -142,6 +142,44 @@ describe('KeystoneTable', () => {
 		);
 	});
 
+	it('says why a signed-in import was not kept in the recent list', async () => {
+		const { recentCharacters } = await import('$lib/stores/recentCharacters');
+		const add = vi
+			.spyOn(recentCharacters, 'add')
+			.mockResolvedValue({ status: 'rejected', message: 'Only endgame characters can be saved.' });
+		const data = page.data as Record<string, unknown>;
+		data.session = { user: { id: 'u1' } };
+		vi.mocked(fetchRuns).mockResolvedValue({ kind: 'empty' });
+		vi.mocked(fetchWowSummary).mockResolvedValue({
+			kind: 'ok',
+			summary: {
+				name: 'Lowbie',
+				media: { assets: [] },
+				race: { name: 'Human' },
+				active_spec: { name: 'Fire' },
+				character_class: { name: 'Mage' },
+				realm: { name: 'Test Realm' },
+				guild: null
+			}
+		} as unknown as FetchWowSummaryResult<never>);
+		try {
+			render(KeystoneTable);
+			lastAfterNavigate()({
+				to: {
+					url: new URL('http://localhost/rating-calculator?char=lowbie&region=us&realm=test-realm')
+				},
+				type: 'goto'
+			});
+			await waitFor(() => expect(add).toHaveBeenCalled());
+			await waitFor(() =>
+				expect(toast.info).toHaveBeenCalledWith('Only endgame characters can be saved.')
+			);
+		} finally {
+			delete data.session;
+			add.mockRestore();
+		}
+	});
+
 	it('names the import button by its visible text', () => {
 		wowSummaryStore.set({
 			name: 'Testchar',

@@ -35,7 +35,7 @@ export const load: LayoutServerLoad = async ({ parent, platform, isDataRequest, 
 		leaderboard: await loadGradientLeaderboard({
 			bar: gradientBar(scoreTiers),
 			viewerId: session?.user?.id ?? null,
-			waitUntil: (promise) => platform?.context?.waitUntil(promise)
+			waitUntil: (promise) => platform?.ctx?.waitUntil(promise)
 		})
 	};
 };

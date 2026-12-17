@@ -1,5 +1,5 @@
 import { parseScoreParam } from '$lib/calculations/calculatorState';
-import { ADDONS, DISCORD_URL } from '$lib/data/addons';
+import { ADDONS, DISCORD_URL, PATREON_URL } from '$lib/data/addons';
 import {
 	ADDONS_PAGE,
 	BOSS_GUIDES,
@@ -42,11 +42,7 @@ const SEGMENT_LABELS: Record<string, string> = {
 };
 
 /** Where the site's maker is found elsewhere, for search engines to tie the profiles together. */
-const SITE_PROFILES = [
-	DISCORD_URL,
-	'https://www.patreon.com/MrMythical',
-	'https://github.com/Mr-Mythical'
-];
+const SITE_PROFILES = [DISCORD_URL, PATREON_URL, 'https://github.com/Mr-Mythical'];
 const SITE_DESCRIPTION =
 	'Free World of Warcraft tools: Mythic+ score planning, character and guild lookups, farm priority, raid log charts and in-game addons.';
 

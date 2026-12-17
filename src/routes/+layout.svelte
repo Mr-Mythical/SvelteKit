@@ -24,6 +24,7 @@
 	import { isNewPageview } from '$lib/analytics/pageview';
 	import { loadMissingScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { ModeWatcher } from 'mode-watcher';
+	import { SCRIPT_NONCE_PLACEHOLDER } from '$lib/ui/scriptNonce';
 	import Header from '../components/layout/header.svelte';
 	import ContentShowcase from '../components/layout/contentShowcase.svelte';
 	/** @type {{children?: import('svelte').Snippet, data: import('./$types').LayoutData}} */
@@ -45,12 +46,15 @@
 </script>
 
 <svelte:head>
-	<!-- Ads are not loaded for supporters, or on pages that opt out with noAds. -->
+	<!-- Ads are not loaded for supporters, or on pages that opt out with noAds.
+	     The nonce placeholder is filled in by hooks.server.ts, so the CSP lets
+	     the script run. -->
 	{#if showAds}
 		<script
 			async
 			src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6044815477043049"
 			crossorigin="anonymous"
+			nonce={SCRIPT_NONCE_PLACEHOLDER}
 		></script>
 	{/if}
 	<link
@@ -61,7 +65,9 @@
 	/>
 </svelte:head>
 
-<ModeWatcher />
+<!-- Its theme script must stay the last thing this layout puts in the head:
+     hooks.server.ts fills the nonce in only up to the end of it. -->
+<ModeWatcher nonce={SCRIPT_NONCE_PLACEHOLDER} />
 <Header />
 {#if showAds}
 	<ContentShowcase />

@@ -55,11 +55,11 @@
 		gearingCharacterUrl,
 		farmRankOutcome,
 		searchNoUpgradeMessage,
-		seasonDisplayName,
-		withoutSeasonLootWarning
+		seasonDisplayName
 	} from '$lib/gearing/gearingPage';
 	import { configureWowheadTooltips } from '$lib/ui/wowheadTooltips';
 	import { logClientError } from '$lib/clientLog';
+	import { isRegion } from '$lib/calculations/regions';
 	import {
 		estimateSeasonComboCount,
 		filterSeasonPiecesByDeselection,
@@ -569,15 +569,16 @@
 				if (defRank) seasonRank = defRank;
 			}
 
-			// A missing season catalogue has its own notice below the character.
-			catalogWarnings = loadedSeason ? loaded.warnings : withoutSeasonLootWarning(loaded.warnings);
+			// The loader leaves a missing season catalogue out of its warnings: it has
+			// its own notice below the character.
+			catalogWarnings = loaded.warnings;
 
 			// Links from character pages: /gearing?region=eu&realm=tarren-mill&name=thrall
 			const params = new URLSearchParams(window.location.search);
 			const qRegion = params.get('region')?.toLowerCase();
 			const qRealm = params.get('realm');
 			const qName = params.get('name');
-			if (qRegion && ['us', 'eu', 'kr', 'tw'].includes(qRegion) && qRealm && qName) {
+			if (qRegion && isRegion(qRegion) && qRealm && qName) {
 				armoryRegion = qRegion;
 				armoryRealm = qRealm;
 				armoryName = qName;

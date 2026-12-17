@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import Page from '../+page.svelte';
+import {
+	BOSS_GUIDES,
+	GEARING,
+	LOG_VISUALIZER,
+	SCORE_CALCULATOR,
+	TEAM_PLANNER
+} from '$lib/data/siteNav';
 
 const homeData = {
 	session: null,
@@ -39,6 +46,17 @@ describe('Homepage', () => {
 		renderHome();
 
 		expect(screen.getByText('See your raid logs on one timeline.')).toBeInTheDocument();
+	});
+
+	it('names each tool in its eyebrow the way the site navigation does', () => {
+		const { container } = renderHome();
+
+		const eyebrows = [...container.querySelectorAll('.tool-eyebrow')].map((el) =>
+			el.textContent?.trim()
+		);
+		for (const link of [SCORE_CALCULATOR, TEAM_PLANNER, GEARING, LOG_VISUALIZER, BOSS_GUIDES]) {
+			expect(eyebrows).toContain(link.label);
+		}
 	});
 
 	it('has a farm priority gearing section with accuracy', () => {

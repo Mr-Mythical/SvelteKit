@@ -213,7 +213,7 @@ while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/guilds?region=eu" | grep -q '"remaining":true'; do sleep 2; done
 ```
 
-It covers guilds a person viewed in the last 14 days (a crawler's visit does not count) and guilds posted to Discord, oldest roster first. Rosters are fetched again after a day (after an hour when Battle.net fails); members are looked up again after 4 hours and after every weekly reset, and a failed lookup is tried again after 30 minutes. Each call spends at most 30 Battle.net requests (`&budget=` up to 40, for the Workers free plan's 50 subrequests). Guild pages are listed in `/sitemaps/guilds.xml` (up to 5000).
+It covers guilds a person viewed in the last 14 days (a crawler's visit does not count) and guilds posted to Discord, oldest roster first. Rosters are fetched again after a day (after an hour when Battle.net fails); members are looked up again after 4 hours and after every weekly reset, and a failed lookup is tried again after 30 minutes. Each call spends at most 30 Battle.net requests (`&budget=` up to 40, for the Workers free plan's 50 subrequests). Guild pages are listed in `/sitemaps/guilds.xml`, an index of files of 2000 (up to 5000 guilds).
 
 ## Weekly gains
 

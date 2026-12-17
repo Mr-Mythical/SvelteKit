@@ -41,7 +41,7 @@
 	import { fetchRuns, fetchWowSummary } from '$lib/data/characterData';
 	import type { BlizzardCharacterFull } from '$lib/types/blizzardFull';
 	import { recentCharacters } from '$lib/stores/recentCharacters';
-	import RecentCharacters from '../raid/recentCharacters.svelte';
+	import RecentCharacters from './recentCharacters.svelte';
 	import ScoreColor from '../scoreColor.svelte';
 	import { replaceState, afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -206,7 +206,10 @@
 		const characterExists = runsResult.kind === 'ok' || summaryResult.kind === 'ok';
 		if (characterExists && page.data.session?.user) {
 			try {
-				await recentCharacters.add({ characterName: name, region, realm });
+				const result = await recentCharacters.add({ characterName: name, region, realm });
+				// The runs are loaded either way; say why the character was not kept
+				// in the recent list (for example a character below max level).
+				if (result.status === 'rejected' && result.message) toast.info(result.message);
 			} catch (error) {
 				logClientError('keystoneTable', 'Failed to add character to recent list', error);
 			}
@@ -580,7 +583,8 @@
 		const target = scoreGoal;
 		if (target === undefined || !Number.isFinite(target) || target <= 0) return;
 
-		// The planner has no plan above MAX_PLANNABLE_SCORE; setScoreGoal caps the goal there.
+		// The calculator plans no higher than MAX_PLANNABLE_SCORE (every dungeon at +29).
+		// That is this page's choice, not a planner limit; setScoreGoal caps the goal there too.
 		const runLevels = computeRunLevelsForScore(Math.min(target, MAX_PLANNABLE_SCORE), dungeonCount);
 
 		// Apply everything in a single store update so Svelte notifies subscribers once

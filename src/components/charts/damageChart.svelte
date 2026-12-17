@@ -64,11 +64,6 @@
 		difficulty?: ChartDifficulty | number;
 		encounterId: number;
 		allHealers?: Player[];
-		/**
-		 * @deprecated Ignored. The deaths table is its own component
-		 * (charts/deathTable.svelte) so the page can place it next to other panels.
-		 */
-		showDeathsSection?: boolean;
 	}
 
 	let {

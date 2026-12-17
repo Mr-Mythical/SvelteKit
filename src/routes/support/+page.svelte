@@ -6,6 +6,7 @@
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { track } from '$lib/analytics/client';
 	import SupporterBadge from '../../components/supporterBadge.svelte';
+	import { PATREON_URL } from '$lib/data/addons';
 	import type { ActionData, PageData } from './$types';
 
 	interface Props {
@@ -15,8 +16,6 @@
 
 	let { data, form }: Props = $props();
 	let busy = $state(false);
-
-	const PATREON_URL = 'https://www.patreon.com/MrMythical';
 
 	// What supporters get. None of these gate a tool: every feature stays free.
 	const perks = [

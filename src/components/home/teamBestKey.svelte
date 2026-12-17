@@ -2,7 +2,8 @@
 	/**
 	 * The key that adds the most score across a saved team, at the team's
 	 * level or the suggested one. Looked up in the browser from the team-plan
-	 * API, which the browser caches for five minutes.
+	 * API, which browsers and Cloudflare's edge keep for five minutes, except
+	 * an answer where a lookup failed.
 	 */
 	import { logClientError } from '$lib/clientLog';
 	import type { SavedTeamSummary } from '$lib/calculations/savedTeam';

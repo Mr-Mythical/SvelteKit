@@ -6,8 +6,9 @@ import { dungeonTimerMs } from '$lib/server/seasonProfile';
 import { dungeons, type Run } from '$lib/types/dungeons';
 import { characterKeyFrom } from '$lib/server/characterProfile';
 import { hiddenFromVisitor, sessionUserId } from '$lib/server/hiddenCharacter';
+import { isRegion } from '$lib/calculations/regions';
+import { isBotUserAgent } from '$lib/bots';
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const SHORT_NAMES = new Map(dungeons.map((d) => [d.value, d.short_name]));
 
 /**
@@ -20,13 +21,17 @@ const SHORT_NAMES = new Map(dungeons.map((d) => [d.value, d.short_name]));
  * A character whose owner hid its page answers like an unknown character
  * (no runs) to everyone but the owner, so the calculator, goal tracker and
  * team planner show no more than the page does. 503 when that check cannot
- * be made: nothing is shown then.
+ * be made: nothing is shown then. Crawlers and scripts get 403.
  */
-export const GET: RequestHandler = async ({ url, locals }) => {
+export const GET: RequestHandler = async ({ url, request, locals }) => {
+	// Crawlers and scripts would otherwise spend the site's Battle.net budget.
+	if (isBotUserAgent(request.headers.get('user-agent'))) {
+		return apiError('Not available to crawlers', 403);
+	}
 	const name = url.searchParams.get('name')?.trim();
 	const region = url.searchParams.get('region')?.toLowerCase().trim();
 	const realm = url.searchParams.get('realm')?.trim();
-	if (!name || !region || !realm || !REGIONS.has(region)) {
+	if (!name || !region || !realm || !isRegion(region)) {
 		return apiError('Missing or invalid name/region/realm', 400);
 	}
 	// The same key the character page uses, so a hidden page is found here

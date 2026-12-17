@@ -13,14 +13,13 @@ import { characterPath } from '$lib/calculations/characterProfile';
 import type { GradientBar } from '$lib/calculations/gradient';
 import { orderLeaderboard, stillPublic } from '$lib/calculations/gradientLeaderboard';
 import { shortHash } from '$lib/calculations/shortHash';
-import type { UserDb } from '$lib/db/characterSnapshots';
 import {
 	leaderboardStamp,
 	readLeaderboard,
 	rebuildLeaderboard,
 	type LeaderboardStamp
 } from '$lib/db/gradientLeaderboard';
-import { getUserDb } from '$lib/db/userDb';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { logServerError } from '$lib/server/logger';
 
 /** The list is built again once it is this old. */

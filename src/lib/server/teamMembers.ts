@@ -1,8 +1,7 @@
 import { lookupCharacterRuns } from './characterRuns';
 import { memberKey, type TeamMember } from '$lib/calculations/teamPlan';
-import type { UserDb } from '$lib/db/characterSnapshots';
 import { hiddenAmong } from '$lib/db/publicProfiles';
-import { getUserDb } from '$lib/db/userDb';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { characterKeyFrom } from './characterProfile';
 import { logServerError } from './logger';
 
@@ -65,7 +64,7 @@ export async function hiddenTeamKeys(
  */
 export async function loadTeamMembers(
 	characters: CharacterRequest[],
-	opts: { db?: UserDb } = {}
+	opts: { db?: UserDb; hidden?: Set<string> } = {}
 ): Promise<LoadedTeam> {
 	const members: TeamMember[] = [];
 	const missing: string[] = [];
@@ -73,7 +72,8 @@ export async function loadTeamMembers(
 
 	let hidden: Set<string>;
 	try {
-		hidden = await hiddenTeamKeys(characters, opts.db);
+		// A caller that has just run the hidden check passes its answer, so it is not asked twice.
+		hidden = opts.hidden ?? (await hiddenTeamKeys(characters, opts.db));
 	} catch (error) {
 		logServerError('teamMembers', 'hidden check failed', error);
 		for (const request of characters) {

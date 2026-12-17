@@ -25,6 +25,7 @@
 	import { KEYSTONE_SCORING } from '$lib/calculations/keystoneCalculations';
 	import { characterPath } from '$lib/calculations/characterProfile';
 	import type { TeamPlanResponse } from '../../routes/api/team-plan/+server';
+	import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 	interface Props {
 		/** True on the dedicated /team page, false when embedded in the calculator. */
@@ -50,7 +51,7 @@
 
 	const MIN_LEVEL = KEYSTONE_SCORING.MIN_TIMED_LEVEL;
 	const MAX_LEVEL = KEYSTONE_SCORING.MAX_LEVEL_SEARCH;
-	const MIN_ROSTER_LEVEL = 90;
+	const MIN_ROSTER_LEVEL = MAX_CHARACTER_LEVEL;
 
 	let keys = $state<string[]>([]);
 	let members = $state<TeamMember[]>([]);

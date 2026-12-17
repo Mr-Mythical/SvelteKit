@@ -15,8 +15,7 @@ import {
 	type LookupDue
 } from '$lib/db/guilds';
 import { saveCharacterLookups, type CharacterLookup } from '$lib/db/characterLookups';
-import { getUserDb } from '$lib/db/userDb';
-import type { UserDb } from '$lib/db/characterSnapshots';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { blizzardReader, type GameDataGet } from './leaderboards';
 import { fetchGuild, guildSlugCandidates, type GuildKey } from './guildRoster';

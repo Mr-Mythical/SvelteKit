@@ -3,6 +3,7 @@ import { weekStartFor } from '$lib/calculations/goalPlan';
 
 const posts = vi.hoisted(() => ({
 	dueGuildPosts: vi.fn(),
+	claimGuildPost: vi.fn(),
 	markGuildPost: vi.fn(),
 	removeGuildPost: vi.fn()
 }));
@@ -57,6 +58,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
 	posts.markGuildPost.mockResolvedValue(undefined);
+	posts.claimGuildPost.mockReset().mockResolvedValue(true);
 	posts.removeGuildPost.mockResolvedValue(null);
 	guildPost.buildGuildWeekly.mockResolvedValue({ content: 'leaderboard' });
 	discord.sendChannelMessage.mockResolvedValue({ ok: true, status: 200 });
@@ -65,19 +67,30 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('POST /api/discord/guild-weekly', () => {
-	it('marks each channel before posting, so a post is never sent twice', async () => {
+	it('claims each channel for the week before posting, so a post is never sent twice', async () => {
 		posts.dueGuildPosts.mockResolvedValue([post(1)]);
 		const order: string[] = [];
-		posts.markGuildPost.mockImplementation(
-			async (id: string, _w: Date, error: string | null) => void order.push(`mark ${id} ${error}`)
-		);
+		posts.claimGuildPost.mockImplementation(async (id: string) => {
+			order.push(`claim ${id}`);
+			return true;
+		});
 		discord.sendChannelMessage.mockImplementation(async (_t: string, id: string) => {
 			order.push(`send ${id}`);
 			return { ok: true, status: 200 };
 		});
 		const { body } = await call();
-		expect(order).toEqual(['mark c1 null', 'send c1']);
+		expect(order).toEqual(['claim c1', 'send c1']);
+		expect(posts.claimGuildPost).toHaveBeenCalledWith('c1', weekStart);
 		expect(body).toMatchObject({ posted: 1, failed: 0, remaining: false });
+	});
+
+	it('skips a channel another call has already claimed', async () => {
+		posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
+		posts.claimGuildPost.mockResolvedValueOnce(false);
+		const { body } = await call();
+		expect(discord.sendChannelMessage).toHaveBeenCalledTimes(1);
+		expect(discord.sendChannelMessage.mock.calls[0][1]).toBe('c2');
+		expect(body).toMatchObject({ posted: 1, failed: 0, retryLater: false });
 	});
 
 	it('keeps the error when Discord refuses for good', async () => {
@@ -144,9 +157,9 @@ describe('POST /api/discord/guild-weekly', () => {
 		expect(body).toMatchObject({ retryLater: true, remaining: false });
 	});
 
-	it('posts nothing when the mark cannot be written, and answers anyway', async () => {
+	it('posts nothing when the claim cannot be written, and answers anyway', async () => {
 		posts.dueGuildPosts.mockResolvedValue([post(1), post(2)]);
-		posts.markGuildPost.mockRejectedValueOnce(new Error('db down'));
+		posts.claimGuildPost.mockRejectedValueOnce(new Error('db down'));
 		const { status, body } = await call();
 		expect(status).toBe(200);
 		expect(discord.sendChannelMessage).not.toHaveBeenCalled();

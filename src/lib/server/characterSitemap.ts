@@ -7,10 +7,7 @@ import { env } from '$env/dynamic/private';
 import { characterPath } from '$lib/calculations/characterProfile';
 import { absoluteUrl } from '$lib/data/siteRoutes';
 import type { SitemapCharacter } from '$lib/db/playerCollection';
-import { XML_HEADERS, xmlEscape } from './sitemapXml';
-
-// Shared by every sitemap; kept here for the routes that import them from this file.
-export { XML_HEADERS, xmlEscape };
+import { xmlEscape } from './sitemapXml';
 
 /**
  * URLs per sitemap file. The protocol allows 50,000, but a request gets about
@@ -38,14 +35,15 @@ export function sitemapFileCount(characters: number): number {
 }
 
 /**
- * The index of the character sitemap files. The protocol needs at least one
- * <sitemap> in an index, so with no file the route answers 404 instead.
+ * The index of sitemap files `/sitemaps/<name>-1.xml` to `<name>-<files>.xml`
+ * (characters unless named). The protocol needs at least one <sitemap> in an
+ * index, so with no file the route answers 404 instead.
  */
-export function sitemapIndexXml(files: number): string {
+export function sitemapIndexXml(files: number, name = 'characters'): string {
 	const entries = Array.from(
 		{ length: files },
 		(_, i) => `  <sitemap>
-    <loc>${xmlEscape(absoluteUrl(`/sitemaps/characters-${i + 1}.xml`))}</loc>
+    <loc>${xmlEscape(absoluteUrl(`/sitemaps/${name}-${i + 1}.xml`))}</loc>
   </sitemap>`
 	).join('\n');
 	return `<?xml version="1.0" encoding="UTF-8"?>

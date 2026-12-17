@@ -32,10 +32,11 @@ function seriesOf(data: HealingGraphData): Series[] {
 	return data.reportData?.report?.graph?.data?.series ?? [];
 }
 
-export const POST: RequestHandler = ({ request }) =>
+export const POST: RequestHandler = ({ request, platform }) =>
 	handleWclFightRequest<HealingGraphData, { seriesData: Series[] }>(request, {
 		query: QUERY,
 		operation: 'api/healing-events',
 		fetchErrorMessage: 'Failed to fetch healing data from API.',
+		platform,
 		transform: (data) => ({ seriesData: seriesOf(data) })
 	});

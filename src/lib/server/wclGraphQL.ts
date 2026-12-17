@@ -4,6 +4,7 @@ import { logServerError, logServerWarn } from '$lib/server/logger';
 import { parseJsonBody } from '$lib/server/requestBody';
 import { fetchWithTimeout, withAppTokenRetry } from '$lib/server/scoreSources';
 import { isBotUserAgent } from '$lib/bots';
+import { keptResponse } from '$lib/server/edgeCache';
 
 export const WCL_GRAPHQL_URL = 'https://www.warcraftlogs.com/api/v2/client';
 /** How long a Warcraft Logs query may take, body included. */
@@ -111,6 +112,55 @@ export function parseFightRequestBody(body: unknown): FightRequestBody | null {
 }
 
 /**
+ * How long one fight's data is kept in Cloudflare's cache. A fight that is
+ * in the fight list has ended, so its events no longer change; the limit is
+ * there so a report its owner makes private stops being served soon after.
+ */
+export const FIGHT_CACHE_S = 300;
+
+/**
+ * The cache key for one route's answer about one fight. The cache keys by
+ * URL, so it is an address of this site that no page or route answers.
+ */
+export function wclCacheKey(request: Request, parts: (string | number)[]): string {
+	const path = parts.map((part) => encodeURIComponent(String(part))).join('/');
+	return `${new URL(request.url).origin}/api/wcl-cache/${path}`;
+}
+
+/** The answer kept under `key`, without the cache's own lifetime, which is not for the browser. */
+export async function keptWclAnswer(
+	platform: App.Platform | undefined,
+	key: string
+): Promise<Response | undefined> {
+	const kept = await keptResponse(platform?.caches?.default, key);
+	kept?.headers.delete('cache-control');
+	return kept;
+}
+
+/**
+ * Answer `result` as JSON, and keep a copy under `key` for
+ * {@link FIGHT_CACHE_S} seconds when there is a cache. The body is written
+ * once and shared, so keeping it costs no second stringify.
+ */
+export function answerAndKeep(
+	platform: App.Platform | undefined,
+	key: string,
+	result: unknown
+): Response {
+	const cache = platform?.caches?.default;
+	if (!cache) return apiOk(result);
+	const text = JSON.stringify(result);
+	const copy = new Response(text, {
+		headers: {
+			'content-type': 'application/json',
+			'cache-control': `public, max-age=${FIGHT_CACHE_S}`
+		}
+	});
+	platform?.ctx?.waitUntil(cache.put(key, copy).catch(() => undefined));
+	return new Response(text, { headers: { 'content-type': 'application/json' } });
+}
+
+/**
  * Handle a per-fight WCL POST endpoint end-to-end: parse + validate the body,
  * run the GraphQL query with `extraVariables` merged in, transform the result,
  * and translate any failure into the standard `{error}` JSON shape.
@@ -119,6 +169,11 @@ export function parseFightRequestBody(body: unknown): FightRequestBody | null {
  * and scripts (they would spend the site's Warcraft Logs points), 400 on bad
  * body, 404 for a missing or private report, 502 on WCL transport/GraphQL
  * error, 500 on anything else.
+ *
+ * With `platform`, a good answer is kept in Cloudflare's cache for
+ * {@link FIGHT_CACHE_S} seconds, keyed by route, report, fight and time
+ * range, so a shared log opened by many people costs one query, not one per
+ * visitor. Errors are never kept.
  */
 export async function handleWclFightRequest<TData, TBody>(
 	request: Request,
@@ -128,6 +183,7 @@ export async function handleWclFightRequest<TData, TBody>(
 		fetchErrorMessage: string;
 		transform: (data: TData, body: FightRequestBody) => TBody | Promise<TBody>;
 		extraVariables?: (body: FightRequestBody) => Record<string, unknown>;
+		platform?: App.Platform;
 	}
 ): Promise<Response> {
 	if (isBotUserAgent(request.headers.get('user-agent'))) {
@@ -137,6 +193,11 @@ export async function handleWclFightRequest<TData, TBody>(
 		invalidMessage: 'Invalid or missing fight ID and/or report code.'
 	});
 	if (body instanceof Response) return body;
+
+	const { code, fightID, startTime, endTime } = body;
+	const key = wclCacheKey(request, [options.operation, code, fightID, startTime, endTime]);
+	const kept = await keptWclAnswer(options.platform, key);
+	if (kept) return kept;
 
 	try {
 		const variables = {
@@ -148,7 +209,7 @@ export async function handleWclFightRequest<TData, TBody>(
 		};
 		const data = await executeWclQuery<TData>(options.query, variables);
 		const result = await options.transform(data, body);
-		return apiOk(result);
+		return answerAndKeep(options.platform, key, result);
 	} catch (error) {
 		if (error instanceof WclQueryError) {
 			// A mistyped or private code is the visitor's mistake, not an outage.

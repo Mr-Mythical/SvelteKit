@@ -28,12 +28,6 @@ export type VaultRankRow = {
 	baseDps: number;
 	candidateDps: number;
 	delta: number;
-	/**
-	 * @deprecated Never set: vault items that cannot be scored are counted in
-	 * `warnings` instead. Kept only until the planner's display branch for it is
-	 * removed.
-	 */
-	skipped?: string;
 };
 
 export type VaultRankResult = {

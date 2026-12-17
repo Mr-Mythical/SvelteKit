@@ -3,7 +3,12 @@ import { env } from '$env/dynamic/private';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { handleApiError, logServerWarn } from '$lib/server/logger';
 import { weekStartFor } from '$lib/calculations/goalPlan';
-import { getUsersDueReminder, markReminderSent } from '$lib/db/discordLinks';
+import {
+	claimReminder,
+	getUsersDueReminder,
+	markReminderSent,
+	releaseReminder
+} from '$lib/db/discordLinks';
 import { recordUsageEvents } from '$lib/db/analytics';
 import { buildGoalDigest, DIGEST_MAX_GOALS } from '$lib/server/discord/digest';
 import { formatGoalDigest } from '$lib/server/discord/format';
@@ -14,26 +19,28 @@ import {
 } from '$lib/server/discord/api';
 import { SITE_ORIGIN } from '$lib/seo';
 import { hasCronSecret } from '$lib/server/cronAuth';
+import { isRegion } from '$lib/calculations/regions';
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const DEFAULT_BATCH = 10;
 const MAX_BATCH = 10;
 /** Messages go out during this long after a region's reset. */
 const SEND_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // Subrequests: the free Workers plan allows 50 per request, and every count
-// below is a worst case, so the call can't pass it. Each goal looked up reads
-// its Battle.net season profile, and a summary when there is no profile; each
-// read is tried up to 3 times when Battle.net asks for a retry (429 or 503).
-// Each message is two Discord requests (open the DM, then post). The 10 left
-// over cover the Battle.net token and the season (index and detail, each tried
-// up to 3 times) read on a fresh isolate. That read is charged again after a
-// user whose lookups failed, since the next user's digest may read it again.
-// (With retries turned off for these lookups, LOOKUP_COST would be 2.)
+// below is a worst case, so the call can't pass it. The lookups run with
+// Battle.net's retries off (maxRetries 0): a 429 or 503 marks that goal as
+// unavailable instead of costing more requests. So each goal looked up costs
+// its season profile, plus a summary when there is no profile. Each message is
+// two Discord requests (open the DM, then post). SETUP_COST is the Battle.net
+// token and the season (index and detail) read on a fresh isolate; it is
+// charged again after a user whose lookups failed, since the next user's
+// digest may read the season again. The 10 left over under 50 cover that
+// first setup and a rejected app token (401): one new token, and one more try
+// of each read that was in flight, at most DIGEST_MAX_GOALS of them.
 const SUBREQUEST_BUDGET = 40;
-const LOOKUP_COST = 6;
+const LOOKUP_COST = 2;
 const MESSAGE_COST = 2;
-const SETUP_COST = 7;
+const SETUP_COST = 3;
 
 /**
  * POST /api/discord/weekly?region=eu[&limit=10]
@@ -48,10 +55,11 @@ const SETUP_COST = 7;
  * the reset, so someone who sets a goal mid-week isn't greeted with a "new
  * week" message.
  *
- * A user is marked as messaged before the message is sent, so a failed write
- * afterwards or a call cut off part-way can't send it twice. When Discord
- * refuses for good (DMs closed, no shared server) the mark stays. When it is
- * rate limited or briefly fails, the mark is undone so a later call tries
+ * A user is claimed for the week before the message is sent, so a failed
+ * write afterwards or a call cut off part-way can't send it twice, and of two
+ * calls that overlap only the one that wins the claim sends. When Discord
+ * refuses for good (DMs closed, no shared server) the claim stays. When it is
+ * rate limited or briefly fails, the claim is given back so a later call tries
  * again (the 24-hour window caps the tries). A rate limit, or two such
  * failures in a row, ends the batch with `remaining` false and `retryLater`
  * true, so the scheduler waits for its next run rather than call again at once.
@@ -67,7 +75,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	if (!hasCronSecret(request, secret)) return apiError('Unauthorized', 401);
 
 	const region = url.searchParams.get('region')?.toLowerCase() ?? '';
-	if (!REGIONS.has(region)) return apiError('Invalid region', 400);
+	if (!isRegion(region)) return apiError('Invalid region', 400);
 	const limit = Math.min(
 		MAX_BATCH,
 		Math.max(1, Number(url.searchParams.get('limit')) || DEFAULT_BATCH)
@@ -82,8 +90,6 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		// Fetch one extra row to learn whether another call is needed.
 		const due = await getUsersDueReminder(region, weekStart, limit + 1);
 		const batch = due.slice(0, limit);
-		// Before this week's reset, so the user is due again.
-		const notYetSent = new Date(weekStart.getTime() - 1);
 		let processed = 0;
 		let sent = 0;
 		let undelivered = 0;
@@ -133,6 +139,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 					unreachedOnly: true,
 					compare: 'last-week',
 					maxLookups: affordable,
+					// Retries off, so each lookup costs no more than LOOKUP_COST.
+					maxRetries: 0,
 					now
 				});
 			} catch (error) {
@@ -175,10 +183,16 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			}
 
 			// Claim the user first; without the claim the message is not sent.
-			if (!(await mark(link.userId, now))) {
+			let claimed: boolean;
+			try {
+				claimed = await claimReminder(link.userId, weekStart, now);
+			} catch (error) {
+				logServerWarn('api/discord/weekly', `could not claim user ${link.userId}`, error);
 				retryLater = true;
 				break;
 			}
+			// Another call claimed this user first and sends the message.
+			if (!claimed) continue;
 			spent += MESSAGE_COST;
 			let result: DiscordResult;
 			try {
@@ -203,7 +217,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
 					`Discord answered ${result.status}; trying user ${link.userId} again later`,
 					result.detail
 				);
-				await mark(link.userId, notYetSent);
+				// Give the claim back so the user is due again.
+				await releaseReminder(link.userId, weekStart, now).catch((error) =>
+					logServerWarn('api/discord/weekly', `could not release user ${link.userId}`, error)
+				);
 				// One user's failure moves on to the next, so it can't hold up the
 				// queue, and the user stays due for the next call. A rate limit or a
 				// second failure in a row means Discord itself: stop until the next

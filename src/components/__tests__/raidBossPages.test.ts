@@ -17,7 +17,14 @@ vi.mock('../charts/bossPreviewChart.svelte', async () => ({
 import GuidePage from '../../routes/raid/boss/[bossname]/[[difficulty]]/+page.svelte';
 import BossIndex from '../../routes/raid/boss/+page.svelte';
 import * as guideServer from '../../routes/raid/boss/[bossname]/[[difficulty]]/+page.server';
-import { bosses, groupedBosses, hasSplitGuides, type Boss } from '$lib/types/bossData';
+import {
+	bosses,
+	groupedBosses,
+	hasSplitGuides,
+	listedBossGuides,
+	type Boss
+} from '$lib/types/bossData';
+import { SITE_ROUTES } from '$lib/data/siteRoutes';
 
 function guideBoss(): Boss {
 	const boss = bosses.find((entry) => hasSplitGuides(entry) && entry.resources?.wowhead);
@@ -81,6 +88,58 @@ describe('boss guide page', () => {
 		expect(
 			existsSync(resolve(process.cwd(), 'src/routes/raid/boss/[bossname]/+layout.svelte'))
 		).toBe(false);
+	});
+});
+
+describe('boss guide load', () => {
+	type GuideLoadResult = { boss: Boss; difficulty: string };
+	function runLoad(bossname: string, difficulty?: string): GuideLoadResult {
+		const load = guideServer.load as unknown as (event: {
+			params: { bossname: string; difficulty?: string };
+		}) => GuideLoadResult;
+		return load({ params: { bossname, difficulty } });
+	}
+	function statusOf(fn: () => unknown): number | undefined {
+		try {
+			fn();
+		} catch (thrown) {
+			return (thrown as { status?: number }).status;
+		}
+		return undefined;
+	}
+
+	it('loads every boss guide page the sitemap lists, at the difficulty it is listed under', () => {
+		const bossPaths = SITE_ROUTES.filter((route) => /^\/raid\/boss\/[^/]+/.test(route.path));
+		expect(bossPaths.length).toBeGreaterThan(0);
+		for (const route of bossPaths) {
+			const [, , , slug, difficulty] = route.path.split('/');
+			const boss = bosses.find((entry) => entry.slug === slug);
+			expect(boss).toBeDefined();
+			const result = runLoad(slug, difficulty);
+			const expected = listedBossGuides(boss!).map((entry) => entry.difficulty);
+			expect(result.difficulty).toBe(difficulty ? 'mythic' : expected[0]);
+		}
+	});
+
+	it('answers 404 for /mythic on a boss with a single guide, and for an unknown boss', () => {
+		const single = bosses.find((entry) => !hasSplitGuides(entry));
+		if (single) expect(statusOf(() => runLoad(single.slug, 'mythic'))).toBe(404);
+		expect(statusOf(() => runLoad('not-a-real-boss'))).toBe(404);
+		expect(statusOf(() => runLoad(guideBoss().slug, 'normal'))).toBe(404);
+	});
+
+	it('redirects /heroic to the plain path', () => {
+		const boss = guideBoss();
+		const thrown = (() => {
+			try {
+				runLoad(boss.slug, 'heroic');
+			} catch (e) {
+				return e as { status?: number; location?: string };
+			}
+			return null;
+		})();
+		expect(thrown?.status).toBe(301);
+		expect(thrown?.location).toBe(`/raid/boss/${boss.slug}`);
 	});
 });
 

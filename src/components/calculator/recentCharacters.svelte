@@ -18,6 +18,7 @@
 	import { classColorVar } from '$lib/ui/classColors';
 	import ScoreColor from '../scoreColor.svelte';
 	import { track } from '$lib/analytics/client';
+	import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 	let characters: RecentCharacter[] = $state([]);
 	let bnetCharacters: MyWowCharacter[] = $state([]);
@@ -34,8 +35,8 @@
 	let showBnetSection = $derived(bnetHasAccount || bnetLoadFailed || bnetNeedsReauth);
 	let isSigningIn = $state(false);
 
-	// Minimum level for Battle.net characters to show
-	const MIN_BNET_LEVEL = 90;
+	// Battle.net characters below max level are left out of the list.
+	const MIN_BNET_LEVEL = MAX_CHARACTER_LEVEL;
 
 	// Helper to create a unique key for a character
 	function characterKey(region: string, realm: string, name: string): string {

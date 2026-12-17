@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const usersDb = vi.hoisted(() => ({ getUserProfile: vi.fn(), setUserPreference: vi.fn() }));
+const usersDb = vi.hoisted(() => ({ setUserPreference: vi.fn() }));
+const profilesDb = vi.hoisted(() => ({ getPreferences: vi.fn() }));
 const badges = vi.hoisted(() => ({
 	badgeShown: (preferences: Record<string, unknown> | null) =>
 		preferences?.showSupporterBadge !== false,
@@ -11,8 +12,9 @@ const patreonDb = vi.hoisted(() => ({
 	deletePatreonLink: vi.fn(),
 	getPatreonLink: vi.fn()
 }));
-const supporter = vi.hoisted(() => ({ refreshSupporterStatus: vi.fn() }));
+const supporter = vi.hoisted(() => ({ checkSupporterStatus: vi.fn() }));
 vi.mock('$lib/db/users', () => usersDb);
+vi.mock('$lib/db/publicProfiles', () => profilesDb);
 vi.mock('$lib/db/patreonLinks', () => patreonDb);
 vi.mock('$lib/server/supporterBadges', () => badges);
 vi.mock('$lib/server/supporter', () => supporter);
@@ -87,7 +89,7 @@ describe('support page load', () => {
 
 	it("reads a signed-in visitor's link and badge setting", async () => {
 		patreonDb.getPatreonLink.mockResolvedValue({ ...LINK, isSupporter: true });
-		usersDb.getUserProfile.mockResolvedValue({ preferences: { showSupporterBadge: false } });
+		profilesDb.getPreferences.mockResolvedValue({ showSupporterBadge: false });
 		expect(await loadPage('', 'u1')).toEqual({
 			configured: false,
 			outcome: null,
@@ -99,7 +101,7 @@ describe('support page load', () => {
 
 	it('falls back to the signed-out view when the database fails', async () => {
 		patreonDb.getPatreonLink.mockRejectedValue(new Error('db down'));
-		usersDb.getUserProfile.mockResolvedValue(null);
+		profilesDb.getPreferences.mockResolvedValue(null);
 		expect(await loadPage('?patreon=failed', 'u1')).toEqual({
 			configured: false,
 			outcome: 'failed',
@@ -115,30 +117,46 @@ describe('support page recheck', () => {
 		expect(await act('recheck', null)).toMatchObject({ status: 401 });
 		patreonDb.getPatreonLink.mockResolvedValue(null);
 		expect(await act('recheck')).toMatchObject({ status: 400 });
-		expect(supporter.refreshSupporterStatus).not.toHaveBeenCalled();
+		expect(supporter.checkSupporterStatus).not.toHaveBeenCalled();
 	});
 
 	it('reports a pledge it finds', async () => {
 		patreonDb.getPatreonLink.mockResolvedValue(LINK);
-		supporter.refreshSupporterStatus.mockResolvedValue(true);
+		supporter.checkSupporterStatus.mockResolvedValue({ isSupporter: true, kind: 'ok' });
 		expect(await act('recheck')).toEqual({ rechecked: true, isSupporter: true });
-		expect(supporter.refreshSupporterStatus).toHaveBeenCalledWith(LINK);
+		expect(supporter.checkSupporterStatus).toHaveBeenCalledWith(LINK);
 		expect(badges.forgetSupporterBadges).toHaveBeenCalledTimes(1);
 	});
 
 	it('says so when no pledge shows up, so the click is not silent', async () => {
 		patreonDb.getPatreonLink.mockResolvedValue(LINK);
-		supporter.refreshSupporterStatus.mockResolvedValue(false);
+		supporter.checkSupporterStatus.mockResolvedValue({ isSupporter: false, kind: 'ok' });
 		const result = (await act('recheck')) as { isSupporter: boolean; message?: string };
 		expect(result.isSupporter).toBe(false);
 		expect(result.message).toMatch(/no active pledge/);
-		// false can also mean Patreon revoked access, where only reconnecting helps.
-		expect(result.message).toMatch(/disconnect Patreon and connect it again/);
+	});
+
+	it('tells the visitor to reconnect when Patreon revoked access', async () => {
+		patreonDb.getPatreonLink.mockResolvedValue(LINK);
+		supporter.checkSupporterStatus.mockResolvedValue({ isSupporter: false, kind: 'unauthorized' });
+		const result = (await act('recheck')) as { rechecked: boolean; message?: string };
+		expect(result.rechecked).toBe(true);
+		expect(result.message).toMatch(/Disconnect Patreon and connect it again/);
+	});
+
+	it('answers 503 when Patreon does not answer, and changes nothing', async () => {
+		patreonDb.getPatreonLink.mockResolvedValue({ ...LINK, isSupporter: true });
+		supporter.checkSupporterStatus.mockResolvedValue({ isSupporter: true, kind: 'unavailable' });
+		expect(await act('recheck')).toMatchObject({
+			status: 503,
+			data: { message: 'Could not reach Patreon. Try again shortly.' }
+		});
+		expect(badges.forgetSupporterBadges).not.toHaveBeenCalled();
 	});
 
 	it('answers 500 when the check throws', async () => {
 		patreonDb.getPatreonLink.mockResolvedValue(LINK);
-		supporter.refreshSupporterStatus.mockRejectedValue(new Error('timeout'));
+		supporter.checkSupporterStatus.mockRejectedValue(new Error('timeout'));
 		expect(await act('recheck')).toMatchObject({ status: 500 });
 	});
 });

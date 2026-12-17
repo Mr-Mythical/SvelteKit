@@ -248,7 +248,7 @@ The component vocabulary comes from shadcn-svelte built on bits-ui 2, customized
 
 The raid visualization charts are a signature component. They use `chart.js` via `svelte-chartjs`. They draw on a fixed dark panel in both themes: `chartCanvasPlugin` (`src/lib/ui/chartCanvasPlugin.ts`) paints a `#333333` background, and the average and damage charts use `#FFF9F5` text, `#444444` and `#555555` grid lines and a `#4299e1` blue average line, set in the components rather than read from the theme tokens. The panel does not follow the One Hue Rule or light/dark parity; that is how the charts are built today, not a rule for new components. No 3D, no gradients.
 
-Known gap: no chart turns off Chart.js's default draw animation, so charts animate on first render even with `prefers-reduced-motion` set. That breaks the reduced-motion rule below and in PRODUCT.md and should be fixed in the chart setup (for example `animation: false` when reduced motion is set).
+Each chart sets Chart.js's `animation` option from `chartAnimation()` (`src/lib/ui/reducedMotion.ts`), so charts draw without animating when `prefers-reduced-motion` is set, as the reduced-motion rule below asks.
 
 ## 6. Do's and Don'ts
 

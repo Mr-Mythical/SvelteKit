@@ -23,6 +23,13 @@ export const MAX_KEY_LEVEL = 99;
 export const MAX_PLANNABLE_SCORE =
 	KEYSTONE_SCORING.DUNGEONS_PER_SEASON * scoreFormula(KEYSTONE_SCORING.MAX_LEVEL_SEARCH - 1);
 
+/**
+ * Lowest score goal a player can set. The score-goals API, the character
+ * page and Discord's /plan accept the same range, so a goal is valid
+ * everywhere or nowhere.
+ */
+export const MIN_TARGET_SCORE = 1;
+
 /** Highest score goal a player can track. The score-goals API uses the same cap. */
 export const MAX_TARGET_SCORE = 5000;
 

@@ -6,11 +6,11 @@ import {
 	type StoredCharacter
 } from '$lib/data/myWow/userCharacters';
 import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
-import { statementChunks } from '$lib/db/_helpers';
 import { knownScores, type KnownScore } from '$lib/db/playerCollection';
 import { logServerError } from '$lib/server/logger';
 import { blizzardScoreSource, fetchWithRateLimit } from '$lib/server/scoreSources';
 import type { Region } from '$lib/types/realms';
+import { REGIONS } from '$lib/calculations/regions';
 
 // Server-only helper that returns the signed-in user's WoW character roster.
 //
@@ -66,7 +66,6 @@ export interface RosterResult {
 	stale: boolean;
 }
 
-const REGIONS: readonly Region[] = ['us', 'eu', 'kr', 'tw'];
 const MEMORY_TTL_MS = 10 * 60 * 1000;
 
 const GUILD_FETCH_CONCURRENCY = 5;
@@ -76,11 +75,10 @@ const SCORE_NULL_CACHE_TTL_MS = 10 * 60 * 1000;
 
 /**
  * Battle.net subrequests one refresh may make: the region calls (each
- * charged with its retry), then guild calls (no retry), then score lookups.
- * A score lookup retries a 429/503 twice inside the score source, so one
- * rate-limited batch can add SCORE_FETCH_CONCURRENCY * 2 = 10 more before
- * the lookups stop (see liveScores). 34 + 10 leaves room under the limit of
- * 50 for the token refresh, the app token and the database.
+ * charged with its retry), then guild calls and score lookups (no retry,
+ * one each). The 16 left under the limit of 50 cover the user's token
+ * refresh, the app token, and a rejected app token (401): one new token and
+ * one more try of each request in flight, at most SCORE_FETCH_CONCURRENCY.
  */
 const SYNC_CALL_BUDGET = 34;
 /** One retry per region call: a region that still fails keeps its stored characters. */
@@ -160,7 +158,10 @@ function characterKey(character: RosterCharacter): string {
 	return `${character.region}-${character.realm}-${character.characterName.toLowerCase()}`;
 }
 
-/** Scores the site already has for these characters (known_characters), in one query per chunk. */
+/**
+ * Scores the site already has for these characters (known_characters).
+ * knownScores splits a long list into statements of a safe size itself.
+ */
 async function storedScores(characters: RosterCharacter[]): Promise<Map<string, KnownScore>> {
 	const keys = characters.map((c) => ({
 		region: c.region,
@@ -168,8 +169,7 @@ async function storedScores(characters: RosterCharacter[]): Promise<Map<string, 
 		name: c.characterName.toLowerCase()
 	}));
 	try {
-		const maps = await Promise.all(statementChunks(keys).map((chunk) => knownScores(chunk)));
-		return new Map(maps.flatMap((m) => [...m]));
+		return await knownScores(keys);
 	} catch (error) {
 		logServerError('myWowRoster', 'stored score lookup failed', error);
 		return new Map();
@@ -187,11 +187,11 @@ function isDefinitiveMiss(lookup: { attempts: { status: number | null }[] }): bo
 }
 
 /**
- * Live Battle.net lookups while the budget lasts. Returns the characters
- * that got no definite answer: past the budget, or a 429, a 5xx or a
- * timeout. Each lookup retries a 429/503 inside the score source, so after a
- * batch with such a failure no more lookups go out in this request: a
- * rate-limited Battle.net would make every one of them three subrequests.
+ * Live Battle.net lookups while the budget lasts, one subrequest each
+ * (retries off). Returns the characters that got no definite answer: past
+ * the budget, or a 429, a 5xx or a timeout. After a batch with such a
+ * failure no more lookups go out in this request: a rate-limited or failing
+ * Battle.net would most likely refuse the rest too.
  */
 async function liveScores(
 	characters: RosterCharacter[],
@@ -213,7 +213,8 @@ async function liveScores(
 				const lookup = await blizzardScoreSource.lookup(
 					character.region,
 					character.realm,
-					character.characterName
+					character.characterName,
+					{ maxRetries: 0 }
 				);
 				const score = lookup.result?.score ?? null;
 				if (score !== null || isDefinitiveMiss(lookup)) {

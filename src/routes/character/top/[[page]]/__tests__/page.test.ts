@@ -16,7 +16,7 @@ import Page from '../+page.svelte';
 type Event = Parameters<typeof load>[0];
 type Data = { characters: { rank: number }[] };
 
-const row = (name: string, score: number, rank?: number) => ({
+const row = (name: string, score: number, rank: number) => ({
 	region: 'eu',
 	realm: 'tarren-mill',
 	name: name.toLowerCase(),
@@ -24,7 +24,7 @@ const row = (name: string, score: number, rank?: number) => ({
 	className: 'Mage',
 	specName: 'Frost',
 	score,
-	...(rank === undefined ? {} : { rank })
+	rank
 });
 
 const call = (page?: string) => load({ params: { page } } as unknown as Event) as Promise<Data>;
@@ -43,12 +43,6 @@ describe('the top characters list', () => {
 		]);
 		const data = await call('2');
 		expect(data.characters.map((c) => c.rank)).toEqual([101, 103]);
-	});
-
-	it('numbers rows by their place on the page when the query gives no place', async () => {
-		collection.directoryCharacters.mockResolvedValue([row('Aldwyn', 3400), row('Brisa', 3390)]);
-		const data = await call('2');
-		expect(data.characters.map((c) => c.rank)).toEqual([101, 102]);
 	});
 
 	it('shows the range of the ranks on the page, and each score in its colour', async () => {

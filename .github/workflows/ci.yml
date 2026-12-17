@@ -46,8 +46,9 @@ jobs:
       - name: Run ESLint
         run: npm run lint:js
 
+      # Warnings fail too, so accessibility and reactivity warnings do not pile up unseen.
       - name: Run type checking
-        run: npm run check
+        run: npm run check -- --fail-on-warnings
 
       # Some faults only show in a production build: a server module imported
       # into client code, an import SSR cannot resolve, or an adapter error.
@@ -65,8 +66,11 @@ jobs:
           if (n > 100) process.exit(1);
           "
 
+      # Vitest only collects src/**, so the script tests run here. The item-icon
+      # test fails when a season-loot or tier-set item has no icon in
+      # static/gearing/item-icons-v1.json: rerun `node scripts/build-item-icons.mjs`.
       - name: Test the Node scripts
-        run: node --test scripts/run-scheduled-jobs.test.mjs scripts/usage-report-days.test.mjs
+        run: node --test scripts/run-scheduled-jobs.test.mjs scripts/usage-report-days.test.mjs scripts/build-item-icons.test.mjs
 
       # One run of the suite: the coverage run fails on a failing test as well.
       # A zone other than UTC checks that times stored without a zone are read as UTC.

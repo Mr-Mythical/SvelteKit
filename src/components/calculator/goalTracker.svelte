@@ -18,6 +18,7 @@
 	import { track } from '$lib/analytics/client';
 	import { DISCORD_URL } from '$lib/data/addons';
 	import ScoreColor from '../scoreColor.svelte';
+	import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 	interface Props {
 		/** Stored goals from the server load; scores are refreshed after mount. */
@@ -26,7 +27,7 @@
 
 	let { initialGoals }: Props = $props();
 
-	const MIN_LEVEL = 90;
+	const MIN_LEVEL = MAX_CHARACTER_LEVEL;
 	const MILESTONES = [1500, 2000, 2500, 3000, 3400];
 
 	type PlanState =

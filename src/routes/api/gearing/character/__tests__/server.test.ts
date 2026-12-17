@@ -40,10 +40,15 @@ type Event = Parameters<typeof GET>[0];
 const PROFILE = { name: 'Testchar', realm: 'Test Realm', equipment: [] };
 const OWNED = [{ region: 'eu', realmSlug: 'test-realm', characterName: 'Testchar' }];
 
-function call(userId: string | null = null, query = 'region=eu&realm=test-realm&name=Testchar') {
+function call(
+	userId: string | null = null,
+	query = 'region=eu&realm=test-realm&name=Testchar',
+	userAgent = 'Mozilla/5.0 Firefox/120.0'
+) {
 	const auth = vi.fn(async () => (userId ? { user: { id: userId } } : null));
 	const url = new URL(`https://example.test/api/gearing/character?${query}`);
-	const response = GET({ url, locals: { auth } } as unknown as Event) as Promise<Response>;
+	const request = new Request(url, { headers: { 'user-agent': userAgent } });
+	const response = GET({ url, request, locals: { auth } } as unknown as Event) as Promise<Response>;
 	return { response, auth };
 }
 
@@ -55,6 +60,12 @@ beforeEach(() => {
 });
 
 describe('GET /api/gearing/character', () => {
+	it('answers 403 to crawlers and scripts without asking Battle.net', async () => {
+		const { response } = call(null, undefined, 'python-requests/2.31');
+		expect((await response).status).toBe(403);
+		expect(armory.fetchArmoryProfile).not.toHaveBeenCalled();
+	});
+
 	it('returns the gear of a character that is not hidden, without reading the session', async () => {
 		const { response, auth } = call();
 		const res = await response;

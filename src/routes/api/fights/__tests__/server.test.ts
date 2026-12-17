@@ -46,7 +46,7 @@ function call(
 		body: JSON.stringify(body)
 	});
 	const platform = opts.cache
-		? { caches: { default: opts.cache }, context: { waitUntil: () => {} } }
+		? { caches: { default: opts.cache }, ctx: { waitUntil: () => {} } }
 		: undefined;
 	return POST({ request, platform } as unknown as Event) as Promise<Response>;
 }

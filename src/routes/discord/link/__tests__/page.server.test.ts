@@ -61,7 +61,7 @@ describe('/discord/link action', () => {
 	it('hands the usage count to waitUntil, so it is not cancelled after the response', async () => {
 		links.redeemLinkCode.mockResolvedValue(true);
 		const waitUntil = vi.fn();
-		expect(await submit({ context: { waitUntil } })).toEqual({ linked: true });
+		expect(await submit({ ctx: { waitUntil } })).toEqual({ linked: true });
 		expect(analytics.recordUsageEvents).toHaveBeenCalledWith([
 			{ event: 'discord_link', path: '/discord/link', label: '' }
 		]);

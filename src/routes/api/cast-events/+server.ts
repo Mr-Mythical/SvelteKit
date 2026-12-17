@@ -2,19 +2,15 @@ import type { RequestHandler } from './$types';
 import type { CastEvent } from '$lib/types/apiTypes';
 import { classSpecAbilities } from '$lib/types/classData';
 import { handleWclFightRequest } from '$lib/server/wclGraphQL';
-import { apiError } from '$lib/server/apiResponses';
-import { isBotUserAgent } from '$lib/bots';
 
 const HEALER_SPECS = '"Holy", "Restoration", "Preservation", "Discipline", "Mistweaver"';
 
 function collectHealerAbilityIds(): number[] {
-	return Object.values(classSpecAbilities)
-		.flatMap((classSpecs) =>
-			Object.values(classSpecs).flatMap((spec) =>
-				[...spec.Major, ...spec.Minor].map((ability) => ability.id)
-			)
+	return Object.values(classSpecAbilities).flatMap((classSpecs) =>
+		Object.values(classSpecs).flatMap((spec) =>
+			[...spec.Major, ...spec.Minor].map((ability) => ability.id)
 		)
-		.filter((id): id is number => id !== undefined && id !== null);
+	);
 }
 
 /**
@@ -63,15 +59,13 @@ interface CastEventsData {
  * (a mistyped or private code) answers an empty list, as boss-events does,
  * rather than failing on a null report.
  */
-export const POST: RequestHandler = async ({ request }) => {
-	// Crawlers and scripts would otherwise spend the site's Warcraft Logs points.
-	if (isBotUserAgent(request.headers.get('user-agent'))) {
-		return apiError('Not available to crawlers', 403);
-	}
+export const POST: RequestHandler = async ({ request, platform }) => {
+	// handleWclFightRequest answers crawlers and scripts 403 itself.
 	return handleWclFightRequest<CastEventsData, { castEvents: CastEvent[] }>(request, {
 		query: QUERY,
 		operation: 'api/cast-events',
 		fetchErrorMessage: 'Failed to fetch cast events from API.',
+		platform,
 		extraVariables: () => ({ filter: HEALER_FILTER }),
 		transform: (data) => ({
 			castEvents: (data.reportData?.report?.events?.data ?? []).filter(

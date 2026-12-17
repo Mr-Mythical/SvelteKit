@@ -42,7 +42,8 @@
 	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 	import { rankLine } from '$lib/calculations/characterRanks';
-	import { MAX_TARGET_SCORE } from '$lib/calculations/calculatorState';
+	import { MAX_TARGET_SCORE, MIN_TARGET_SCORE } from '$lib/calculations/calculatorState';
+	import { WEEK_MS } from '$lib/calculations/titleCutoff';
 	import { longDate } from '$lib/ui/dates';
 	import { shortHash } from '$lib/calculations/shortHash';
 
@@ -99,7 +100,6 @@
 	});
 
 	const history = $derived(profile.history);
-	const WEEK_MS = 7 * 86_400_000;
 	const pace = $derived.by(() => {
 		if (history.length < 2) return null;
 		const first = history[0];
@@ -303,7 +303,7 @@
 	let goalText = $state<string | null>(null);
 	const goalValue = $derived(goalText ?? String(viewer.goal?.targetScore ?? milestone));
 	/** The range the server accepts, the same as the calculator's. */
-	const MIN_GOAL = 1;
+	const MIN_GOAL = MIN_TARGET_SCORE;
 
 	/** Shared result handling for the small owner forms. */
 	function formResult(

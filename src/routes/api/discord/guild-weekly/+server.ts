@@ -3,7 +3,12 @@ import { env } from '$env/dynamic/private';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { handleApiError, logServerWarn } from '$lib/server/logger';
 import { weekStartFor } from '$lib/calculations/goalPlan';
-import { dueGuildPosts, markGuildPost, removeGuildPost } from '$lib/db/discordGuildPosts';
+import {
+	claimGuildPost,
+	dueGuildPosts,
+	markGuildPost,
+	removeGuildPost
+} from '$lib/db/discordGuildPosts';
 import {
 	isRetryableDiscordStatus,
 	sendChannelMessage,
@@ -11,13 +16,13 @@ import {
 } from '$lib/server/discord/api';
 import { buildGuildWeekly } from '$lib/server/discord/guildPost';
 import { hasCronSecret } from '$lib/server/cronAuth';
+import { isRegion } from '$lib/calculations/regions';
+import { WEEK_MS } from '$lib/calculations/titleCutoff';
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const DEFAULT_BATCH = 10;
 // One Discord request per channel; the message itself is built from stored
 // data. Stays well under the free plan's 50 subrequests.
 const MAX_BATCH = 20;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** A guild whose members aren't all checked since the reset is posted anyway after this long. */
 const MAX_WAIT_MS = 12 * 60 * 60 * 1000;
 /**
@@ -43,8 +48,10 @@ const GONE_STATUSES = new Set([403, 404]);
  * hours after the reset. Call it every hour or so after the reset, with
  * /api/collect/guilds, and keep calling while `remaining` is true.
  *
- * A channel is marked as posted for the week before the message is sent, so a
- * failed write afterwards or a call cut off part-way can't post it twice.
+ * A channel is claimed for the week before the message is sent, so a failed
+ * write afterwards or a call cut off part-way can't post it twice. The claim
+ * only moves a channel that is still due, so two calls that overlap and read
+ * the same channel post it once: the one that loses the claim skips it.
  * When Discord answers 403 or 404 (the bot was removed, lost its permissions
  * or the channel is gone), or the guild is no longer stored, the channel's
  * weekly post is stopped and counted in `removed`, not `failed`: it will not
@@ -62,7 +69,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	if (!hasCronSecret(request, secret)) return apiError('Unauthorized', 401);
 
 	const region = url.searchParams.get('region')?.toLowerCase() ?? '';
-	if (!REGIONS.has(region)) return apiError('Invalid region', 400);
+	if (!isRegion(region)) return apiError('Invalid region', 400);
 	const limit = Math.min(
 		MAX_BATCH,
 		Math.max(1, Number(url.searchParams.get('limit')) || DEFAULT_BATCH)
@@ -131,10 +138,16 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			}
 
 			// Claim the channel first; without the claim nothing is posted.
-			if (!(await mark(post.channelId, weekStart, null))) {
+			let claimed: boolean;
+			try {
+				claimed = await claimGuildPost(post.channelId, weekStart);
+			} catch (err) {
+				logServerWarn('api/discord/guild-weekly', `could not claim ${post.channelId}`, err);
 				retryLater = true;
 				break;
 			}
+			// Another call claimed it first and posts it.
+			if (!claimed) continue;
 			let result: DiscordResult;
 			try {
 				result = await sendChannelMessage(botToken, post.channelId, message);

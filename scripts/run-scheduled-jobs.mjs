@@ -36,7 +36,9 @@ const COUNTERS = [
 	'runs',
 	'characters',
 	'checked',
-	'found'
+	'found',
+	// The guild collector deletes expired sign-in sessions once per run.
+	'sessionsDeleted'
 ];
 
 function buildPhases(env) {

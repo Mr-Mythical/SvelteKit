@@ -26,6 +26,7 @@
 	} from '$lib/data/myWowCharacters';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
+	import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 	interface Props {
 		loadCharacter: (character: GearingRosterPick) => void;
@@ -35,7 +36,7 @@
 
 	let { loadCharacter, disabled = false }: Props = $props();
 
-	const MIN_LEVEL = 90;
+	const MIN_LEVEL = MAX_CHARACTER_LEVEL;
 
 	let characters = $state<MyWowCharacter[]>([]);
 	let loaded = $state(false);

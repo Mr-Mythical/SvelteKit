@@ -38,14 +38,6 @@ export function gearingCharacterUrl(
 	return url;
 }
 
-/**
- * Drops the loader's "season loot failed" warning. The page has its own
- * notice for that, so showing both says the same thing twice.
- */
-export function withoutSeasonLootWarning(warnings: string[]): string[] {
-	return warnings.filter((w) => !/season loot/i.test(w));
-}
-
 export type FarmEmptyState = {
 	/** Scoring failed; the error is shown on its own. */
 	scoreError: boolean;

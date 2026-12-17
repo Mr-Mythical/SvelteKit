@@ -7,8 +7,6 @@ import {
 	type WarcraftLogsAbility
 } from '$lib/ui/abilityMetadata';
 import { handleWclFightRequest } from '$lib/server/wclGraphQL';
-import { apiError } from '$lib/server/apiResponses';
-import { isBotUserAgent } from '$lib/bots';
 
 const QUERY = `
 	query ResourcesBySource($code: String!, $fightID: Int!, $start: Float!, $end: Float!) {
@@ -64,15 +62,13 @@ interface BossEventsResult {
  * - 403 for crawlers and scripts.
  * - 502 if the WarcraftLogs GraphQL call fails.
  */
-export const POST: RequestHandler = async ({ request }) => {
-	// Crawlers and scripts would otherwise spend the site's Warcraft Logs points.
-	if (isBotUserAgent(request.headers.get('user-agent'))) {
-		return apiError('Not available to crawlers', 403);
-	}
+export const POST: RequestHandler = async ({ request, platform }) => {
+	// handleWclFightRequest answers crawlers and scripts 403 itself.
 	return handleWclFightRequest<BossEventsData, BossEventsResult>(request, {
 		query: QUERY,
 		operation: 'api/boss-events',
 		fetchErrorMessage: 'Failed to fetch cast events from API.',
+		platform,
 		transform: (data) => {
 			const report = data.reportData?.report;
 			const abilityMetadata = buildAbilityMetadata(report?.masterData?.abilities ?? []);

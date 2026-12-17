@@ -15,11 +15,10 @@
  * Cyrillic capitals differently from JavaScript.
  */
 import { eq, gt, sql, type SQL } from 'drizzle-orm';
-import { getUserDb } from './userDb';
+import { getUserDb, type UserDb, type UserDbOrTx } from './userDb';
 import { gradientLeaderboard, type LeaderboardCharacter } from './userSchema';
 import { dbOperation, rowsOf, statementChunks } from './_helpers';
 import { hiddenFilter } from './playerCollection';
-import type { UserDb, UserDbOrTx } from './characterSnapshots';
 import {
 	FULL_BAR_CHARACTERS,
 	LEFTOVER,

@@ -11,10 +11,10 @@ import {
 } from '$lib/calculations/guildPlayers';
 import type { GuildKey } from '$lib/calculations/guildView';
 import { buildProfiles } from '$lib/calculations/publicProfile';
-import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
+import type { CharacterKey } from '$lib/db/characterSnapshots';
 import { knownScores, type KnownScore } from '$lib/db/playerCollection';
 import { guildPlayerCharacters, hiddenAmong } from '$lib/db/publicProfiles';
-import { getUserDb } from '$lib/db/userDb';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { supporterBadges } from './supporterBadges';
 
 type WaitUntil = (promise: Promise<unknown>) => void;

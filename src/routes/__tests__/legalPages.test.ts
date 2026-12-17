@@ -292,9 +292,9 @@ describe('Privacy policy', () => {
 		expect(text).not.toMatch(/This information is used to:/);
 		expect(text).toMatch(/Google AdSense uses its own cookies to:/);
 		expect(text).toMatch(/It is never used for ads or for profiling or tracking you across/);
-		// The no-profiling promise covers the site's own data; AdSense is said to personalize ads.
+		// The no-profiling promise covers the site's own data; AdSense is said to personalise ads.
 		expect(text).not.toMatch(/We do not use any of this for personal profiling/);
-		expect(text).toMatch(/Google may use these cookies to personalize ads/);
+		expect(text).toMatch(/Google may use these cookies to personalise ads/);
 		expect(inArticle().getByRole('link', { name: "Google's Ad Settings" })).toHaveAttribute(
 			'href',
 			'https://adssettings.google.com'

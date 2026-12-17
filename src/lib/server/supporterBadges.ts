@@ -11,7 +11,7 @@
 import { memberKey } from '$lib/calculations/teamPlan';
 import { BADGE_PREFERENCE, getPatreonLink, listSupporterCharacters } from '$lib/db/patreonLinks';
 import { memoryCacheDelete, memoryCacheGetOrSet } from './memoryCache';
-import { recheckInBackground } from './supporter';
+import { recheckHeldBack, recheckInBackground } from './supporter';
 import { logServerError, logServerWarn } from './logger';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,6 +49,11 @@ async function readBadges(now: number, waitUntil?: WaitUntil): Promise<Set<strin
 	for (const row of rows) {
 		const checkedAt = row.checkedAt.getTime();
 		if (now - checkedAt <= RECHECK_AFTER_MS) continue;
+		// A user whose re-check failed within the hour (or is running) would
+		// only be skipped later, so leave them out here and let the slot go to
+		// someone else. Otherwise a few failing users, always the oldest, would
+		// take every slot during a long outage.
+		if (recheckHeldBack(row.userId)) continue;
 		const known = stale.get(row.userId);
 		if (known === undefined || checkedAt < known) stale.set(row.userId, checkedAt);
 	}

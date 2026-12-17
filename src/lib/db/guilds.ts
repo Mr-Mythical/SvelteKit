@@ -21,9 +21,10 @@ import type { BestRun } from '$lib/calculations/goalPlan';
 import type { FetchedGuild, GuildKey } from '$lib/server/guildRoster';
 import type { GuildMemberData } from '$lib/calculations/guildView';
 import { rosterChanges, type RosterEntry } from '$lib/calculations/rosterChanges';
+import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 /** Max level this expansion: only these members are ranked and looked up. */
-export const GUILD_MIN_LEVEL = 90;
+export const GUILD_MIN_LEVEL = MAX_CHARACTER_LEVEL;
 
 export interface GuildRow {
 	region: string;
@@ -497,15 +498,10 @@ const sitemapGuildOrder = [
  */
 export const SITEMAP_GUILDS_PER_PAGE = 2_000;
 
-/** Stored guilds for the sitemap, most recently viewed first. */
-export function sitemapGuilds(limit: number, db: UserDb = getUserDb()): Promise<SitemapGuild[]> {
-	return sitemapGuildPage(0, limit, limit, db);
-}
-
 /**
  * `limit` guilds of the sitemap after the first `offset`, never past `cap`,
- * in the same order as `sitemapGuilds`. With `countSitemapGuilds` this serves
- * a sitemap index and its pages. Pages built at different times can repeat
+ * most recently viewed first. With `countSitemapGuilds` this serves the
+ * sitemap index and its pages (/sitemaps/guilds.xml, guilds-1.xml, ...). Pages built at different times can repeat
  * or skip a guild, as /guild/all's can (see `sitemapGuildOrder`).
  */
 export function sitemapGuildPage(
@@ -539,7 +535,7 @@ export interface DirectoryGuild {
 }
 
 /**
- * The same guilds as `sitemapGuilds`, a page at a time, with what a list shows
+ * The same guilds as `sitemapGuildPage`, a page at a time, with what a list shows
  * of each: the pages of /guild/all, which give every guild in the sitemap a
  * link from inside the site.
  */

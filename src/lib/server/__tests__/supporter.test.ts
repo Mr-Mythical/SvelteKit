@@ -15,6 +15,7 @@ import {
 	clearRecheckState,
 	FAILED_RECHECK_BACKOFF_MS,
 	getSupporterStatus,
+	recheckHeldBack,
 	refreshSupporterStatus
 } from '../supporter';
 
@@ -100,6 +101,23 @@ describe('getSupporterStatus', () => {
 	it('does not re-check a fresh status', async () => {
 		links.getPatreonLink.mockResolvedValue(link({ checkedAt: now }));
 		expect(await view()).toEqual({ supporter: true, started: 0 });
+	});
+});
+
+describe('recheckHeldBack', () => {
+	it('holds a user back while a re-check runs and for an hour after one fails', async () => {
+		expect(recheckHeldBack('user-1')).toBe(false);
+		let answer: (value: unknown) => void = () => {};
+		patreon.fetchPatreonIdentity.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+		const running: Promise<unknown>[] = [];
+		await getSupporterStatus('user-1', (p) => running.push(p));
+		expect(recheckHeldBack('user-1')).toBe(true);
+		answer({ kind: 'error' });
+		await Promise.all(running);
+		expect(recheckHeldBack('user-1')).toBe(true);
+		expect(recheckHeldBack('user-2')).toBe(false);
+		vi.setSystemTime(now.getTime() + FAILED_RECHECK_BACKOFF_MS);
+		expect(recheckHeldBack('user-1')).toBe(false);
 	});
 });
 

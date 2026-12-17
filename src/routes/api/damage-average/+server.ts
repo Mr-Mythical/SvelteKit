@@ -84,7 +84,7 @@ export const GET: RequestHandler = async ({ url, platform }) => {
 				}
 			});
 			const put = cache.put(key, copy).catch(() => undefined);
-			(platform?.ctx ?? platform?.context)?.waitUntil(put);
+			platform?.ctx?.waitUntil(put);
 		}
 
 		return apiOk(processedData);

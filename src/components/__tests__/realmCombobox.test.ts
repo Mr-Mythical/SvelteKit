@@ -49,4 +49,23 @@ describe('RealmCombobox', () => {
 		});
 		expect(screen.getByRole('button', { name: 'Home realm Silvermoon' })).toBeInTheDocument();
 	});
+
+	it('points aria-describedby at the description it is given, and sets none otherwise', () => {
+		const hint = document.createElement('p');
+		hint.id = 'realm-hint';
+		hint.textContent = 'The realm your character is on.';
+		document.body.appendChild(hint);
+		render(RealmCombobox, {
+			options,
+			onSelect: vi.fn(),
+			triggerId: 'realm-d',
+			label: 'Realm',
+			describedBy: 'realm-hint'
+		});
+		render(RealmCombobox, { options, onSelect: vi.fn(), triggerId: 'realm-e', label: 'Other' });
+		expect(document.getElementById('realm-d')).toHaveAccessibleDescription(
+			'The realm your character is on.'
+		);
+		expect(document.getElementById('realm-e')).not.toHaveAttribute('aria-describedby');
+	});
 });

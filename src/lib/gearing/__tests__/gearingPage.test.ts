@@ -5,7 +5,6 @@ import {
 	gearingCharacterUrl,
 	searchNoUpgradeMessage,
 	seasonDisplayName,
-	withoutSeasonLootWarning,
 	type FarmEmptyState
 } from '../gearingPage';
 
@@ -45,18 +44,6 @@ describe('gearingCharacterUrl', () => {
 			name: 'Testchar'
 		});
 		expect(url.searchParams.get('realm')).toBe('chants-éternels');
-	});
-});
-
-describe('withoutSeasonLootWarning', () => {
-	it('drops only the season loot warning', () => {
-		const tier = 'Tier set data failed to load. 4-piece set enforcement is off until you refresh.';
-		expect(
-			withoutSeasonLootWarning([
-				tier,
-				'Season loot catalog failed to load. Refresh the page to try again.'
-			])
-		).toEqual([tier]);
 	});
 });
 

@@ -11,6 +11,7 @@ import { specById } from '$lib/data/specIds';
 import { dungeons } from '$lib/types/dungeons';
 import type { GameDataGet } from './leaderboards';
 import { shareInFlight } from './memoryCache';
+import { obj, num, round1, type JsonObject } from '$lib/calculations/util';
 
 export interface SeasonProfile {
 	score: number;
@@ -28,22 +29,8 @@ export type SeasonLookup =
 	/** Rate limit, outage or timeout: try again later. */
 	| { status: 'error' };
 
-type Obj = Record<string, unknown>;
-
-function obj(value: unknown): Obj | null {
-	return value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : null;
-}
-
-function num(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
 function str(value: unknown): string | null {
 	return typeof value === 'string' && value ? value : null;
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 const normalized = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -76,7 +63,7 @@ export function parseCurrentSeasonId(json: unknown): number | null {
 }
 
 /** Who a run member is: `character` on profile runs, `profile` on leaderboards. */
-function memberIs(member: Obj | null, name: string, realm: string | null): boolean {
+function memberIs(member: JsonObject | null, name: string, realm: string | null): boolean {
 	const who = obj(member?.character) ?? obj(member?.profile);
 	const memberName = str(who?.name);
 	if (!memberName || memberName.toLowerCase() !== name) return false;

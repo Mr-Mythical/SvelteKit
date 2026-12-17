@@ -11,9 +11,8 @@ import type { GuildPlayer } from '$lib/calculations/guildPlayers';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { memberKey } from '$lib/calculations/teamPlan';
 import { isBotUserAgent } from '$lib/bots';
-import type { UserDb } from '$lib/db/characterSnapshots';
 import { GUILD_MIN_LEVEL, getGuild, getGuildMemberRows, touchGuild } from '$lib/db/guilds';
-import { getUserDb } from '$lib/db/userDb';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import {
 	errorCode,
 	GuildLoadError,

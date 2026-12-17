@@ -5,6 +5,7 @@
  */
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
 import { discardBody, fetchWithRateLimit, withAppTokenRetry } from './scoreSources';
+import { obj, list, num } from '$lib/calculations/util';
 
 export interface LeaderboardMember {
 	/** Display name as Blizzard returns it. */
@@ -23,20 +24,6 @@ export interface LeaderboardRun {
 
 /** Reads one Battle.net API path (`/data/wow/...` or `/profile/wow/...`) as JSON; null on 404. */
 export type GameDataGet = (path: string) => Promise<unknown | null>;
-
-type Obj = Record<string, unknown>;
-
-function obj(value: unknown): Obj | null {
-	return value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : null;
-}
-
-function list(value: unknown): unknown[] {
-	return Array.isArray(value) ? value : [];
-}
-
-function num(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
 
 /** `.../connected-realm/1305?namespace=...` → 1305 */
 export function parseConnectedRealmIds(json: unknown): number[] {

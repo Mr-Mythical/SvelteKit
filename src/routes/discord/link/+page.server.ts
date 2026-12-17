@@ -49,9 +49,8 @@ export const actions: Actions = {
 				{ event: 'discord_link', path: '/discord/link', label: '' }
 			]).catch((error) => logServerError('discord/link', 'failed to count link', error));
 			// On Cloudflare the count must be registered or it is cancelled once we
-			// respond. `ctx` is the adapter's current name, `context` its old one.
-			const waitUntilCtx = platform?.ctx ?? platform?.context;
-			if (waitUntilCtx?.waitUntil) waitUntilCtx.waitUntil(counted);
+			// respond.
+			if (platform?.ctx?.waitUntil) platform.ctx.waitUntil(counted);
 			else await counted;
 			return { linked: true };
 		} catch (error) {

@@ -9,8 +9,9 @@ import { isCharacterHidden, type CharacterKey } from '$lib/db/characterSnapshots
 import { getLinkByUser } from '$lib/db/discordLinks';
 import { getScoreGoalRows } from '$lib/db/scoreGoals';
 import { logServerError } from './logger';
+import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
-const MIN_ALT_LEVEL = 90;
+const MIN_ALT_LEVEL = MAX_CHARACTER_LEVEL;
 
 export interface CharacterViewer {
 	signedIn: boolean;

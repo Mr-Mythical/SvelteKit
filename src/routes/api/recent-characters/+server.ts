@@ -10,8 +10,9 @@ import { isRegion } from '$lib/calculations/regions';
 import { isRealmSlug, realmSlug } from '$lib/realm';
 import { canonicalRealmSlug } from '$lib/server/realmSlug';
 import { RECENT_CHARACTERS_MAX } from '$lib/recentLimits';
+import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
-const MIN_CHARACTER_LEVEL = 90;
+const MIN_CHARACTER_LEVEL = MAX_CHARACTER_LEVEL;
 /** How long the level check may take; the player is waiting on the calculator. */
 const LEVEL_TIMEOUT_MS = 5000;
 

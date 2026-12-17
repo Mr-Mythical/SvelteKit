@@ -10,8 +10,8 @@
 --     *_encounter_diff_time_uidx.
 --   encounter_id foreign keys of the six tables: here *_encounter_id_fkey;
 --     there *_encounter_id_encounters_encounter_id_fk.
--- Until schema.ts names them as this file does, do not run `db:push`, and
--- check any generated migration that drops or renames these by name.
+-- schema.ts now names them as this file does, and 0021 brought the snapshot in
+-- line (it runs nothing), so `db:push` and generated migrations see these names.
 
 CREATE TABLE IF NOT EXISTS "encounters" (
 	"encounter_id" integer PRIMARY KEY NOT NULL,

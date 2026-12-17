@@ -41,11 +41,11 @@ const config = {
 		// those scripts and what they load, so an injected <script> or onerror=
 		// does not run. Browsers that know nonces ignore 'unsafe-inline' and
 		// https: here; they stay for older browsers.
-		// Before this header can reach visitors, every other script in the page
-		// needs the nonce too: the 'js' class script in app.html, ModeWatcher's
-		// theme script and the AdSense loader in +layout.svelte. Until then
-		// hooks.server.ts replaces this header with its own CSP. Check ads and
-		// Battle.net sign-in in a production build when that changes.
+		// The other scripts in a page carry the nonce too: app.html's 'js' class
+		// script through %sveltekit.nonce%, and ModeWatcher's theme script and
+		// the AdSense loader in +layout.svelte through a placeholder that
+		// hooks.server.ts fills in. Responses SvelteKit does not render (Auth.js,
+		// endpoints) get the same directives without a nonce from hooks.server.ts.
 		csp: {
 			mode: 'nonce',
 			directives: {

@@ -175,7 +175,7 @@
 			<li>Prevent fraud and abuse in advertising</li>
 		</ul>
 		<p class="mt-4">
-			Google may use these cookies to personalize ads based on your visits to other sites; you can
+			Google may use these cookies to personalise ads based on your visits to other sites; you can
 			turn that off in
 			<a
 				class="text-link font-semibold"
@@ -216,7 +216,7 @@
 			Google AdSense also uses cookies to serve relevant ads and measure ad performance. The
 			<a class="text-link font-semibold" href={resolve('/cookie')}>Cookie Policy</a> lists each cookie.
 			The site does not ask for cookie consent: you can block or delete cookies in your browser, and
-			turn off personalized ads in Google's Ad Settings.
+			turn off personalised ads in Google's Ad Settings.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">Privacy Policy Contact</h2>

@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
-	import { ADDONS, DISCORD_URL, FLAGSHIP_ADDON } from '$lib/data/addons';
+	import { ADDONS, DISCORD_URL, FLAGSHIP_ADDON, PATREON_URL } from '$lib/data/addons';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import {
 		BOSS_GUIDES,
@@ -176,7 +176,7 @@
 			development on
 			<a
 				class="text-link font-semibold"
-				href="https://www.patreon.com/MrMythical"
+				href={PATREON_URL}
 				target="_blank"
 				rel="noopener noreferrer">Patreon</a
 			>.
@@ -188,7 +188,9 @@
 			some buttons and links, and of events such as sign-ins. They hold no cookie, IP address or
 			visitor ID. Page views and clicks from a browser that sends Do Not Track or Global Privacy
 			Control are not counted. Ads come from Google AdSense, which uses cookies; supporters see no
-			ads. What is stored when you sign in, and the rest, is in the
+			ads. Visitors who are not supporters also see a RestedXP affiliate banner: we may earn a
+			commission on purchases made through it, and the link opens shop.restedxp.com in a new tab
+			without a referrer. What is stored when you sign in, and the rest, is in the
 			<a class="text-link font-semibold" href={resolve('/privacy')}>Privacy Policy</a> and the
 			<a class="text-link font-semibold" href={resolve('/cookie')}>Cookie Policy</a>.
 		</p>

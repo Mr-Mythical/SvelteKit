@@ -17,7 +17,7 @@ type LoadEvent = Parameters<typeof load>[0];
 function event(session: unknown, waitUntil = vi.fn()): LoadEvent {
 	return {
 		locals: { auth: async () => session },
-		platform: { ctx: { waitUntil }, context: { waitUntil } }
+		platform: { ctx: { waitUntil } }
 	} as unknown as LoadEvent;
 }
 

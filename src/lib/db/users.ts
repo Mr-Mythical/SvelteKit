@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { sessions, userProfiles } from './userSchema';
 import { dbOperation, rowsOf } from './_helpers';
@@ -27,26 +27,6 @@ export function createOrUpdateUserProfile(userId: string, data: UserProfileInput
 					...(data.battletag && { battletag: data.battletag })
 				}
 			});
-	});
-}
-
-/** The parts of an account's profile row that pages read. */
-export interface UserProfile {
-	preferences: unknown;
-}
-
-/**
- * The account's profile, or null before its first profile write. Only the
- * preferences are read: the row's other columns are never needed by a page.
- */
-export function getUserProfile(userId: string): Promise<UserProfile | null> {
-	return dbOperation('getUserProfile', async () => {
-		const [profile] = await getUserDb()
-			.select({ preferences: userProfiles.preferences })
-			.from(userProfiles)
-			.where(eq(userProfiles.id, userId))
-			.limit(1);
-		return profile ?? null;
 	});
 }
 

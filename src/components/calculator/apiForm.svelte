@@ -111,11 +111,13 @@
 						{#snippet children({ props })}
 							<Form.Label>Realm</Form.Label>
 							<!-- The trigger takes the control's id, so the label's for= points at it
-							     and the combobox reads its name from that label. -->
+							     and the combobox reads its name from that label. The description
+							     and any error are attached through aria-describedby. -->
 							<RealmCombobox
 								options={currentRealmOptions}
 								selectedValue={$formData.realm}
 								triggerId={props.id}
+								describedBy={props['aria-describedby']}
 								onSelect={(newValue) => {
 									$formData.realm = newValue;
 								}}

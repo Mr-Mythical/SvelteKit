@@ -44,7 +44,7 @@ vi.mock('svelte-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), inf
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
 vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn(async () => {}) }));
 
-import RecentCharacters from '../raid/recentCharacters.svelte';
+import RecentCharacters from '../calculator/recentCharacters.svelte';
 import { RosterRefreshError } from '$lib/data/myWowCharacters';
 
 const pageMock = page as unknown as { data: Record<string, unknown> };

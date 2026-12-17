@@ -12,10 +12,10 @@ import {
 	type LookupCandidate,
 	type LookupState
 } from '$lib/db/accountLookups';
-import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
+import type { CharacterKey } from '$lib/db/characterSnapshots';
 import type { ClaimedMember, LookupDue } from '$lib/db/guilds';
 import { hiddenAmong } from '$lib/db/publicProfiles';
-import { getUserDb } from '$lib/db/userDb';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { accountCharacters } from './account';
 import {

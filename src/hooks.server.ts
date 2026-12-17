@@ -3,6 +3,7 @@ import { dev } from '$app/environment';
 import { handle as authHandle } from './auth';
 import type { Handle } from '@sveltejs/kit';
 import type { Session } from '@auth/core/types';
+import { fillScriptNonces } from '$lib/server/scriptNonce';
 
 /** Battle.net OAuth authorize/token hosts (form POSTs + redirects). Wildcards alone are unreliable in form-action. */
 const BATTLE_NET_FORM_ACTIONS = [
@@ -18,14 +19,14 @@ const BATTLE_NET_FORM_ACTIONS = [
 ].join(' ');
 
 /**
- * script-src and frame-src allow any HTTPS origin on purpose: AdSense loads
- * its scripts and ad frames from many Google hosts that change over time, and
- * the raid and gearing pages load Wowhead's tooltips. Listing hosts next to
- * `https:` would add nothing. With 'unsafe-inline' and 'unsafe-eval' (which
- * AdSense's own CSP guidance asks for) this policy does not stop an injected
- * script; that needs a nonce-based policy through kit.csp. What it does
- * enforce: no plugins, no framing by other sites, no foreign <base>, and form
- * posts only to this site and Battle.net.
+ * The fallback policy, for responses SvelteKit does not render: Auth.js's own
+ * answers, endpoints, redirects. Pages get kit.csp's nonce policy from
+ * svelte.config.js instead, which stops injected scripts; this one keeps the
+ * same directives without a nonce. script-src and frame-src allow any HTTPS
+ * origin on purpose: AdSense loads its scripts and ad frames from many Google
+ * hosts that change over time, and the raid and gearing pages load Wowhead's
+ * tooltips. Listing hosts next to `https:` would add nothing. 'unsafe-eval'
+ * is there because AdSense's own CSP guidance asks for it.
  */
 const CSP_HEADER = [
 	"default-src 'self'",
@@ -58,11 +59,25 @@ function setSecurityHeaders(headers: Headers): void {
 	headers.set('X-Content-Type-Options', 'nosniff');
 	headers.set('X-Frame-Options', 'SAMEORIGIN');
 	headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-	headers.set('Content-Security-Policy', CSP_HEADER);
+	// A rendered page already carries kit.csp's policy with this request's
+	// nonce; replacing it would turn the protection off. Anything else (no
+	// policy, or one a route passed on from fetch()) gets the fallback.
+	if (!headers.get('Content-Security-Policy')?.includes("'nonce-")) {
+		headers.set('Content-Security-Policy', CSP_HEADER);
+	}
 }
 
 const handleSecurity: Handle = async ({ event, resolve }) => {
-	const response = await resolve(event);
+	// The head is in the first chunk of a page; later chunks (streamed data)
+	// are left alone.
+	let headDone = false;
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) => {
+			if (headDone) return html;
+			headDone = true;
+			return fillScriptNonces(html);
+		}
+	});
 	try {
 		setSecurityHeaders(response.headers);
 		return response;

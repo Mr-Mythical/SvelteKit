@@ -14,11 +14,12 @@
 		<!--
 			Marks that scripts run, before the page paints. Styles that hide content
 			until it animates in (the /raid reveal sections) apply only under html.js,
-			so the page stays readable when JavaScript is off or fails to load. The
-			CSP allows inline scripts; under a nonce-based kit.csp this tag would
-			need nonce="%sveltekit.nonce%".
+			so the page stays readable when JavaScript is off or fails to load.
+			The CSP (kit.csp) runs only scripts with this request's nonce. This is
+			the first script in the page, so hooks.server.ts also reads the nonce
+			from it for the root layout's head scripts.
 		-->
-		<script>
+		<script nonce="%sveltekit.nonce%">
 			document.documentElement.classList.add('js');
 		</script>
 

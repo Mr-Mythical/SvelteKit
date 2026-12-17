@@ -12,12 +12,6 @@ import { sitemapCharacterLimit } from '$lib/server/characterSitemap';
 import { logServerError } from '$lib/server/logger';
 import { realmName } from '$lib/server/siteSearch';
 
-/** The list position a directory row carries, when it carries one. */
-function listedRank(row: object): number | null {
-	const rank = 'rank' in row ? row.rank : null;
-	return typeof rank === 'number' && Number.isInteger(rank) && rank > 0 ? rank : null;
-}
-
 /**
  * The characters in the sitemap, highest Mythic+ score first, a hundred to a
  * page. Reading a page costs no Battle.net call: it shows what is stored.
@@ -48,12 +42,11 @@ export const load: PageServerLoad = async ({ params }) => {
 		page,
 		pages,
 		total,
-		characters: rows.map((c, index) => ({
-			// The character's place on the stored list when the query gives it: a
+		characters: rows.map((c) => ({
+			// The character's place on the stored list (see directoryCharacters): a
 			// character hidden since the list was built leaves its number out
-			// instead of shifting every rank after it. Otherwise (the fallback
-			// query, which already leaves hidden characters out) the row's place.
-			rank: listedRank(c) ?? offset + index + 1,
+			// instead of shifting every rank after it.
+			rank: c.rank,
 			href: characterPath(c.region, c.realm, c.name),
 			name: c.displayName,
 			className: c.className,

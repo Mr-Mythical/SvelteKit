@@ -5,8 +5,8 @@ import { handleApiError } from '$lib/server/logger';
 import { hasCronSecret } from '$lib/server/cronAuth';
 import { crawlLeaderboards, DEFAULT_CRAWL_LIMITS } from '$lib/server/collector';
 import { blizzardGameData } from '$lib/server/leaderboards';
+import { isRegion } from '$lib/calculations/regions';
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 /**
  * Leaderboards read per call. The free plan allows 10 ms of CPU per request,
  * and one leaderboard can be a 1 MB body of 500 runs (Korea, Taiwan) that is
@@ -39,7 +39,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	if (!hasCronSecret(request, secret)) return apiError('Unauthorized', 401);
 
 	const region = url.searchParams.get('region')?.toLowerCase() ?? '';
-	if (!REGIONS.has(region)) return apiError('Invalid region', 400);
+	if (!isRegion(region)) return apiError('Invalid region', 400);
 	const realms = Number(url.searchParams.get('realms')) * BOARDS_PER_REALM;
 	const maxBoards = Math.min(
 		MAX_BOARDS,

@@ -15,7 +15,7 @@ Mr. Mythical helps players plan Mythic+ keys, read Warcraft Logs, check boss dam
 - [Top Mythic+ Characters](https://mrmythical.com/character/top): The highest Mythic+ scores the site has collected across US, EU, KR and TW, ranked, with a link to each character
 - [Guild Lookup](https://mrmythical.com/guild): A Mythic+ leaderboard for every max-level member of a guild, with this week's biggest gains and the gradients of players who signed in
 - [All Guild Leaderboards](https://mrmythical.com/guild/all): Guilds with a Mythic+ leaderboard on the site, most recently viewed first
-- [Farm Priority](https://mrmythical.com/gearing): Load a character from Battle.net and rank Midnight Season 2 dungeon and raid loot immediately in the browser. Same SimC-trained DPS estimator as the addon, not a full sim
+- [Gearing: Farm Priority](https://mrmythical.com/gearing): Load your Battle.net gear and rank Midnight Season 2 dungeon and raid loot by DPS gain, in your browser in seconds. Uses the same SimulationCraft-trained DPS estimator as the addon. A fast estimate, not a full sim
 - [Raid Log Visualizer](https://mrmythical.com/raid): Paste a Warcraft Logs report for per-second damage and healing
 - [Boss Damage & Death Profiles](https://mrmythical.com/raid/boss): Heroic and Mythic Venomous Abyss guides plus averaged Heroic and Mythic damage curves, including the Ula'tek walkthrough.
 - [Nek'zali the Soulcoiler](https://mrmythical.com/raid/boss/nekzali-the-soulcoiler): Heroic Venomous Abyss opener

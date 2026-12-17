@@ -2,10 +2,11 @@
  * What the XML sitemaps share: their headers, escaping, and serving them from
  * Cloudflare's cache.
  *
- * On Cloudflare Pages Functions a Cache-Control header alone does not keep a
- * response at the edge: it only tells the crawler it may keep it. Without
- * `platform.caches.default` every crawler request runs the sitemap's query
- * and builds its XML again, which is the costly part of a 10 ms request.
+ * The Cloudflare adapter's worker already keeps a public GET answer in the
+ * edge cache under its full address, query included, so a crawler that adds
+ * `?x=1` (or any other query) would make the site run the sitemap's query and
+ * build its XML again, the costly part of a 10 ms request. cachedSitemap
+ * keeps one copy per path in `platform.caches.default`, whatever the query.
  */
 import { keptResponse } from './edgeCache';
 
@@ -45,7 +46,7 @@ export async function cachedSitemap(
 	const response = await build();
 	if (cache && response.status === 200) {
 		const put = cache.put(key, response.clone()).catch(() => undefined);
-		event.platform?.context?.waitUntil(put);
+		event.platform?.ctx?.waitUntil(put);
 	}
 	return response;
 }

@@ -5,8 +5,8 @@ import { handleApiError, logServerError } from '$lib/server/logger';
 import { hasCronSecret } from '$lib/server/cronAuth';
 import { refreshTrackedGuilds } from '$lib/server/guildService';
 import { deleteExpiredSessions } from '$lib/db/users';
+import { isRegion } from '$lib/calculations/regions';
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 /**
  * Battle.net requests per call, counted by refreshTrackedGuilds: two per
  * roster, one per member lookup, and three kept back for the token and the
@@ -37,7 +37,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	if (!hasCronSecret(request, secret)) return apiError('Unauthorized', 401);
 
 	const region = url.searchParams.get('region')?.toLowerCase() ?? '';
-	if (!REGIONS.has(region)) return apiError('Invalid region', 400);
+	if (!isRegion(region)) return apiError('Invalid region', 400);
 	const budget = Math.min(
 		MAX_BUDGET,
 		Math.max(3, Number(url.searchParams.get('budget')) || DEFAULT_BUDGET)

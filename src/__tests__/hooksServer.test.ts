@@ -105,7 +105,7 @@ describe('handleSecurity', () => {
 		expect(await response.text()).toBe('the body');
 	});
 
-	it('overrides any pre-existing CSP header set upstream', async () => {
+	it('replaces a CSP header without a nonce, such as one passed on from fetch()', async () => {
 		const response = await __securityHandlerForTests({
 			event: baseEvent(),
 			resolve: async () => {
@@ -115,6 +115,20 @@ describe('handleSecurity', () => {
 			}
 		});
 		expect(response.headers.get('Content-Security-Policy')).toBe(__cspHeaderForTests);
+	});
+
+	it("keeps the nonce policy SvelteKit's kit.csp put on a rendered page", async () => {
+		const kitPolicy = "script-src 'self' 'strict-dynamic' 'nonce-abc123=='";
+		const response = await __securityHandlerForTests({
+			event: baseEvent(),
+			resolve: async () => {
+				const r = new Response('<html></html>');
+				r.headers.set('Content-Security-Policy', kitPolicy);
+				return r;
+			}
+		});
+		expect(response.headers.get('Content-Security-Policy')).toBe(kitPolicy);
+		expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
 	});
 
 	it('sets the headers on a copy of a response with read-only headers', async () => {
@@ -161,11 +175,24 @@ describe('handleSecurity', () => {
 		expect(response.headers.get('Content-Security-Policy')).toBe(__cspHeaderForTests);
 	});
 
-	it('calls resolve with no options', async () => {
-		const resolve = vi.fn(async () => new Response('hi'));
-		await __securityHandlerForTests({ event: baseEvent(), resolve });
-		expect(resolve).toHaveBeenCalledWith(expect.anything());
-		expect(resolve.mock.calls[0]).toHaveLength(1);
+	it('fills the nonce into the first chunk of a page only', async () => {
+		let transform: ((input: { html: string; done: boolean }) => string) | undefined;
+		const resolve = vi.fn(async (_event: unknown, options?: { transformPageChunk?: never }) => {
+			transform = options?.transformPageChunk;
+			return new Response('hi');
+		});
+		await __securityHandlerForTests({
+			event: baseEvent(),
+			resolve: resolve as unknown as Parameters<typeof __securityHandlerForTests>[0]['resolve']
+		});
+		expect(transform).toBeTypeOf('function');
+		const head =
+			'<head><script nonce="abc123==">x</script><script nonce=mm-script-nonce>y</script></head>';
+		expect(transform!({ html: head, done: false })).toContain(
+			'<script nonce="abc123==">y</script>'
+		);
+		// A later chunk is streamed data, never the head: it is passed on as it is.
+		expect(transform!({ html: head, done: true })).toBe(head);
 	});
 });
 

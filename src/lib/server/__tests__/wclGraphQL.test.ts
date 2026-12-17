@@ -22,6 +22,7 @@ vi.mock('$lib/auth/tokenCache', () => ({ getOrRefreshAccessToken: tokens }));
 
 import {
 	executeWclQuery,
+	FIGHT_CACHE_S,
 	handleWclFightRequest,
 	parseFightRequestBody,
 	WclQueryError,
@@ -189,5 +190,96 @@ describe('handleWclFightRequest', () => {
 		const response = await handleWclFightRequest(post(good), options);
 		expect(response.status).toBe(404);
 		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it('passes a Warcraft Logs 429 and its Retry-After on to the visitor', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				async () =>
+					new Response('Too Many Requests', { status: 429, headers: { 'retry-after': '30' } })
+			)
+		);
+		const response = await handleWclFightRequest(post(good), options);
+		expect(response.status).toBe(429);
+		expect(response.headers.get('retry-after')).toBe('30');
+	});
+
+	/** A Map-backed stand-in for Cloudflare's cache, with the waitUntil promises kept. */
+	function edge() {
+		const store = new Map<string, Response>();
+		const pending: Promise<unknown>[] = [];
+		const cache = {
+			match: vi.fn(async (key: string) => store.get(key)?.clone()),
+			put: vi.fn(async (key: string, response: Response) => {
+				store.set(key, response);
+			})
+		};
+		const platform = {
+			caches: { default: cache },
+			ctx: { waitUntil: (promise: Promise<unknown>) => pending.push(promise) }
+		} as unknown as App.Platform;
+		return { store, cache, platform, settle: () => Promise.all(pending) };
+	}
+
+	it('keeps a good answer and serves the same fight from the cache', async () => {
+		const fetchMock = vi.fn(async () => new Response('{"data":{"ok":1}}', { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const { store, platform, settle } = edge();
+
+		const first = await handleWclFightRequest(post(good), { ...options, platform });
+		expect(await first.json()).toEqual({ ok: 1 });
+		await settle();
+		expect(store.size).toBe(1);
+		const [key] = store.keys();
+		// Not the request's own address, and tied to the route, report, fight and range.
+		expect(key).toBe(
+			'http://localhost/api/wcl-cache/api%2Fcast-events/AbCdEf1234567890/3/100/5000'
+		);
+		expect(store.get(key)?.headers.get('cache-control')).toBe(`public, max-age=${FIGHT_CACHE_S}`);
+
+		const second = await handleWclFightRequest(post(good), { ...options, platform });
+		expect(await second.json()).toEqual({ ok: 1 });
+		// The cache's lifetime is not passed on to the browser.
+		expect(second.headers.get('cache-control')).toBeNull();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+
+		// Another fight in the same report is a different entry.
+		await handleWclFightRequest(post({ ...good, fightID: 4 }), { ...options, platform });
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps no error answer', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				async () =>
+					new Response('{"errors":[{"message":"This report does not exist or is private."}]}', {
+						status: 200
+					})
+			)
+		);
+		const { cache, platform, settle } = edge();
+		const response = await handleWclFightRequest(post(good), { ...options, platform });
+		expect(response.status).toBe(404);
+		await settle();
+		expect(cache.put).not.toHaveBeenCalled();
+	});
+
+	it('answers 500 without detail when the transform throws', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('{"data":{"ok":1}}', { status: 200 }))
+		);
+		const response = await handleWclFightRequest(post(good), {
+			...options,
+			transform: () => {
+				throw new Error('bad shape');
+			}
+		});
+		expect(response.status).toBe(500);
+		expect(await response.json()).toEqual({ error: 'Internal Server Error.' });
+		error.mockRestore();
 	});
 });

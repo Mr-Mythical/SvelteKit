@@ -4,6 +4,7 @@ import { characterScoreWeeks, scoreGoals, scoreGoalWeeks } from './userSchema';
 import { dbOperation, rowsOf } from './_helpers';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { realmSlug } from '$lib/realm';
+import { round1 } from '$lib/calculations/util';
 
 export const MAX_GOALS_PER_USER = 20;
 
@@ -63,10 +64,6 @@ export function mergeWeeks(characterWeeks: WeekRow[], goalWeeks: WeekRow[]): Wee
 	const byWeek = new Map(goalWeeks.map((w) => [w.weekStart.getTime(), w]));
 	for (const w of characterWeeks) byWeek.set(w.weekStart.getTime(), w);
 	return [...byWeek.values()];
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 function toGoal(row: GoalRow, week: WeekRow | undefined, weeks: WeekRow[]): ScoreGoal {

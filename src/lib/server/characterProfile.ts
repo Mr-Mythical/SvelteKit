@@ -16,11 +16,10 @@ import {
 	getCharacterWeeks,
 	saveCharacterSnapshot,
 	type CharacterKey,
-	type StoredSnapshot,
-	type UserDb
+	type StoredSnapshot
 } from '$lib/db/characterSnapshots';
 import { getStoredRuns, saveCharacterLookups } from '$lib/db/characterLookups';
-import { getUserDb } from '$lib/db/userDb';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import {
 	fetchArmoryProfile,
 	fetchRaidProgress,
@@ -31,6 +30,7 @@ import { lookupCharacterSeason, newerCopy } from './characterRuns';
 import { logServerError, logServerWarn } from './logger';
 import { fetchRaiderIoExtras } from './raiderioCharacter';
 import { canonicalRealmSlug } from './realmSlug';
+import { round1 } from '$lib/calculations/util';
 
 /**
  * A stored copy younger than this is served without calling the APIs. A score
@@ -90,10 +90,6 @@ export interface CharacterProfile {
 	week: { gain: number; since: string; fromReset: boolean } | null;
 	/** Score at the end of each recorded week, oldest first. */
 	history: { weekStart: string; score: number }[];
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 /** Lowercase key from URL parts; null when they can't name a character. */

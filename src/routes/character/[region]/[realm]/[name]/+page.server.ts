@@ -35,7 +35,7 @@ import {
 	MAX_GOALS_PER_USER,
 	saveScoreGoal
 } from '$lib/db/scoreGoals';
-import { MAX_TARGET_SCORE } from '$lib/calculations/calculatorState';
+import { MAX_TARGET_SCORE, MIN_TARGET_SCORE } from '$lib/calculations/calculatorState';
 import { getLinkByUser, setReminders } from '$lib/db/discordLinks';
 import { getRegionTitle } from '$lib/server/raiderioSeason';
 import { isTitleRegion, titleOutlook } from '$lib/calculations/titleCutoff';
@@ -53,7 +53,7 @@ const UNAVAILABLE = 'Battle.net is not responding right now. Try again in a minu
 const DATABASE_DOWN = "This page can't be loaded right now. Try again in a minute.";
 const NOT_SAVED = "That didn't save. Try again in a minute.";
 /** The same range the score-goals API and Discord's /plan accept, so a goal is valid everywhere or nowhere. */
-const MIN_GOAL = 1;
+const MIN_GOAL = MIN_TARGET_SCORE;
 const MAX_GOAL = MAX_TARGET_SCORE;
 
 /**

@@ -13,11 +13,8 @@
 import { apiError } from './apiResponses';
 import { realmSlug } from '$lib/realm';
 import { isRegion, type Region } from '$lib/calculations/regions';
-import { MAX_TARGET_SCORE } from '$lib/calculations/calculatorState';
+import { MAX_TARGET_SCORE, MIN_TARGET_SCORE } from '$lib/calculations/calculatorState';
 import { canonicalRealmSlug } from './realmSlug';
-
-// One cap for the goal form, the calculator and this API.
-export { MAX_TARGET_SCORE };
 
 /**
  * The largest JSON body accepted by default. The biggest real body (a batch
@@ -184,7 +181,7 @@ export function parseScoreGoalBody(body: unknown): ScoreGoalBody | null {
 	if (
 		typeof targetScore !== 'number' ||
 		!Number.isInteger(targetScore) ||
-		targetScore < 1 ||
+		targetScore < MIN_TARGET_SCORE ||
 		targetScore > MAX_TARGET_SCORE
 	) {
 		return null;

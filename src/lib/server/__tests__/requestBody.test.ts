@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TARGET_SCORE as CALCULATOR_MAX_TARGET } from '$lib/calculations/calculatorState';
+// The API checks goals against the calculator's own cap.
+import { MAX_TARGET_SCORE } from '$lib/calculations/calculatorState';
 import {
 	MAX_JSON_BODY_BYTES,
-	MAX_TARGET_SCORE,
 	parseJsonBody,
 	parseScoreGoalBody,
 	parseRecentCharacterBody,
@@ -215,11 +215,5 @@ describe('parseScoreGoalBody', () => {
 		expect(parseScoreGoalBody({ ...base, targetScore: MAX_TARGET_SCORE + 1 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: 2500.5 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: '3000' })).toBeNull();
-	});
-});
-
-describe('MAX_TARGET_SCORE', () => {
-	it('is the cap the calculator and goal tracker use', () => {
-		expect(MAX_TARGET_SCORE).toBe(CALCULATOR_MAX_TARGET);
 	});
 });

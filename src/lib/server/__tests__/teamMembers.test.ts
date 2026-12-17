@@ -50,6 +50,13 @@ describe('loadTeamMembers', () => {
 		expect(runs.lookupCharacterRuns.mock.calls.map((call) => call[2])).toEqual(['ondra']);
 	});
 
+	it('uses a hidden set the caller already has, without asking again', async () => {
+		const team = await loadTeamMembers([ondra, vesh], { hidden: new Set(['eu:tarren-mill:vesh']) });
+		expect(team.members.map((m) => m.name)).toEqual(['Ondra']);
+		expect(team.missing).toEqual(['eu:tarren-mill:vesh']);
+		expect(profiles.hiddenAmong).not.toHaveBeenCalled();
+	});
+
 	it('tells a failed lookup from a character Battle.net does not have', async () => {
 		runs.lookupCharacterRuns.mockImplementation(async (_region, _realm, name: string) =>
 			name === 'vesh'

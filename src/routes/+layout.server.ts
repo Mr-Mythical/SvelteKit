@@ -28,7 +28,7 @@ export const load: ServerLoad = async (event) => {
 	if (session?.user?.id) {
 		try {
 			supporter = await getSupporterStatus(session.user.id, (promise) =>
-				(event.platform?.ctx ?? event.platform?.context)?.waitUntil(promise)
+				event.platform?.ctx?.waitUntil(promise)
 			);
 		} catch (error) {
 			logServerError('layout', 'failed to load supporter status', error);

@@ -5,6 +5,7 @@
  */
 import { classById } from '$lib/data/specIds';
 import type { GameDataGet } from './leaderboards';
+import { obj, num } from '$lib/calculations/util';
 
 export type { GuildKey } from '$lib/calculations/guildView';
 
@@ -22,16 +23,6 @@ export interface RosterMember {
 	className: string | null;
 	/** Guild rank index; 0 is the guild master. */
 	rank: number;
-}
-
-type Obj = Record<string, unknown>;
-
-function obj(value: unknown): Obj | null {
-	return value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : null;
-}
-
-function num(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /**
