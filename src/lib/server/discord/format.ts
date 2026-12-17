@@ -8,6 +8,7 @@ import { clockTime } from '$lib/calculations/mythicWeek';
 import type { TitleOutlook } from '$lib/calculations/titleCutoff';
 import type { WeekSummary } from '$lib/server/weekSummary';
 import { SITE_ORIGIN } from '$lib/seo';
+import { dungeonCount } from '$lib/types/dungeons';
 
 const MAX_STEPS_SHOWN = 5;
 const MAX_MESSAGE_LEN = 1900;
@@ -24,8 +25,24 @@ export function capitalize(name: string): string {
 	return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** A name from the slug, for realms the caller has no proper name for. */
 function realmLabel(slug: string): string {
 	return slug.split('-').map(capitalize).join(' ');
+}
+
+/**
+ * A score as a whole number that never rounds up to a target it hasn't
+ * reached: 2999.6 shows as 2999, so "→ 3000 (1 to go)" adds up.
+ */
+export function wholeScore(score: number): number {
+	return Math.floor(score);
+}
+
+/** A gain worth showing: at least 1 once rounded, so "+0" never appears. */
+function shownGain(gain: number | null): number | null {
+	if (gain === null) return null;
+	const rounded = Math.round(gain);
+	return rounded >= 1 ? rounded : null;
 }
 
 export function calculatorUrl(params: Record<string, string | number>): string {
@@ -45,7 +62,7 @@ export function formatScoreBreakdown(target: number, breakdown: KeystoneBreakdow
 		.map((row) => `${row.count} × **+${row.level}**`)
 		.join(', ');
 	return (
-		`**${target}** score: time ${keys} across the 8 dungeons.\n` +
+		`**${target}** score: time ${keys} across the ${dungeonCount} dungeons.\n` +
 		`Tune it per dungeon: <${calculatorUrl({ score: target })}>`
 	);
 }
@@ -64,7 +81,10 @@ export function formatPlanSteps(plan: GoalPlan): string {
 
 export interface GoalLine {
 	characterName: string;
+	/** The realm's slug. */
 	realm: string;
+	/** The realm's proper name ("Kel'Thuzad"), when known; else one is made from the slug. */
+	realmName?: string;
 	region: string;
 	score: number;
 	targetScore: number;
@@ -74,34 +94,63 @@ export interface GoalLine {
 	gainLabel: string;
 	/** Null when runs could not be loaded. */
 	plan: GoalPlan | null;
+	/**
+	 * True when Battle.net failed (or was not asked, after an earlier goal's
+	 * lookup failed), so the score shown is the stored one and may be stale.
+	 * A character Battle.net doesn't have is not a failure.
+	 */
+	lookupFailed?: boolean;
 }
 
 export function formatGoalLine(goal: GoalLine): string {
-	const who = `**${capitalize(goal.characterName)}** · ${realmLabel(goal.realm)} ${goal.region.toUpperCase()}`;
-	const gain =
-		goal.gain !== null && goal.gain > 0 ? `, +${goal.gain.toFixed(0)} ${goal.gainLabel}` : '';
+	const realm = cleanText(goal.realmName ?? realmLabel(goal.realm));
+	const who = `**${capitalize(goal.characterName)}** · ${realm} ${goal.region.toUpperCase()}`;
+	const gainShown = shownGain(goal.gain);
+	const gain = gainShown !== null ? `, +${gainShown} ${goal.gainLabel}` : '';
 	const remaining = goal.targetScore - goal.score;
 
 	if (remaining <= 0) {
-		return `${who}: ${goal.score.toFixed(0)}, goal of ${goal.targetScore} reached${gain}.`;
+		return `${who}: ${wholeScore(goal.score)}, goal of ${goal.targetScore} reached${gain}.`;
 	}
 
-	const head = `${who}: ${goal.score.toFixed(0)} → ${goal.targetScore} (${Math.ceil(remaining)} to go${gain})`;
+	const head = `${who}: ${wholeScore(goal.score)} → ${goal.targetScore} (${Math.ceil(remaining)} to go${gain})`;
 	const keys = goal.plan
 		? `Keys to time: ${formatPlanSteps(goal.plan)}`
 		: 'Runs unavailable right now.';
 	return `${head}\n${keys}`;
 }
 
-export function formatGoalDigest(intro: string, goals: GoalLine[], footer: string): string {
-	const parts = [intro, ...goals.map(formatGoalLine)];
-	let message = parts.join('\n\n');
+function moreGoals(n: number): string {
+	return n === 1 ? 'And 1 more goal on the site.' : `And ${n} more goals on the site.`;
+}
+
+/**
+ * The goals, one block each, under `intro`. `notShown` counts goals left out
+ * before this (the digest shows only a few); goals dropped here to fit the
+ * message are added to it, and the total is named so none go missing silently.
+ */
+export function formatGoalDigest(
+	intro: string,
+	goals: GoalLine[],
+	footer: string,
+	notShown = 0
+): string {
+	const lines = goals.map(formatGoalLine);
+	const build = (shown: number) => {
+		const more = notShown + lines.length - shown;
+		const parts = [intro, ...lines.slice(0, shown)];
+		if (more > 0) parts.push(moreGoals(more));
+		parts.push(footer);
+		return parts.join('\n\n');
+	};
+	let shown = lines.length;
+	let message = build(shown);
 	// Drop goals from the end rather than cutting one in half.
-	while (message.length + footer.length + 2 > MAX_MESSAGE_LEN && parts.length > 2) {
-		parts.pop();
-		message = parts.join('\n\n');
+	while (message.length > MAX_MESSAGE_LEN && shown > 1) {
+		shown -= 1;
+		message = build(shown);
 	}
-	return `${message}\n\n${footer}`.slice(0, 2000);
+	return message.slice(0, 2000);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -133,7 +182,8 @@ export function formatGuildWeekly(week: GuildWeekly): string {
 		'',
 		'**Biggest gains**'
 	];
-	const gainers = week.gainers.filter((g) => g.weekGain !== null && g.weekGain > 0);
+	// Only gains that show as at least +1.
+	const gainers = week.gainers.filter((g) => shownGain(g.weekGain) !== null);
 	if (gainers.length === 0) {
 		lines.push('No score gained that week.');
 	} else {
@@ -161,8 +211,10 @@ export interface TeamWeek {
 	/** True when the team's owner picked the level; otherwise it was suggested from the group's runs. */
 	levelChosen: boolean;
 	members: { name: string; score: number }[];
-	/** Display names of characters that could not be looked up. */
+	/** Display names of characters Battle.net does not have (or whose page is hidden). */
 	missing: string[];
+	/** Display names whose lookup failed this time: they may well exist. */
+	failed?: string[];
 	/** Dungeons ranked by total gain, best first, as from `teamGainsAtLevel`. */
 	rows: { dungeon: string; total: number; gainers: number }[];
 	url: string;
@@ -201,6 +253,11 @@ export function formatTeamWeek(week: TeamWeek): string {
 			`Not found right now: ${week.missing.map((name) => cleanText(name, 40)).join(', ')}`
 		);
 	}
+	if (week.failed && week.failed.length > 0) {
+		lines.push(
+			`Could not look up right now: ${week.failed.map((name) => cleanText(name, 40)).join(', ')}`
+		);
+	}
 	const footer = `Full plan: <${week.url}>`;
 	return `${lines.join('\n').slice(0, MAX_MESSAGE_LEN - footer.length - 1)}\n${footer}`;
 }
@@ -222,6 +279,14 @@ function plainText(input: string, maxLength = 60): string {
 		.slice(0, maxLength);
 }
 
+/**
+ * A distance still to go, as a whole number rounded up: a gap of 0.3 is
+ * "1 below", never "0 below" while the character is not there yet.
+ */
+function gapScore(n: number): string {
+	return score(Math.max(1, Math.ceil(n)));
+}
+
 /** Where a character stands against the season title cutoff, for `/plan`. */
 export function formatTitleLine(region: string, title: TitleOutlook): string {
 	const cutoff = `the cutoff of ${oneDecimal(title.cutoff)} (top 0.1% in ${region.toUpperCase()})`;
@@ -230,11 +295,15 @@ export function formatTitleLine(region: string, title: TitleOutlook): string {
 			? `Season title: above ${cutoff} today, but it is heading for about ${score(title.projected)}.`
 			: `Season title: above ${cutoff}. Stay there until the season ends.`;
 	}
+	// A projected gap of 0 means the score is already past where the cutoff is
+	// heading, though not past the cutoff today.
 	const heading =
 		title.projectedGap === null
 			? ''
-			: `, about ${score(title.projectedGap)} below where it is heading`;
-	return `Season title: ${score(title.gap)} below ${cutoff}${heading}.`;
+			: title.projectedGap > 0
+				? `, about ${gapScore(title.projectedGap)} below where it is heading`
+				: ', but above where it is heading';
+	return `Season title: ${gapScore(title.gap)} below ${cutoff}${heading}.`;
 }
 
 /** Keys listed by `/week`. */

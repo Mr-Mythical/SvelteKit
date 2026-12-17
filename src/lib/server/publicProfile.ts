@@ -9,11 +9,10 @@
  * Characters whose page the owner hid are never part of it: not in the
  * gradient, not as the main and not on guild pages.
  */
-import { statementChunks } from '$lib/db/_helpers';
 import { lookupKey, lookupStates, type LookupState } from '$lib/db/accountLookups';
-import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
+import type { CharacterKey } from '$lib/db/characterSnapshots';
 import { characterAccountCharacters, hiddenAmong } from '$lib/db/publicProfiles';
-import { getUserDb } from '$lib/db/userDb';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { setUserPreference } from '$lib/db/users';
 import {
 	PUBLIC_PROFILE_PREFERENCE,
@@ -69,11 +68,8 @@ async function findProfile(
 
 	const keys = all.map(keyOfRow);
 	// Read together: neither waits for the other.
-	const [hidden, looked] = await Promise.all([
-		hiddenAmong(keys, db),
-		Promise.all(statementChunks(keys).map((chunk) => lookupStates(chunk, db)))
-	]);
-	const states = new Map<string, LookupState>(looked.flatMap((chunk) => [...chunk]));
+	// lookupStates splits a long list into statements of a safe size itself.
+	const [hidden, states] = await Promise.all([hiddenAmong(keys, db), lookupStates(keys, db)]);
 	const own = lookupKey(key);
 	const profile = buildProfiles(all, { hidden, scores: states }).find((candidate) =>
 		candidate.characters.some((character) => character.key === own)

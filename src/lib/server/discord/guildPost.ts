@@ -1,12 +1,12 @@
 /** The weekly guild leaderboard message, from stored guild data only. */
 import { buildGuildView, guildPath, type GuildKey } from '$lib/calculations/guildView';
+import { WEEK_MS } from '$lib/calculations/titleCutoff';
 import { GUILD_MIN_LEVEL, getGuild, getGuildMemberRows } from '$lib/db/guilds';
 import { MEMBER_FRESH_MS, RETRY_AFTER_MS } from '$lib/server/guildService';
 import { SITE_ORIGIN } from '$lib/seo';
 import type { DiscordMessage } from './api';
 import { formatGuildWeekly } from './format';
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const GAINERS_SHOWN = 5;
 const TOP_SHOWN = 10;
 

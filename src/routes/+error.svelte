@@ -8,15 +8,19 @@
 	const is404 = $derived(page.status === 404);
 	const seo = $derived(is404 ? PAGE_SEO.notFound : PAGE_SEO.error);
 	const heading = $derived(is404 ? 'Page not found.' : 'Something went wrong.');
-	// Pages can pass a specific 404 reason (e.g. an unknown character); the
-	// framework default message is "Not Found".
-	const specific404 = $derived(
-		page.error?.message && page.error.message !== 'Not Found' ? page.error.message : null
+	// Pages can pass a specific reason (an unknown character, an upstream API
+	// that is down). SvelteKit's own defaults, "Not Found" and, for an
+	// unexpected error with no handleError hook, "Internal Error", say nothing
+	// useful, so those fall back to plain English.
+	const FRAMEWORK_DEFAULTS = new Set(['Not Found', 'Internal Error']);
+	const specific = $derived(
+		page.error?.message && !FRAMEWORK_DEFAULTS.has(page.error.message) ? page.error.message : null
 	);
 	const body = $derived(
-		is404
-			? (specific404 ?? 'That URL is missing. Try one of the tools below.')
-			: (page.error?.message ?? 'The page failed to load.')
+		specific ??
+			(is404
+				? 'That URL is missing. Try one of the tools below.'
+				: 'The page failed to load. Try again in a minute.')
 	);
 	// A missing character, guild or team: lead with the page that finds another.
 	const retry = $derived.by(() => {

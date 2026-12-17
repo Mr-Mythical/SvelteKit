@@ -1,6 +1,11 @@
 /**
  * Historical one-shot: copy raid analytics from an old DATABASE_URL into DATABASE_USER_URL.
  * Not used at runtime. Only needed if you must re-copy from a restored RaidData dump.
+ *
+ * It empties the target's raid tables first. Emptying `encounters` with CASCADE also
+ * empties every table that points at it, so each of those must be in TABLES too, or
+ * its rows are deleted and never copied back. If the source lacks one of them, the
+ * row counts below fail before anything on the target is touched.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -34,8 +39,11 @@ if (sourceUrl === targetUrl) {
 	throw new Error('DATABASE_URL and DATABASE_USER_URL are already the same — nothing to copy');
 }
 
+// Copy order follows the foreign keys: encounters first, then the tables that refer to it.
 const TABLES = [
 	'encounters',
+	'death_rate',
+	'spec_performance',
 	'healer_compositions',
 	'damage_averages',
 	'death_hotspots',

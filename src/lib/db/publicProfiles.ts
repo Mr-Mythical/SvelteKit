@@ -12,10 +12,11 @@
  * ASCII.
  */
 import { and, eq, inArray, or } from 'drizzle-orm';
-import { getUserDb } from './userDb';
+import { getUserDb, type UserDb } from './userDb';
 import { characterHidden, guildMembers, userCharacters, userProfiles } from './userSchema';
 import { dbOperation, statementChunks } from './_helpers';
-import type { CharacterKey, UserDb } from './characterSnapshots';
+import { lookupKey } from './accountLookups';
+import type { CharacterKey } from './characterSnapshots';
 import type { GuildKey } from '$lib/calculations/guildView';
 import type { ProfileCharacterRow } from '$lib/calculations/publicProfile';
 
@@ -51,7 +52,8 @@ export function hiddenAmong(keys: CharacterKey[], db: UserDb = getUserDb()): Pro
 						)
 					)
 				);
-			for (const row of rows) hidden.add(`${row.region}:${row.realm}:${row.name}`);
+			// The same key accountScores and the profile builder look states up by.
+			for (const row of rows) hidden.add(lookupKey(row));
 		}
 		return hidden;
 	});

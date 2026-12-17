@@ -2,6 +2,9 @@
 
 export const DISCORD_URL = 'https://discord.gg/hvREYuvJ6w';
 
+/** The Patreon page, spelled once for the footer, the support and about pages and SEO. */
+export const PATREON_URL = 'https://www.patreon.com/MrMythical';
+
 export type AddonLinks = {
 	/** Left out until the CurseForge and Wago projects exist: pages say it is coming. */
 	curseforge?: string;
@@ -23,7 +26,7 @@ export type AddonProduct = {
 	name: string;
 	/** Full marketplace title */
 	title: string;
-	/** Addon ## Notes from the .toc (shown on homepage / about) */
+	/** One-line summary, close to the addon's .toc Notes (shown on homepage / about) */
 	tagline: string;
 	/** Punchy editorial headline for tool rows (homepage style) */
 	headline: string;
@@ -47,6 +50,11 @@ export type AddonProduct = {
 	seoKeywords: string;
 	/** Primary CTA label on index / detail links */
 	ctaLabel: string;
+	/**
+	 * ISO date (YYYY-MM-DD) when this addon's page last changed, for the
+	 * sitemap. Bump it with any change to the copy or screenshots above.
+	 */
+	lastmod: string;
 };
 
 /** Core player-facing Mr. Mythical suite (excludes micro-utils / author tools). */
@@ -56,14 +64,14 @@ export const ADDONS: AddonProduct[] = [
 		name: 'Mythic+ Dashboard & Tooltips',
 		title: 'Mr. Mythical: Mythic+ Dashboard & Tooltips',
 		tagline:
-			'Your all-in-one Mythic+ toolkit with enhanced customizable tooltips, run tracking, score calculations, and reward information',
+			'Your all-in-one Mythic+ toolkit with enhanced customisable tooltips, run tracking, score calculations, and reward information',
 		headline: 'Keystone tooltips, your way.',
 		blurb:
 			'Toggle every line: rewards, crests, score gains, timers, personal bests. Keep tooltips lean day to day, or hold a modifier for the full picture. Dashboard for planning when you want more.',
 		description:
-			'Mr. Mythical is a World of Warcraft Mythic+ addon built around customizable keystone tooltips and a planning dashboard. Pick which details appear (reward item levels, crest amounts, score gains, personal best, timer lines) and whether they show always or only while you hold a modifier. Same controls apply to keystone chat links. When you want to dig in, the dashboard covers rewards, score calc, dungeon timers, season stats, and a log of recent runs.',
+			'Mr. Mythical is a World of Warcraft Mythic+ addon built around customisable keystone tooltips and a planning dashboard. Pick which details appear (reward item levels, crest amounts, score gains, personal best, timer lines) and whether they show always or only while you hold a modifier. Same controls apply to keystone chat links. When you want to dig in, the dashboard covers rewards, score calc, dungeon timers, season stats, and a log of recent runs.',
 		features: [
-			'Fully customizable Mythic+ keystone tooltips',
+			'Fully customisable Mythic+ keystone tooltips',
 			'Show or hide rewards, crests, score gains, timers, and personal best',
 			'Always-on lines, or reveal extra detail with a modifier key',
 			'Same tooltip options on keystone chat links',
@@ -77,10 +85,11 @@ export const ADDONS: AddonProduct[] = [
 		},
 		seoTitle: 'Mythic+ Dashboard & Tooltips WoW Addon | Mr. Mythical',
 		seoDescription:
-			'Download Mr. Mythical for WoW Mythic+. Customizable keystone tooltips for rewards, crests, score, and timers, plus a planning dashboard.',
+			'Download Mr. Mythical for WoW Mythic+. Customisable keystone tooltips for rewards, crests, score, and timers, plus a planning dashboard.',
 		seoKeywords:
-			'Mythic+ addon, WoW addon, customizable keystone tooltips, Mythic+ score, crest rewards, Mr Mythical, CurseForge',
-		ctaLabel: 'View Mythic+ Dashboard'
+			'Mythic+ addon, WoW addon, customisable keystone tooltips, customizable keystone tooltips, Mythic+ score, crest rewards, Mr Mythical, CurseForge',
+		ctaLabel: 'View Mythic+ Dashboard',
+		lastmod: '2026-12-16'
 	},
 	{
 		id: 'gradient-grinder',
@@ -112,7 +121,8 @@ export const ADDONS: AddonProduct[] = [
 			"Mr. Mythical Gradient Grinder: your alts' Mythic+ scores as one colour gradient in World of Warcraft, with the push that adds the most.",
 		seoKeywords:
 			'Gradient Grinder, Mythic+ score colours, Raider.IO colours, alts, WoW addon, Mr Mythical',
-		ctaLabel: 'View Gradient Grinder'
+		ctaLabel: 'View Gradient Grinder',
+		lastmod: '2026-12-12'
 	},
 	{
 		id: 'dps-predictor',
@@ -124,7 +134,7 @@ export const ADDONS: AddonProduct[] = [
 		blurb:
 			'Open /mrdps to rank bag loadouts, season loot, crests, and Great Vault picks. Typical scans finish immediately, with no SimulationCraft wait.',
 		description:
-			'Mr. Mythical DPS Predictor is a World of Warcraft gearing addon. The main UI is the /mrdps dashboard: find your best loadout from bags, scan current raid and Mythic+ journal loot, rank crest upgrades by DPS per crest, and compare Great Vault options before you lock in. Typical scans finish immediately. Item tooltips also show DPS vs what you wear. Validation vs fresh SimC sims is published on this page.',
+			'Mr. Mythical DPS Predictor is a World of Warcraft gearing addon. The main UI is the /mrdps dashboard: find your best loadout from bags, scan current raid and Mythic+ journal loot, rank crest upgrades by DPS per crest, and compare Great Vault options before you lock in. Typical scans finish immediately. Item tooltips also show the DPS change compared with what you wear.',
 		features: [
 			'Gearing dashboard via /mrdps',
 			'Typical farm scans and tooltip DPS finish immediately',
@@ -142,22 +152,22 @@ export const ADDONS: AddonProduct[] = [
 		],
 		screenshots: [
 			{
-				src: '/addons/dps-predictor/gear-advisor-bags.png',
+				src: '/addons/dps-predictor/gear-advisor-bags.jpg',
 				alt: 'Mr. Mythical DPS Predictor Bags tab showing best loadout from inventory with Equip buttons',
 				caption: 'Bags tab: best loadout from what you own, with one-click Equip'
 			},
 			{
-				src: '/addons/dps-predictor/gear-advisor-dungeons-raids.png',
+				src: '/addons/dps-predictor/gear-advisor-dungeons-raids.jpg',
 				alt: 'Mr. Mythical DPS Predictor Dungeons and Raids tab with season BiS recommendations and sources',
 				caption: 'Dungeons & Raids: best drops across the season, with boss and instance sources'
 			},
 			{
-				src: '/addons/dps-predictor/crest-upgrades.png',
+				src: '/addons/dps-predictor/crest-upgrades.jpg',
 				alt: 'Mr. Mythical DPS Predictor Crest Upgrades tab ranking upgrades by DPS per crest',
 				caption: 'Crest Upgrades: step-by-step plan ranked by DPS per crest spent'
 			},
 			{
-				src: '/addons/dps-predictor/great-vault.png',
+				src: '/addons/dps-predictor/great-vault.jpg',
 				alt: 'Great Vault window with Mr. Mythical recommending the highest DPS reward',
 				caption: 'Great Vault: which reward is the biggest DPS gain before you lock in'
 			},
@@ -180,7 +190,8 @@ export const ADDONS: AddonProduct[] = [
 			'In-game /mrdps gearing for WoW. Typical scans finish immediately. Bags, season loot, crests, and Great Vault with SimC-trained DPS.',
 		seoKeywords:
 			'WoW gearing addon, DPS dashboard, SimulationCraft, SimC, Great Vault, crest upgrades, bag loadout, Mr Mythical',
-		ctaLabel: 'View Gearing Dashboard'
+		ctaLabel: 'View Gearing Dashboard',
+		lastmod: '2026-12-16'
 	},
 	{
 		id: 'leaderboard',
@@ -206,7 +217,8 @@ export const ADDONS: AddonProduct[] = [
 		seoDescription:
 			'Download Mr. Mythical Leaderboard. See top Raider.IO Mythic+ runs on keystone tooltips in World of Warcraft, free on CurseForge and Wago.',
 		seoKeywords: 'Mythic+ leaderboard, Raider.IO addon, keystone tooltip, WoW addon, Mr Mythical',
-		ctaLabel: 'View Leaderboard'
+		ctaLabel: 'View Leaderboard',
+		lastmod: '2026-12-12'
 	},
 	{
 		id: 'gear-check',
@@ -233,7 +245,8 @@ export const ADDONS: AddonProduct[] = [
 		seoDescription:
 			'Download Mr. Mythical Gear Check. Inspect your WoW group for missing enchants, empty sockets, and low durability.',
 		seoKeywords: 'WoW gear check, enchants addon, gem check, durability, Mythic+ prep, Mr Mythical',
-		ctaLabel: 'View Gear Check'
+		ctaLabel: 'View Gear Check',
+		lastmod: '2026-08-16'
 	},
 	{
 		id: 'assistant',
@@ -260,7 +273,8 @@ export const ADDONS: AddonProduct[] = [
 		seoDescription:
 			'Download Mr. Mythical Assistant. A unicorn companion for WoW with run commentary and optional Mythic+ keystone insert.',
 		seoKeywords: 'WoW assistant addon, Mythic+ companion, keystone insert, Mr Mythical',
-		ctaLabel: 'View Assistant'
+		ctaLabel: 'View Assistant',
+		lastmod: '2026-08-16'
 	}
 ];
 

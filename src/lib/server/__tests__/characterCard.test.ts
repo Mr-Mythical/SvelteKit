@@ -61,6 +61,31 @@ describe('cardFacts', () => {
 		expect(facts.next?.gain).toBeGreaterThan(0);
 	});
 
+	it('leaves out a guild name the card fonts cannot draw', () => {
+		expect(cardFacts(profile({ guild: { name: '하늘', realmSlug: 'azshara' } })).meta).toBe(
+			'Fire Mage · 292 item level'
+		);
+		expect(cardFacts(profile({ guild: { name: 'Гильдия', realmSlug: 'x' } })).meta).toBe(
+			'Fire Mage · <Гильдия> · 292 item level'
+		);
+	});
+
+	it('shows the weekly gain in whole points, and none under half a point', () => {
+		const withGain = (gain: number) => {
+			const p = profile();
+			p.week = { ...p.week!, gain };
+			return cardFacts(p).weekGain;
+		};
+		expect(withGain(0.3)).toBeNull();
+		expect(withGain(-0.3)).toBeNull();
+		expect(withGain(0)).toBeNull();
+		expect(withGain(12.6)).toBe(13);
+		expect(withGain(-4.4)).toBe(-4);
+		const noWeek = profile();
+		noWeek.week = null;
+		expect(cardFacts(noWeek).weekGain).toBeNull();
+	});
+
 	it('takes the colour of the score from Raider.IO’s scale', () => {
 		const tiers = [
 			[300, '40ff27'],

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+// The API checks goals against the calculator's own cap.
+import { MAX_TARGET_SCORE } from '$lib/calculations/calculatorState';
 import {
+	MAX_JSON_BODY_BYTES,
 	parseJsonBody,
+	parseScoreGoalBody,
 	parseRecentCharacterBody,
 	parseRecentReportBody,
 	parseCurrentStateBody
@@ -37,6 +41,49 @@ describe('parseJsonBody', () => {
 		expect(result).toBeInstanceOf(Response);
 		expect((result as Response).status).toBe(400);
 	});
+
+	it('refuses a body over the limit with a 413, without parsing it', async () => {
+		const validate = () => ({});
+		const big = makeRequest({ pad: 'x'.repeat(MAX_JSON_BODY_BYTES) });
+		const result = await parseJsonBody(big, validate);
+		expect((result as Response).status).toBe(413);
+
+		const small = await parseJsonBody(makeRequest({ pad: 'x'.repeat(100) }), validate, {
+			maxBytes: 50
+		});
+		expect((small as Response).status).toBe(413);
+	});
+
+	it('cuts off a large body sent without a Content-Length', async () => {
+		const chunk = new TextEncoder().encode('[' + '1,'.repeat(1000));
+		let sent = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				sent += 1;
+				if (sent > 100) controller.close();
+				else controller.enqueue(chunk);
+			}
+		});
+		const req = new Request('http://localhost/api/test', {
+			method: 'POST',
+			body: stream,
+			// @ts-expect-error Node needs this for a streamed body; browsers ignore it.
+			duplex: 'half'
+		});
+		const result = await parseJsonBody(req, () => ({}), { maxBytes: 4096 });
+		expect((result as Response).status).toBe(413);
+		expect(sent).toBeLessThan(100);
+	});
+});
+
+describe('parseScoreGoalBody', () => {
+	it('stores the realm as its slug, whatever spelling was sent', () => {
+		const goal = (realm: string) =>
+			parseScoreGoalBody({ characterName: 'Testchar', realm, region: 'EU', targetScore: 3000 });
+		expect(goal('Tarren Mill')).toMatchObject({ realm: 'tarren-mill', region: 'eu' });
+		expect(goal('tarrenmill')).toMatchObject({ realm: 'tarren-mill' });
+		expect(goal('Chants éternels')).toMatchObject({ realm: 'chants-éternels' });
+	});
 });
 
 describe('parseRecentCharacterBody', () => {
@@ -58,6 +105,18 @@ describe('parseRecentCharacterBody', () => {
 
 	it('rejects non-string fields', () => {
 		expect(parseRecentCharacterBody({ characterName: 1, realm: 'r', region: 'us' })).toBeNull();
+	});
+
+	it('lowercases the region and refuses one outside us/eu/kr/tw', () => {
+		expect(
+			parseRecentCharacterBody({ characterName: 'Bob', realm: 'Stormrage', region: ' EU ' })
+		).toMatchObject({ region: 'eu' });
+		for (const region of ['cn', 'eu.example', 'xx']) {
+			expect(
+				parseRecentCharacterBody({ characterName: 'Bob', realm: 'Stormrage', region }),
+				region
+			).toBeNull();
+		}
 	});
 
 	it('rejects empty strings and overlong strings', () => {
@@ -152,6 +211,8 @@ describe('parseScoreGoalBody', () => {
 		expect(parseScoreGoalBody({ ...base, region: 'cn', targetScore: 3000 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: 0 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: 5001 })).toBeNull();
+		expect(parseScoreGoalBody({ ...base, targetScore: MAX_TARGET_SCORE })).not.toBeNull();
+		expect(parseScoreGoalBody({ ...base, targetScore: MAX_TARGET_SCORE + 1 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: 2500.5 })).toBeNull();
 		expect(parseScoreGoalBody({ ...base, targetScore: '3000' })).toBeNull();
 	});

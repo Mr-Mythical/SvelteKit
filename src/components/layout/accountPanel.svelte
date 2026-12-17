@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { signOut } from '@auth/sveltekit/client';
 	import Shield from '@lucide/svelte/icons/shield';
 	import Users from '@lucide/svelte/icons/users';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -11,12 +10,8 @@
 	import ScoreColor from '../scoreColor.svelte';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
-	import {
-		account,
-		accountChanged,
-		forgetAccount,
-		loadAccount
-	} from '$lib/account/accountStore.svelte';
+	import { account, accountChanged, loadAccount } from '$lib/account/accountStore.svelte';
+	import { signOutAndForget } from '$lib/account/signOut';
 
 	interface Props {
 		battletag: string;
@@ -38,6 +33,7 @@
 	const guilds = $derived(summary?.guilds.slice(0, MAX_GUILDS) ?? []);
 
 	let refreshing = $state(false);
+	let refreshFailed = $state(false);
 	let signingOut = $state(false);
 
 	onMount(() => {
@@ -47,12 +43,14 @@
 	/** Reads the roster from Battle.net again, for accounts with no characters yet. */
 	async function refreshRoster() {
 		refreshing = true;
+		refreshFailed = false;
 		try {
 			const response = await fetch('/api/my-wow-characters?refresh=1');
 			if (!response.ok) throw new Error(`roster refresh ${response.status}`);
 			accountChanged();
 			await loadAccount(true);
 		} catch (error) {
+			refreshFailed = true;
 			logClientError('accountPanel', 'roster refresh failed', error);
 		} finally {
 			refreshing = false;
@@ -62,8 +60,7 @@
 	async function handleSignOut() {
 		signingOut = true;
 		try {
-			forgetAccount();
-			await signOut();
+			await signOutAndForget();
 		} catch (error) {
 			logClientError('accountPanel', 'sign out failed', error);
 			signingOut = false;
@@ -135,7 +132,7 @@
 										><ScoreColor score={character.score}>{score(character.score)}</ScoreColor></span
 									>
 								{:else}
-									<span class="row-level">Lv {character.level}</span>
+									<span class="row-level">Level {character.level}</span>
 								{/if}
 							</a>
 						</li>
@@ -152,6 +149,9 @@
 					<RefreshCw size={13} aria-hidden="true" class={refreshing ? 'spin' : ''} />
 					{refreshing ? 'Loading from Battle.net…' : 'Load from Battle.net'}
 				</button>
+				{#if refreshFailed}
+					<p class="empty" role="alert">Battle.net didn't answer. Try again in a moment.</p>
+				{/if}
 			{/if}
 		</section>
 
@@ -348,7 +348,12 @@
 	.row:hover,
 	.row:focus-visible {
 		background: hsl(var(--secondary));
-		outline: none;
+	}
+
+	/* The tint alone is too faint to find, so keyboard focus gets the ring too. */
+	.row:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
 	}
 
 	.dot {
@@ -474,7 +479,11 @@
 	.foot-link:hover,
 	.foot-link:focus-visible {
 		background: hsl(var(--secondary));
-		outline: none;
+	}
+
+	.foot-link:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
 	}
 
 	.foot-link:disabled {

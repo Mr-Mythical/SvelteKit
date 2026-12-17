@@ -11,9 +11,10 @@
  * - a region before or after the rest, as "eu" or "(EU)".
  */
 import { parseTeamCode } from './savedTeam';
+import { REGIONS, isRegion, type Region } from './regions';
 
-export const SEARCH_REGIONS = ['us', 'eu', 'kr', 'tw'] as const;
-export type SearchRegion = (typeof SEARCH_REGIONS)[number];
+export const SEARCH_REGIONS = REGIONS;
+export type SearchRegion = Region;
 
 /** Longest query worth reading; links can be longer and are checked first. */
 export const SEARCH_MAX_LENGTH = 80;
@@ -99,7 +100,7 @@ export function isCharacterName(name: string): boolean {
 }
 
 export function isSearchRegion(value: unknown): value is SearchRegion {
-	return typeof value === 'string' && (SEARCH_REGIONS as readonly string[]).includes(value);
+	return isRegion(value);
 }
 
 export function buildRealmIndex(
@@ -240,11 +241,13 @@ export function parseSearch(
 	}
 
 	// "Thrall-TarrenMill" as the game copies it, or "thrall-tarren-mill". A guild
-	// slug like "pugs-anonymous" names no realm and stays whole.
+	// slug like "pugs-anonymous" names no realm here and goes on to the checks
+	// below, so "pugs-anonymous tarren mill" still finds the realm at the end.
 	const hyphen = tokens[0].indexOf('-');
 	if (hyphen > 0 && isCharacterName(tokens[0].slice(0, hyphen))) {
 		const realmText = [tokens[0].slice(hyphen + 1), ...tokens.slice(1)].join(' ');
-		return text(withRealm(whole, tokens[0].slice(0, hyphen), realmText, region, index, preferred));
+		const query = withRealm(whole, tokens[0].slice(0, hyphen), realmText, region, index, preferred);
+		if (query) return text(query);
 	}
 
 	// "Thrall Tarren Mill" or "Pugs Anonymous Tarren Mill": the longest run of
@@ -280,6 +283,55 @@ export function titleCase(name: string): string {
 		.replace(/(^|\s)(\p{L})/gu, (_, space: string, letter: string) => space + letter.toUpperCase());
 }
 
+/** Taiwan, Hong Kong and Macau play on the TW realms (as regionForVisitor in mythicWeek has it). */
+const TW_ZONES: ReadonlySet<string> = new Set([
+	'Asia/Taipei',
+	'Asia/Hong_Kong',
+	'Hongkong',
+	'Asia/Macau',
+	'Asia/Macao'
+]);
+
+/**
+ * Zones of the countries outside Europe and Africa whose players mostly use
+ * the EU realms: the EU_ELSEWHERE list in mythicWeek's regionForVisitor.
+ */
+const EU_ASIA_ZONES: ReadonlySet<string> = new Set([
+	// United Arab Emirates, Armenia, Azerbaijan, Bahrain
+	'Asia/Dubai',
+	'Asia/Yerevan',
+	'Asia/Baku',
+	'Asia/Bahrain',
+	// Cyprus
+	'Asia/Nicosia',
+	'Asia/Famagusta',
+	// Georgia, Israel, Iraq, Jordan, Kuwait
+	'Asia/Tbilisi',
+	'Asia/Jerusalem',
+	'Asia/Tel_Aviv',
+	'Israel',
+	'Asia/Baghdad',
+	'Asia/Amman',
+	'Asia/Kuwait',
+	// Kazakhstan
+	'Asia/Almaty',
+	'Asia/Qostanay',
+	'Asia/Aqtobe',
+	'Asia/Aqtau',
+	'Asia/Atyrau',
+	'Asia/Oral',
+	'Asia/Qyzylorda',
+	// Lebanon, Oman, Palestine, Qatar, Saudi Arabia, Turkey
+	'Asia/Beirut',
+	'Asia/Muscat',
+	'Asia/Gaza',
+	'Asia/Hebron',
+	'Asia/Qatar',
+	'Asia/Riyadh',
+	'Asia/Istanbul',
+	'Turkey'
+]);
+
 /**
  * The region a visitor most likely plays in, from their time zone. Oceanic
  * realms are in the US region. Null when the zone says nothing useful.
@@ -287,9 +339,10 @@ export function titleCase(name: string): string {
 export function regionForTimeZone(timeZone: string | undefined): SearchRegion | null {
 	if (!timeZone) return null;
 	if (timeZone === 'Asia/Seoul') return 'kr';
-	if (timeZone === 'Asia/Taipei') return 'tw';
+	if (TW_ZONES.has(timeZone)) return 'tw';
 	if (/^(Europe|Africa)\//.test(timeZone)) return 'eu';
-	if (/^Atlantic\/(Canary|Faroe|Madeira|Reykjavik)$/.test(timeZone)) return 'eu';
+	if (/^Atlantic\/(Azores|Canary|Faroe|Madeira|Reykjavik)$/.test(timeZone)) return 'eu';
+	if (EU_ASIA_ZONES.has(timeZone)) return 'eu';
 	if (/^(America|US|Canada|Pacific|Australia)\//.test(timeZone)) return 'us';
 	return null;
 }

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { invalidate } from '$app/navigation';
+import { signOut } from '@auth/sveltekit/client';
+import { recentCharacters } from '$lib/stores/recentCharacters';
+import { recentReports } from '$lib/stores/recentReports';
 import type { AccountCharacter, AccountSummary } from '$lib/account/types';
 import Page from '../+page.svelte';
 
@@ -118,6 +121,24 @@ describe('the account page, public profile', () => {
 		await waitFor(() => expect(invalidate).toHaveBeenCalledWith('app:account'));
 	});
 
+	it('says a public profile also goes into the addons, once a day', () => {
+		show(pageData(own()));
+		expect(
+			within(section()).getByText(
+				/The same ranking, up to 2,000 accounts with their scored characters, goes into the data of the Mr\. Mythical addons, updated once a day\./
+			)
+		).toBeInTheDocument();
+	});
+
+	it('says a private profile leaves the addons at their next update', () => {
+		show(pageData(own({ public: false })));
+		expect(
+			within(section()).getByText(
+				/The daily update of the Mr\. Mythical addons' data leaves you out from the next one on; copies players already downloaded keep the old data until they update\./
+			)
+		).toBeInTheDocument();
+	});
+
 	it('says a private profile is private and makes it public', async () => {
 		show(pageData(own({ public: false })));
 		expect(
@@ -160,9 +181,14 @@ describe('the account page, picking the main', () => {
 		expect(section().querySelector('.field-note')).toBeNull();
 	});
 
-	it('stores the character that is picked', async () => {
+	const saveButton = () => within(section()).queryByRole('button', { name: /Save main|Saving/ });
+
+	it('stores the character that is picked when it is saved', async () => {
 		show(pageData(own()));
+		expect(saveButton()).toBeNull();
 		await fireEvent.change(picker(), { target: { value: key('Jaina') } });
+		expect(posted('/api/account/main')).toEqual([]);
+		await fireEvent.click(saveButton()!);
 		expect(posted('/api/account/main')).toEqual([{ character: key('Jaina') }]);
 		await waitFor(() => expect(invalidate).toHaveBeenCalledWith('app:account'));
 	});
@@ -170,7 +196,68 @@ describe('the account page, picking the main', () => {
 	it('goes back to the highest score', async () => {
 		show(pageData(own()));
 		await fireEvent.change(picker(), { target: { value: '' } });
+		await fireEvent.click(saveButton()!);
 		expect(posted('/api/account/main')).toEqual([{ character: null }]);
+	});
+
+	it('saves nothing while the keyboard steps through the list, and never locks it', async () => {
+		show(pageData(own()));
+		// Arrow keys on a closed list fire a change at every step.
+		for (const name of ['Jaina', 'Valeera', 'Jaina']) {
+			await fireEvent.change(picker(), { target: { value: key(name) } });
+			expect(picker()).not.toBeDisabled();
+		}
+		expect(fetch).not.toHaveBeenCalled();
+		// Back on the saved main, there is nothing to save.
+		await fireEvent.change(picker(), { target: { value: key('Thrall') } });
+		expect(saveButton()).toBeNull();
+	});
+
+	it('keeps the keyboard on the list while it saves and after', async () => {
+		let answer: (response: Response) => void = () => {};
+		vi.mocked(fetch).mockImplementation(
+			() => new Promise<Response>((resolve) => (answer = resolve))
+		);
+		show(pageData(own()));
+		await fireEvent.change(picker(), { target: { value: key('Jaina') } });
+		const button = saveButton()!;
+		button.focus();
+		await fireEvent.click(button);
+
+		// Saving: the button says so and keeps the focus, and the list stays usable.
+		expect(button).toHaveTextContent('Saving…');
+		expect(button).not.toBeDisabled();
+		expect(button).toHaveAttribute('aria-disabled', 'true');
+		expect(document.activeElement).toBe(button);
+		expect(picker()).not.toBeDisabled();
+		expect(section().querySelector('[aria-busy="true"]')).not.toBeNull();
+		// A second press while it saves sends nothing more.
+		await fireEvent.click(button);
+		expect(posted('/api/account/main')).toHaveLength(1);
+
+		answer(Response.json({}));
+		await waitFor(() => expect(saveButton()).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(picker()));
+	});
+
+	it('leaves the focus where the visitor moved it while the main saved', async () => {
+		let answer: (response: Response) => void = () => {};
+		vi.mocked(fetch).mockImplementation(
+			() => new Promise<Response>((resolve) => (answer = resolve))
+		);
+		show(pageData(own()));
+		await fireEvent.change(picker(), { target: { value: key('Jaina') } });
+		const button = saveButton()!;
+		button.focus();
+		await fireEvent.click(button);
+
+		// While it saves, the visitor tabs on to the visibility button.
+		const elsewhere = within(section()).getByRole('button', { name: /private/i });
+		elsewhere.focus();
+		answer(Response.json({}));
+		await waitFor(() => expect(saveButton()).toBeNull());
+		await waitFor(() => expect(invalidate).toHaveBeenCalledWith('app:account'));
+		expect(document.activeElement).toBe(elsewhere);
 	});
 
 	it('names the main that stands in until one is picked', () => {
@@ -206,11 +293,16 @@ describe('the account page, picking the main', () => {
 		show(pageData(own()));
 
 		await fireEvent.change(picker(), { target: { value: key('Jaina') } });
+		await fireEvent.click(saveButton()!);
 
 		expect(await within(section()).findByRole('alert')).toHaveTextContent(
 			"Your main couldn't be changed. Try again in a moment."
 		);
 		expect(invalidate).not.toHaveBeenCalled();
+		// The pick is not shown as saved: it waits next to the button, to try again.
+		expect(picker().value).toBe(key('Jaina'));
+		expect(saveButton()).toHaveTextContent('Save main');
+		expect(within(section()).queryByText(/Thrall stands in|Jaina's page is hidden/)).toBeNull();
 	});
 
 	it('has nothing to pick, and says why, without a character others can see', () => {
@@ -228,6 +320,14 @@ describe('the account page, picking the main', () => {
 });
 
 describe('the account page, without a profile to show', () => {
+	it('says the whole account did not load', () => {
+		show({ ...pageData(null), account: null, loadFailed: true });
+		expect(screen.getByRole('alert')).toHaveTextContent(
+			"Your account didn't load. Reload the page to try again."
+		);
+		expect(screen.queryByRole('heading', { name: 'Characters' })).toBeNull();
+	});
+
 	it('has no such section when the profile did not load, or signed out', () => {
 		const shown = show(pageData(null));
 		expect(screen.queryByRole('heading', { name: 'Public profile' })).toBeNull();
@@ -245,5 +345,26 @@ describe('the account page, without a profile to show', () => {
 				/Signing in also puts the gradient of your account on your characters' pages, with your main character as your public profile\. You can make it private here\./
 			)
 		).toBeInTheDocument();
+	});
+});
+
+describe('the account page, signing out', () => {
+	it('shows the BattleTag from the session name', () => {
+		show(pageData(own()));
+		const tag = document.querySelector('.tag-number');
+		expect(tag).toHaveTextContent('#1234');
+		expect(tag?.parentElement).toHaveTextContent('Thrall#1234');
+	});
+
+	it('clears both recent lists, offline copies included, like the menu does', async () => {
+		const clearCharacters = vi.spyOn(recentCharacters, 'clear');
+		const clearReports = vi.spyOn(recentReports, 'clear');
+		show(pageData(own()));
+
+		await fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+
+		expect(clearCharacters).toHaveBeenCalledTimes(1);
+		expect(clearReports).toHaveBeenCalledTimes(1);
+		expect(signOut).toHaveBeenCalledWith({ redirectTo: '/' });
 	});
 });

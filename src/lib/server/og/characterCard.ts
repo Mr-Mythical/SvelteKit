@@ -31,15 +31,31 @@ export interface CardFacts {
 	next: { dungeon: string; level: number; gain: number } | null;
 }
 
+/** The size the meta line is drawn at; see renderCharacterCard. */
+const META_SIZE = 30;
+
+/**
+ * The guild as the meta line shows it, or '' when the card's fonts can't
+ * draw its name (a Korean or Chinese guild would come out as a blank gap).
+ */
+function guildPart(name: string | undefined): string {
+	if (!name) return '';
+	const text = `<${name}>`;
+	return layoutText(text, fontStacks().regular, META_SIZE).complete ? text : '';
+}
+
 export function cardFacts(profile: CharacterProfile, scoreTiers?: ScoreTiers | null): CardFacts {
 	const { armory, score, runs, hasMythicPlus, ranks } = profile.data;
 	const region = profile.key.region.toUpperCase();
 	const spec = [armory.activeSpec, armory.characterClass].filter(Boolean).join(' ');
 	const meta = [
 		spec,
-		armory.guild ? `<${armory.guild.name}>` : '',
+		guildPart(armory.guild?.name),
 		armory.equippedItemLevel ? `${armory.equippedItemLevel} item level` : ''
 	].filter(Boolean);
+	// The card shows whole points: a gain under half a point would read "+0"
+	// or "-0", so it is left off.
+	const weekGain = profile.week ? Math.round(profile.week.gain) : 0;
 
 	let next: CardFacts['next'] = null;
 	if (hasMythicPlus) {
@@ -69,7 +85,8 @@ export function cardFacts(profile: CharacterProfile, scoreTiers?: ScoreTiers | n
 		classColor: getClassColor(armory.characterClass, '#fffaf5'),
 		score: hasMythicPlus ? score : null,
 		scoreColor: hasMythicPlus ? scoreColor(scoreTiers, score) : null,
-		weekGain: profile.week && profile.week.gain !== 0 ? profile.week.gain : null,
+		// Math.round(-0.3) is -0, which also counts as no gain here.
+		weekGain: weekGain !== 0 ? weekGain : null,
 		rank,
 		next
 	};
@@ -91,7 +108,7 @@ export async function renderCharacterCard(facts: CardFacts): Promise<Uint8Array>
 
 	layoutText(facts.eyebrow.toUpperCase(), bold, 24, 3).draw(canvas, PAD, 116, accent);
 	fitText(facts.name, display, 112, 64, contentWidth).run.draw(canvas, PAD, 220, classInk);
-	truncateText(facts.meta, regular, 30, contentWidth).draw(canvas, PAD, 274, muted);
+	truncateText(facts.meta, regular, META_SIZE, contentWidth).draw(canvas, PAD, 274, muted);
 
 	canvas.fillRect(PAD, 314, contentWidth, 2, rule);
 

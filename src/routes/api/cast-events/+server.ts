@@ -6,16 +6,23 @@ import { handleWclFightRequest } from '$lib/server/wclGraphQL';
 const HEALER_SPECS = '"Holy", "Restoration", "Preservation", "Discipline", "Mistweaver"';
 
 function collectHealerAbilityIds(): number[] {
-	return Object.values(classSpecAbilities)
-		.flatMap((classSpecs) =>
-			Object.values(classSpecs).flatMap((spec) =>
-				(spec.Major as { name: string; id: number }[])
-					.concat(spec.Minor as { name: string; id: number }[])
-					.map((ability) => ability.id)
-			)
+	return Object.values(classSpecAbilities).flatMap((classSpecs) =>
+		Object.values(classSpecs).flatMap((spec) =>
+			[...spec.Major, ...spec.Minor].map((ability) => ability.id)
 		)
-		.filter((id): id is number => id !== undefined && id !== null);
+	);
 }
+
+/**
+ * The Warcraft Logs filter for healer cooldown casts. The ability list is
+ * static, so it is built once when the module loads, not on every request.
+ */
+const HEALER_FILTER = (() => {
+	const ids = collectHealerAbilityIds();
+	return ids.length > 0
+		? `ability.id IN (${ids.join(', ')}) AND source.spec IN (${HEALER_SPECS})`
+		: '';
+})();
 
 const QUERY = `
 	query ResourcesBySource($code: String!, $fightID: Int!, $start: Float!, $end: Float!, $filter: String!) {
@@ -40,25 +47,28 @@ const QUERY = `
 interface CastEventsData {
 	reportData: {
 		report: {
-			events: { data: Array<{ type: string } & Record<string, unknown>> };
-		};
-	};
+			events: { data: Array<{ type: string } & Record<string, unknown>> } | null;
+		} | null;
+	} | null;
 }
 
-export const POST: RequestHandler = ({ request }) => {
-	const abilityIDs = collectHealerAbilityIds();
-	const filter =
-		abilityIDs.length > 0
-			? `ability.id IN (${abilityIDs.join(', ')}) AND source.spec IN (${HEALER_SPECS})`
-			: '';
-
+/**
+ * POST /api/cast-events  { fightID, code, startTime, endTime }
+ *
+ * Healer cooldown casts in one fight. A report Warcraft Logs does not return
+ * (a mistyped or private code) answers an empty list, as boss-events does,
+ * rather than failing on a null report.
+ */
+export const POST: RequestHandler = async ({ request, platform }) => {
+	// handleWclFightRequest answers crawlers and scripts 403 itself.
 	return handleWclFightRequest<CastEventsData, { castEvents: CastEvent[] }>(request, {
 		query: QUERY,
 		operation: 'api/cast-events',
 		fetchErrorMessage: 'Failed to fetch cast events from API.',
-		extraVariables: () => ({ filter }),
+		platform,
+		extraVariables: () => ({ filter: HEALER_FILTER }),
 		transform: (data) => ({
-			castEvents: data.reportData.report.events.data.filter(
+			castEvents: (data.reportData?.report?.events?.data ?? []).filter(
 				(event) => event.type === 'cast'
 			) as unknown as CastEvent[]
 		})

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const DB = { connection: 'one' };
 const guildsDb = vi.hoisted(() => ({
 	GUILD_MIN_LEVEL: 90,
+	getGuild: vi.fn(),
 	getGuildMemberRows: vi.fn(),
 	touchGuild: vi.fn()
 }));
@@ -25,7 +26,7 @@ const service = vi.hoisted(() => {
 });
 const players = vi.hoisted(() => ({ loadGuildPlayers: vi.fn() }));
 const badges = vi.hoisted(() => ({ supporterBadges: vi.fn() }));
-const logger = vi.hoisted(() => ({ logServerError: vi.fn() }));
+const logger = vi.hoisted(() => ({ logServerError: vi.fn(), logServerWarn: vi.fn() }));
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$lib/db/guilds', () => guildsDb);
@@ -78,20 +79,22 @@ function call(session: unknown = null, userAgent: string | null = BROWSER) {
 	} as unknown as Event) as Promise<Record<string, unknown>>;
 }
 
+/** The stored guild: roster read an hour ago, last opened two hours ago. */
+const storedRow = (changes: Record<string, unknown> = {}) => ({
+	name: 'Pugs Anonymous',
+	realmName: 'Tarren Mill',
+	faction: 'HORDE',
+	firstSeenAt: now,
+	rosterAt: new Date(now.getTime() - 60 * 60 * 1000),
+	lastViewedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+	...changes
+});
+
 beforeEach(() => {
 	vi.clearAllMocks();
-	service.loadGuild.mockResolvedValue({
-		kind: 'ok',
-		stale: false,
-		guild: {
-			name: 'Pugs Anonymous',
-			realmName: 'Tarren Mill',
-			faction: 'HORDE',
-			firstSeenAt: now,
-			rosterAt: new Date(now.getTime() - 60 * 60 * 1000),
-			lastViewedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000)
-		}
-	});
+	service.loadGuild.mockResolvedValue({ kind: 'ok', stale: false, guild: storedRow() });
+	guildsDb.getGuild.mockResolvedValue(storedRow());
+	guildsDb.touchGuild.mockResolvedValue(undefined);
 	guildsDb.getGuildMemberRows.mockResolvedValue([
 		member('thrall', 'Thrall'),
 		member('ünï', 'Ünï'),
@@ -149,9 +152,29 @@ describe('the guild page, loading its players', () => {
 		expect([...roster]).toEqual(['eu:tarren-mill:thrall']);
 	});
 
-	it('fails as before when the members cannot be read', async () => {
+	it('answers 503 with an error code when the members cannot be read', async () => {
 		guildsDb.getGuildMemberRows.mockRejectedValueOnce(new Error('down'));
-		await expect(call()).rejects.toThrow('down');
+		await expect(call()).rejects.toMatchObject({
+			status: 503,
+			body: { message: expect.stringContaining('(error E1)') }
+		});
+		expect(logger.logServerError).toHaveBeenCalledWith(
+			'guild',
+			'members read failed',
+			expect.any(Error)
+		);
+	});
+
+	it('answers 503 too when the members fail on the read after a roster fetch', async () => {
+		service.loadGuild.mockImplementationOnce(async (_key: unknown, opts: { now: Date }) => ({
+			kind: 'ok',
+			stale: false,
+			guild: storedRow({ rosterAt: opts.now })
+		}));
+		guildsDb.getGuildMemberRows
+			.mockResolvedValueOnce([member('thrall', 'Thrall')])
+			.mockRejectedValueOnce(new Error('down'));
+		await expect(call()).rejects.toMatchObject({ status: 503 });
 	});
 
 	it('says who is looking, so their own row can be marked', async () => {
@@ -222,5 +245,46 @@ describe('the guild page, counting a view', () => {
 		// The crawler still gets the whole page.
 		expect((data.view as { leaderboard: unknown[] }).leaderboard).toHaveLength(2);
 		expect(data.players).toEqual([PLAYER]);
+	});
+
+	it('shows the page when the view cannot be recorded', async () => {
+		guildsDb.touchGuild.mockRejectedValueOnce(new Error('lock timeout'));
+		const data = await call();
+		expect((data.view as { leaderboard: unknown[] }).leaderboard).toHaveLength(2);
+		expect(logger.logServerWarn).toHaveBeenCalledWith('guild', 'view mark failed', 'E1');
+	});
+});
+
+describe('the guild page, for a crawler', () => {
+	it('serves the stored guild however old, without asking Battle.net', async () => {
+		guildsDb.getGuild.mockResolvedValue(
+			storedRow({ rosterAt: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) })
+		);
+		const data = await call(null, CRAWLER);
+		expect(service.loadGuild).not.toHaveBeenCalled();
+		expect(guildsDb.getGuild).toHaveBeenCalledWith(key, DB);
+		// It was not asked, so the page does not say Battle.net failed to answer.
+		expect(data.stale).toBe(false);
+		expect((data.view as { leaderboard: unknown[] }).leaderboard).toHaveLength(2);
+	});
+
+	it('answers 404 for a guild that is not stored', async () => {
+		guildsDb.getGuild.mockResolvedValue(null);
+		await expect(call(null, CRAWLER)).rejects.toMatchObject({ status: 404 });
+		expect(service.loadGuild).not.toHaveBeenCalled();
+	});
+
+	it('treats a request that does not say what sent it the same way', async () => {
+		await call(null, null);
+		expect(service.loadGuild).not.toHaveBeenCalled();
+		expect(guildsDb.getGuild).toHaveBeenCalledTimes(1);
+	});
+
+	it('answers 500 with an error code when the stored guild cannot be read', async () => {
+		guildsDb.getGuild.mockRejectedValue(new Error('down'));
+		await expect(call(null, CRAWLER)).rejects.toMatchObject({
+			status: 500,
+			body: { message: expect.stringContaining('(error E1)') }
+		});
 	});
 });

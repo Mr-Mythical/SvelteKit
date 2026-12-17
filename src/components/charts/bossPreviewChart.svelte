@@ -11,49 +11,38 @@
 	} from 'chart.js';
 	import type { ChartData, ChartOptions } from 'chart.js';
 	import { logClientError } from '$lib/clientLog';
-	import { RaidDifficulty, type AveragePoint, type ChartDifficulty } from '$lib/raidDifficulty';
+	import { chartAnimation } from '$lib/ui/reducedMotion';
+	import { RaidDifficulty, type ChartDifficulty } from '$lib/raidDifficulty';
+	import {
+		keepSampledPoints,
+		loadDamageAverage,
+		type DamageAverageRecord
+	} from '$lib/raid/chartDataCache';
+	import { bosses, hasSplitGuides } from '$lib/types/bossData';
 
 	interface Props {
 		bossId: number;
-		/** Highlight this difficulty; both Heroic and Mythic series still load. */
+		/** Highlight this difficulty; every difficulty the boss has still loads. */
 		difficulty?: ChartDifficulty | number;
+		/**
+		 * The difficulties to load. Left out, a boss with only a Mythic guide
+		 * (the Season 1 bosses, whose logs are Mythic only) loads Mythic alone,
+		 * and any other boss loads Heroic and Mythic.
+		 */
+		difficulties?: readonly ChartDifficulty[];
 	}
 
-	let { bossId, difficulty = 'heroic' }: Props = $props();
+	let { bossId, difficulty = 'heroic', difficulties }: Props = $props();
 	let emphasized = $derived(RaidDifficulty.resolve(difficulty).name);
+	let loaded = $derived(difficulties ?? difficultiesFor(bossId));
 
-	function getCache<T>(key: string): T | null {
-		try {
-			const raw = localStorage.getItem(key);
-			if (!raw) return null;
-			const parsed = JSON.parse(raw);
-			if (!parsed || typeof parsed !== 'object') return null;
-			const { ts, ttl, value } = parsed as { ts: number; ttl: number; value: T };
-			if (!ts || !ttl) return null;
-			const now = Date.now();
-			if (now - ts > ttl) {
-				localStorage.removeItem(key);
-				return null;
-			}
-			return value as T;
-		} catch {
-			return null;
-		}
-	}
-
-	function setCache<T>(key: string, value: T, ttlMs: number): void {
-		try {
-			localStorage.setItem(key, JSON.stringify({ ts: Date.now(), ttl: ttlMs, value }));
-		} catch {
-			// ignore storage errors
-		}
-	}
-
-	interface AverageRecord extends AveragePoint {
-		std: number;
-		n: number;
-		ci: number;
-		encounter_id: number;
+	/**
+	 * Each series is its own function call and database read, so a boss with
+	 * no Heroic data does not ask for it.
+	 */
+	function difficultiesFor(id: number): readonly ChartDifficulty[] {
+		const boss = bosses.find((candidate) => candidate.id === id);
+		return boss && !hasSplitGuides(boss) ? ['mythic'] : RaidDifficulty.covered;
 	}
 
 	let chartData: ChartData<'line', number[], string> | null = $state(null);
@@ -65,6 +54,9 @@
 	const options: ChartOptions<'line'> = {
 		responsive: true,
 		maintainAspectRatio: false,
+		// Chart.js animates the canvas itself, which the site's reduced-motion
+		// CSS cannot reach.
+		animation: chartAnimation(),
 		scales: {
 			x: {
 				display: false
@@ -95,43 +87,47 @@
 		}
 	};
 
-	async function loadSeries(id: number, diff: ChartDifficulty): Promise<AverageRecord[]> {
-		const diffId = RaidDifficulty.id(diff);
-		const cacheKey = `damage-average:${id}:${diffId}`;
-		const cached = getCache<AverageRecord[]>(cacheKey);
-		if (cached) return cached;
-		const response = await fetch(`/api/damage-average?${RaidDifficulty.query(id, diff)}`);
-		if (!response?.ok) throw new Error('Failed to fetch data');
-		const data = (await response.json()) as AverageRecord[];
-		if (!Array.isArray(data)) return [];
-		setCache(cacheKey, data, 7 * 24 * 60 * 60 * 1000);
-		return data;
+	/**
+	 * Reads through the cache shared with the boss page and the log page: an
+	 * empty answer (a boss with no kills yet) is not stored, so the full chart
+	 * is not left empty once kills arrive.
+	 */
+	async function loadSeries(id: number, diff: ChartDifficulty): Promise<DamageAverageRecord[]> {
+		return keepSampledPoints(await loadDamageAverage(id, diff));
 	}
 
-	async function loadChart(id: number, primary: ChartDifficulty) {
+	async function loadChart(
+		id: number,
+		primary: ChartDifficulty,
+		wanted: readonly ChartDifficulty[]
+	) {
 		loading = true;
 		chartData = null;
+		const isCurrent = () =>
+			id === bossId && primary === emphasized && wanted.join() === loaded.join();
 		try {
-			const loaded = await Promise.all(
-				RaidDifficulty.covered.map(async (diff) => {
+			const results = await Promise.all(
+				wanted.map(async (diff) => {
 					try {
 						return [diff, await loadSeries(id, diff)] as const;
 					} catch (err) {
 						logClientError('bossPreviewChart', `failed to load ${diff} preview series`, err);
-						return [diff, [] as AverageRecord[]] as const;
+						return [diff, [] as DamageAverageRecord[]] as const;
 					}
 				})
 			);
 
-			if (id !== bossId || primary !== emphasized) return;
+			if (!isCurrent()) return;
 
-			const series = Object.fromEntries(loaded) as Record<ChartDifficulty, AverageRecord[]>;
+			const series = Object.fromEntries(results) as Partial<
+				Record<ChartDifficulty, DamageAverageRecord[]>
+			>;
 			const aligned = RaidDifficulty.alignAverages(series);
 			if (aligned.labels.length === 0) return;
 
 			chartData = {
 				labels: aligned.labels,
-				datasets: RaidDifficulty.covered.map((diff) => {
+				datasets: wanted.map((diff) => {
 					const style = RaidDifficulty.seriesStyle(diff);
 					return {
 						label: RaidDifficulty.label(diff),
@@ -139,7 +135,8 @@
 						borderColor: style.borderColor,
 						backgroundColor: style.backgroundColor,
 						borderDash: style.borderDash,
-						borderWidth: diff === primary ? 2 : 1.5,
+						// A lone line is drawn at full weight; there is nothing to set it against.
+						borderWidth: diff === primary || wanted.length === 1 ? 2 : 1.5,
 						fill: false,
 						spanGaps: true
 					};
@@ -148,24 +145,32 @@
 		} catch (err) {
 			logClientError('bossPreviewChart', 'failed to load preview chart', err);
 		} finally {
-			if (id === bossId && primary === emphasized) loading = false;
+			if (isCurrent()) loading = false;
 		}
 	}
 
 	$effect(() => {
-		void loadChart(bossId, emphasized);
+		void loadChart(bossId, emphasized, loaded);
 	});
 </script>
 
-{#if loading}
-	<div class="flex h-full w-full items-center justify-center">
-		<div
-			class="border-primary h-4 w-4 animate-spin rounded-full border-2 border-t-transparent"
-		></div>
-	</div>
-{:else if chartData}
-	<div class="h-full w-full">
-		<p class="sr-only">Heroic (solid) and Mythic (dashed) average damage taken</p>
+<!--
+	Every caller shows the preview as decoration next to the boss name (inside
+	the boss link on /raid), so it is hidden from screen readers here rather
+	than adding chart text to each link's name.
+-->
+<div class="h-full w-full" aria-hidden="true">
+	{#if loading}
+		<div class="flex h-full w-full items-center justify-center">
+			<div
+				class="border-primary h-4 w-4 animate-spin rounded-full border-2 border-t-transparent"
+			></div>
+		</div>
+	{:else if chartData}
 		<Chart type="line" data={chartData} {options} />
-	</div>
-{/if}
+	{:else}
+		<div class="text-muted-foreground flex h-full w-full items-center justify-center text-xs">
+			No data yet
+		</div>
+	{/if}
+</div>

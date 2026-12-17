@@ -4,7 +4,7 @@
  * `isGearLinkUsableForPlayer` so Season/Bags don't score plate for priests, etc.
  */
 
-import type { ItemDbEntry, ItemDbJson } from './itemDb';
+import { PRIMARY_MOD_STATS, type ItemDbEntry, type ItemDbJson } from './itemDb';
 import type { GearPiece } from './types';
 import { annotateTierFields, isOtherClassTierPiece } from './tier';
 import {
@@ -313,15 +313,6 @@ const SPEC_PRIMARY_STAT: Record<string, PrimaryStatKind> = {
 const ITEM_CLASS_WEAPON = 2;
 const ITEM_CLASS_ARMOR = 4;
 
-/** WoW item mod IDs for primary stats (and hybrids). */
-const MOD_AGILITY = 3;
-const MOD_STRENGTH = 4;
-const MOD_INTELLECT = 5;
-const MOD_AGI_STR_INT = 71;
-const MOD_AGI_STR = 72;
-const MOD_AGI_INT = 73;
-const MOD_STR_INT = 74;
-
 export type { ClassSpecParts };
 
 export function parseClassSpec(profileKey: string): ClassSpecParts | null {
@@ -338,36 +329,7 @@ export function primaryTotalsFromEntry(entry: ItemDbEntry): PrimaryStatTotals {
 	const totals: PrimaryStatTotals = { strength: 0, agility: 0, intellect: 0 };
 	for (const [mod, alloc] of entry.stats) {
 		if (alloc <= 0) continue;
-		switch (mod) {
-			case MOD_STRENGTH:
-				totals.strength += alloc;
-				break;
-			case MOD_AGILITY:
-				totals.agility += alloc;
-				break;
-			case MOD_INTELLECT:
-				totals.intellect += alloc;
-				break;
-			case MOD_AGI_STR_INT:
-				totals.strength += alloc;
-				totals.agility += alloc;
-				totals.intellect += alloc;
-				break;
-			case MOD_AGI_STR:
-				totals.strength += alloc;
-				totals.agility += alloc;
-				break;
-			case MOD_AGI_INT:
-				totals.agility += alloc;
-				totals.intellect += alloc;
-				break;
-			case MOD_STR_INT:
-				totals.strength += alloc;
-				totals.intellect += alloc;
-				break;
-			default:
-				break;
-		}
+		for (const kind of PRIMARY_MOD_STATS[mod] ?? []) totals[kind] += alloc;
 	}
 	return totals;
 }
@@ -398,22 +360,12 @@ export function annotatePiecesFromItemDb(
 	return pieces.map((p) => annotatePieceFromItemDb(p, db));
 }
 
-function primaryTotalsHaveWrongStat(totals: PrimaryStatTotals, wanted: PrimaryStatKind): boolean {
-	const wantedAmount = totals[wanted] ?? 0;
-	let hasWrong = false;
-	for (const kind of ['strength', 'agility', 'intellect'] as const) {
-		if (kind !== wanted && (totals[kind] ?? 0) > 0) {
-			hasWrong = true;
-			break;
-		}
-	}
-	if (hasWrong && wantedAmount <= 0) return true;
-	return hasWrong;
-}
-
 /**
  * Addon `itemHasUsablePrimaryStat` (without live C_Item fallback).
  * Unknown totals → allow (rings/cloaks often have no primary).
+ * An item counts as usable when it gives the spec's primary at all, weapons
+ * included: an Agility/Intellect warglaive is a Vengeance weapon even though it
+ * also carries Intellect.
  */
 export function itemHasUsablePrimaryStat(info: GearUsabilityInfo, profileKey: string): boolean {
 	const wanted = primaryStatForProfile(profileKey);
@@ -425,11 +377,7 @@ export function itemHasUsablePrimaryStat(info: GearUsabilityInfo, profileKey: st
 	const totalPrimary = totals.strength + totals.agility + totals.intellect;
 	if (totalPrimary <= 0) return true;
 
-	if (primaryTotalsHaveWrongStat(totals, wanted)) {
-		if (info.itemClass === ITEM_CLASS_WEAPON) return false;
-		if ((totals[wanted] ?? 0) <= 0) return false;
-	}
-	return true;
+	return (totals[wanted] ?? 0) > 0;
 }
 
 export function isArmorCandidateAllowedForClass(
@@ -605,9 +553,6 @@ export function isGearUsableForProfile(info: GearUsabilityInfo, profileKey: stri
 		const equipLoc = info.equipLoc;
 		if (is2HEquipLoc(equipLoc)) {
 			if (!loadout.twoHanded) return false;
-			if (isTitansGripSpec(profileKey)) {
-				return isItemAllowedForMainHand(classToken, info.itemClass, info.itemSubclass, equipLoc);
-			}
 			return isItemAllowedForMainHand(classToken, info.itemClass, info.itemSubclass, equipLoc);
 		}
 		if (isRangedEquipLoc(equipLoc)) {

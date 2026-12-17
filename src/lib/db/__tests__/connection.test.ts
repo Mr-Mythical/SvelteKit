@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const request = vi.hoisted(() => ({ current: null as { locals: object } | null }));
 const opened = vi.hoisted(() => [] as Array<{ url: string; max: number }>);
+const options = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
 vi.mock('$app/environment', () => ({ building: false }));
 vi.mock('$app/server', () => ({
@@ -12,9 +13,10 @@ vi.mock('$app/server', () => ({
 }));
 vi.mock('$env/dynamic/private', () => ({ env: { DATABASE_USER_URL: 'postgres://db' } }));
 vi.mock('postgres', () => ({
-	default: (url: string, options: { max: number }) => {
-		const client = { url, max: options.max };
+	default: (url: string, given: { max: number }) => {
+		const client = { url, max: given.max };
 		opened.push(client);
+		options.push(given);
 		return client;
 	}
 }));
@@ -63,5 +65,12 @@ describe('the database client', () => {
 			{ url: 'postgres://db', max: 1 },
 			{ url: 'postgres://db', max: 1 }
 		]);
+	});
+});
+
+describe('the client options', () => {
+	it('prepare no statements and skip the type lookup on connect', () => {
+		createDrizzlePostgres({ label: 'user' });
+		expect(options.at(-1)).toMatchObject({ prepare: false, fetch_types: false });
 	});
 });

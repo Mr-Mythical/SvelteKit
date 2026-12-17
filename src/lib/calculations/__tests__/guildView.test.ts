@@ -45,6 +45,20 @@ describe('guild keys', () => {
 			`/guild/eu/draenor/${encodeURIComponent('écho')}`
 		);
 	});
+
+	it('accepts the EU realms whose slugs keep their accents', () => {
+		expect(guildKeyFrom('eu', 'Chants éternels', 'Velvet Lanterns')).toEqual({
+			region: 'eu',
+			realm: 'chants-éternels',
+			slug: 'velvet-lanterns'
+		});
+		expect(guildKeyFrom('eu', 'festung-der-stürme', 'stormwatch')?.realm).toBe(
+			'festung-der-stürme'
+		);
+		expect(guildKeyFrom('eu', 'Chants e\u0301ternels', 'Velvet Lanterns')?.realm).toBe(
+			'chants-éternels'
+		);
+	});
 });
 
 describe('buildGuildView', () => {
@@ -106,6 +120,30 @@ describe('buildGuildView', () => {
 			['Thrall', null],
 			['Sylvanas', hoursAgo(70)]
 		]);
+	});
+
+	it('leaves out gains that would show as +0', () => {
+		const small = buildGuildView(
+			'eu',
+			[
+				member('Mossbeard', {
+					score: 2400.4,
+					lookedUpAt: hoursAgo(1),
+					attemptedAt: hoursAgo(1),
+					week: { baselineScore: 2400, baselineAt: reset, endScore: 2400.4 }
+				}),
+				member('Fernwhistle', {
+					score: 2300.5,
+					lookedUpAt: hoursAgo(1),
+					attemptedAt: hoursAgo(1),
+					week: { baselineScore: 2300, baselineAt: reset, endScore: 2300.5 }
+				})
+			],
+			opts
+		);
+		expect(small.leaderboard.find((e) => e.displayName === 'Mossbeard')?.weekGain).toBeNull();
+		// 0.5 shows as +1, so it counts.
+		expect(small.gainers.map((g) => [g.displayName, g.weekGain])).toEqual([['Fernwhistle', 0.5]]);
 	});
 
 	it('treats a lookup from before the reset as out of date', () => {

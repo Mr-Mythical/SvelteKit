@@ -105,7 +105,10 @@
 
 	<p class="note">
 		The first visit loads the roster from Battle.net and then each member's score, a few at a time,
-		so a large guild takes a minute to fill in. Weekly gains count from the first visit.
+		so a large guild takes a minute to fill in. Weekly gains count from the weekly reset, using the
+		time Battle.net records for each key. A member who had already improved a best key that week
+		before they were first checked here counts from that first check, so a guild looked up mid-week
+		can show small gains until the next reset.
 	</p>
 
 	<p class="browse">

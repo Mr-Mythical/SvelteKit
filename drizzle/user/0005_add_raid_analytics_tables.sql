@@ -1,5 +1,17 @@
 -- Raid analytics tables merged from RaidData into the unified user database.
 -- Matches WebsiteDataCollection/database_schema.sql (live cloud aggregates).
+--
+-- The names below are the ones the live database has, and other projects
+-- (WebsiteDataCollection) may use them, so they are not renamed here. Two kinds
+-- differ from src/lib/db/schema.ts and the drizzle-kit snapshots, which were
+-- written after this file and have no 0004 or 0005 snapshot to compare with:
+--   damage_averages / death_hotspots uniqueness: here UNIQUE constraints named
+--     *_encounter_id_difficulty_time_seconds_key; there unique indexes named
+--     *_encounter_diff_time_uidx.
+--   encounter_id foreign keys of the six tables: here *_encounter_id_fkey;
+--     there *_encounter_id_encounters_encounter_id_fk.
+-- schema.ts now names them as this file does, and 0021 brought the snapshot in
+-- line (it runs nothing), so `db:push` and generated migrations see these names.
 
 CREATE TABLE IF NOT EXISTS "encounters" (
 	"encounter_id" integer PRIMARY KEY NOT NULL,

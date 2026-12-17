@@ -94,6 +94,12 @@ describe('the account gradient on a character page', () => {
 		expect(screen.queryByRole('link', { name: 'Thrall' })).toBeNull();
 	});
 
+	it('says both for an account with two characters', () => {
+		show(account({ scores: [3250, 2900], characters: 2 }));
+		expect(strip()).toHaveTextContent('from both max-level characters on this account');
+		expect(strip()).not.toHaveTextContent('all 2');
+	});
+
 	it('has no word about a main for an account with one character', () => {
 		show(account({ scores: [3250], characters: 1, isMain: true }), THRALL);
 		expect(strip()).toHaveTextContent('from the only max-level character on this account');
@@ -130,6 +136,20 @@ describe('the account gradient on a character page', () => {
 			`${window.location.origin}/character/eu/tarren-mill/jaina?gradient`
 		);
 		expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
+	});
+
+	it('announces the copy in a status region that was on the page before it', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		show(account({ owner: true }));
+		const status = (strip() as HTMLElement).querySelector('[aria-live="polite"]') as HTMLElement;
+		expect(status).toHaveAttribute('role', 'status');
+		expect(status).toHaveTextContent('');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy a link to share it' }));
+		await waitFor(() => expect(status).toHaveTextContent('Link copied.'));
+		// The same element: only its text changed.
+		expect((strip() as HTMLElement).querySelector('[aria-live="polite"]')).toBe(status);
 	});
 
 	it('shows the link to copy by hand when the browser will not copy it', async () => {
@@ -200,6 +220,12 @@ describe('the account gradient, checking Battle.net', () => {
 		await waitFor(() =>
 			expect(strip()).toHaveTextContent("Checking this account's characters on Battle.net…")
 		);
+		// Screen readers hear it through the status region.
+		expect(
+			screen.getByText("Checking this account's characters on Battle.net…", {
+				selector: '[role="status"]'
+			})
+		).toBeInTheDocument();
 		finish(answer({ updated: 1, failed: 0, remaining: 0, account: account() }));
 		await waitFor(() => expect(strip()).not.toHaveTextContent('Checking'));
 	});

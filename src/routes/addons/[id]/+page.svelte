@@ -10,6 +10,17 @@
 
 	const addon = $derived(data.addon);
 	const validation = $derived(data.validation);
+
+	// The limits copy is written for the DPS Predictor's upgrade calls; other
+	// addons' notes are about how they work, so they get neutral wording.
+	const limits = $derived(
+		addon.id === 'dps-predictor'
+			? {
+					title: `What ${addon.name} does not do`,
+					intro: 'Read this before you trust a close upgrade call.'
+				}
+			: { title: 'Good to know', intro: 'Read this before you rely on it.' }
+	);
 </script>
 
 <SEO
@@ -90,6 +101,14 @@
 			<article class="tool-row tool-row--validation">
 				<ValidationSection data={validation} specs={data.validationSpecs} />
 			</article>
+		{:else if addon.hasValidation}
+			<!-- The validation file could not be read: say so instead of leaving the section out. -->
+			<article class="tool-row tool-row--validation">
+				<div class="tool-copy">
+					<p class="tool-eyebrow">SimulationCraft validation</p>
+					<p class="tool-body">Checks against SimulationCraft are not available right now.</p>
+				</div>
+			</article>
 		{/if}
 
 		<article class="tool-row">
@@ -111,8 +130,8 @@
 			<article class="tool-row">
 				<div class="tool-copy">
 					<p class="tool-eyebrow">Limits</p>
-					<h2 class="tool-title">What {addon.name} does not do</h2>
-					<p class="tool-body">Read this before you trust a close upgrade call.</p>
+					<h2 class="tool-title">{limits.title}</h2>
+					<p class="tool-body">{limits.intro}</p>
 				</div>
 				<div class="tool-side">
 					<ul class="feature-list feature-list--muted">
@@ -145,10 +164,12 @@
 			<ul class="addon-list">
 				{#each data.others as other (other.id)}
 					<li class="addon-item">
-						<a class="addon-copy" href={`/addons/${other.id}`}>
+						<!-- One link per addon (the CTA), so keyboard and screen reader users
+						     do not meet two links to the same page. -->
+						<div class="addon-copy">
 							<p class="addon-name">{other.name}</p>
 							<p class="addon-tagline">{other.headline}</p>
-						</a>
+						</div>
 						<div class="addon-links">
 							<a href={`/addons/${other.id}`} class="addon-link">{other.ctaLabel}</a>
 						</div>
@@ -425,12 +446,6 @@
 		flex-direction: column;
 		gap: 4px;
 		min-width: 0;
-		text-decoration: none;
-		color: inherit;
-	}
-
-	.addon-copy:hover .addon-name {
-		color: hsl(var(--link));
 	}
 
 	.addon-name {
@@ -441,7 +456,6 @@
 		line-height: 1.2;
 		color: hsl(var(--foreground));
 		margin: 0;
-		transition: color 150ms cubic-bezier(0.25, 1, 0.5, 1);
 	}
 
 	.addon-tagline {
@@ -468,12 +482,6 @@
 		border-bottom: 1px solid hsl(var(--primary));
 		padding-bottom: 1px;
 		transition: color 150ms cubic-bezier(0.25, 1, 0.5, 1);
-	}
-
-	.addon-link--muted {
-		font-weight: 500;
-		color: hsl(var(--muted-foreground));
-		border-bottom-color: hsl(var(--border));
 	}
 
 	.addon-link:hover {
@@ -525,8 +533,7 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.tool-link,
-		.addon-link,
-		.addon-name {
+		.addon-link {
 			transition: none;
 		}
 	}

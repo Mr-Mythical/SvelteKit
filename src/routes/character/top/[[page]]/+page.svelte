@@ -5,10 +5,22 @@
 	import { topCharactersSeo } from '$lib/data/seoCopy';
 	import { directoryRange, TOP_CHARACTERS_PATH } from '$lib/directory';
 	import { classColorVar } from '$lib/ui/classColors';
+	import ScoreColor from '../../../../components/scoreColor.svelte';
 
 	let { data } = $props();
 
-	const range = $derived(directoryRange(data.page, data.total));
+	/**
+	 * The ranks this page shows, from its first and last row: a character hidden
+	 * since the list was built is left out, so a page can end before its full
+	 * hundred.
+	 */
+	const range = $derived.by(() => {
+		const first = data.characters[0];
+		const last = data.characters[data.characters.length - 1];
+		return first && last
+			? { from: first.rank, to: last.rank }
+			: directoryRange(data.page, data.total);
+	});
 	const seo = $derived(topCharactersSeo(data.page, range));
 </script>
 
@@ -47,7 +59,9 @@
 						{[c.specName, c.className].filter(Boolean).join(' ')}
 					</span>
 					<span class="detail">{c.realmName} ({c.region})</span>
-					<span class="score">{c.score.toLocaleString('en')}</span>
+					<span class="score"
+						><ScoreColor score={c.score}>{c.score.toLocaleString('en')}</ScoreColor></span
+					>
 				</li>
 			{/each}
 		</ol>

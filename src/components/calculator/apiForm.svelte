@@ -1,27 +1,17 @@
 <script lang="ts">
 	import * as Form from '$lib/components/ui/form';
 	import { Input } from '$lib/components/ui/input';
-	import * as Card from '$lib/components/ui/card';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button/';
 	import { formSchema, type FormSchema } from '../../routes/rating-calculator/schema';
 	import { type Infer, type SuperValidated, superForm } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import { toast } from 'svelte-sonner';
 	import * as Select from '$lib/components/ui/select/index.js';
-	import { apiPopup, dungeonData, wowSummaryStore, activeCharacter } from '$lib/stores/calculator';
+	import { apiPopup } from '$lib/stores/calculator';
 	import { track } from '$lib/analytics/client';
 	import RealmCombobox from '../combobox/realmCombobox.svelte';
-	import {
-		euRealmOptions,
-		krRealmOptions,
-		twRealmOptions,
-		usRealmOptions
-	} from '$lib/types/realms';
-	import { fetchRuns, fetchWowSummary, emptyDungeonRuns } from '$lib/data/characterData';
-	import type { BlizzardCharacterFull } from '$lib/types/blizzardFull';
-	import { recentCharacters } from '$lib/stores/recentCharacters';
-	import { logClientError } from '$lib/clientLog';
-	import { page } from '$app/state';
+	import { realmsForRegion } from '$lib/types/realms';
 	import { goto } from '$app/navigation';
 
 	interface Props {
@@ -33,95 +23,46 @@
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data, {
 		validators: zod4Client(formSchema),
-		onUpdated: async ({ form: f }) => {
-			if (f.valid) {
-				toast.success('Character imported successfully!');
-				const { region, realm, characterName } = f.data;
-
-				activeCharacter.set({ characterName, region, realm });
-				track('character_import');
-				dungeonData.set({ runs: emptyDungeonRuns() });
-				fetchRuns(region, realm, characterName).then((runsResult) => {
-					if (runsResult.kind === 'ok') {
-						dungeonData.set({ runs: runsResult.runs });
-						toast.success('Runs fetched successfully.');
-						apiPopup.set(false);
-					} else if (runsResult.kind === 'empty') {
-						toast.error('No runs found for this character.');
-						apiPopup.set(false);
-					} else {
-						logClientError('apiForm', 'Failed to fetch runs', runsResult.status);
-						toast.error('Could not load runs from Battle.net. Try again shortly.');
-					}
-				});
-				fetchWowSummary<BlizzardCharacterFull>(region, realm, characterName).then(
-					(summaryResult) => {
-						if (summaryResult.kind === 'ok') {
-							wowSummaryStore.set(summaryResult.summary);
-						} else {
-							logClientError(
-								'apiForm',
-								'Failed to fetch WoW character summary',
-								summaryResult.status
-							);
-						}
-					}
-				);
-
-				if (typeof window !== 'undefined') {
-					const currentUrl = new URL(window.location.href);
-					currentUrl.searchParams.delete('runs');
-					currentUrl.searchParams.delete('score');
-					currentUrl.searchParams.set('char', characterName);
-					currentUrl.searchParams.set('region', region);
-					currentUrl.searchParams.set('realm', realm);
-
-					goto(currentUrl.pathname + currentUrl.search, { replaceState: true, noScroll: true });
-				}
-
-				if (page?.data?.session?.user) {
-					try {
-						await recentCharacters.add({ region, realm, characterName });
-					} catch (error) {
-						logClientError('apiForm', 'Failed to add character to recent list', error);
-					}
-				}
-
-				$apiPopup = false;
-			} else {
+		// The action only checks the form, so there is no page data to reload.
+		invalidateAll: false,
+		onUpdated: ({ form: f }) => {
+			if (!f.valid) {
 				toast.error('Please fix the errors in the form.');
+				return;
 			}
+			const { region, realm, characterName } = f.data;
+			track('character_import');
+			apiPopup.set(false);
+
+			// The calculator table loads a character named in the URL, with its
+			// own toasts and recent-characters entry, so the import goes through
+			// it once instead of being fetched here as well.
+			const url = new URL(window.location.href);
+			url.searchParams.delete('runs');
+			url.searchParams.delete('score');
+			url.searchParams.set('char', characterName);
+			url.searchParams.set('region', region);
+			url.searchParams.set('realm', realm);
+			void goto(url.pathname + url.search + url.hash, { replaceState: true, noScroll: true });
 		}
 	});
 
 	const { form: formData, enhance } = form;
 
-	let currentRealmOptions = $derived(
-		$formData.region === 'eu'
-			? euRealmOptions
-			: $formData.region === 'tw'
-				? twRealmOptions
-				: $formData.region === 'kr'
-					? krRealmOptions
-					: usRealmOptions
-	);
+	let currentRealmOptions = $derived(realmsForRegion($formData.region ?? 'us'));
 </script>
 
-{#if $apiPopup}
-	<form
-		method="POST"
-		action="/rating-calculator"
-		class="api-scrim fixed inset-0 z-50 flex items-center justify-center p-4"
-		use:enhance
-		aria-label="Import character"
-	>
-		<Card.Root class="api-dialog w-full max-w-md rounded-lg" size="sm">
-			<Card.Header class="api-dialog-head border-b">
-				<Card.Title class="api-dialog-title">Import character</Card.Title>
-				<p class="api-dialog-copy">Best runs this season, from Battle.net</p>
-			</Card.Header>
+<Dialog.Root bind:open={$apiPopup}>
+	<Dialog.Content class="api-dialog sm:max-w-md" showCloseButton={false}>
+		<form method="POST" action="/rating-calculator" use:enhance>
+			<Dialog.Header class="api-dialog-head">
+				<Dialog.Title class="api-dialog-title">Import character</Dialog.Title>
+				<Dialog.Description class="api-dialog-copy">
+					Best runs this season, from Battle.net
+				</Dialog.Description>
+			</Dialog.Header>
 
-			<Card.Content class="api-dialog-content">
+			<div class="api-dialog-content">
 				<Form.Field {form} name="region">
 					<Form.Control>
 						{#snippet children({ props })}
@@ -130,7 +71,11 @@
 								type="single"
 								value={$formData.region}
 								onValueChange={(v) => {
-									if (v) $formData.region = v as typeof $formData.region;
+									if (!v || v === $formData.region) return;
+									$formData.region = v as typeof $formData.region;
+									// A realm picked for the old region is not in the new list,
+									// and would be imported from the wrong region.
+									$formData.realm = '';
 								}}
 							>
 								<Select.Trigger {...props}>
@@ -165,10 +110,14 @@
 					<Form.Control>
 						{#snippet children({ props })}
 							<Form.Label>Realm</Form.Label>
+							<!-- The trigger takes the control's id, so the label's for= points at it
+							     and the combobox reads its name from that label. The description
+							     and any error are attached through aria-describedby. -->
 							<RealmCombobox
 								options={currentRealmOptions}
 								selectedValue={$formData.realm}
-								triggerId="realm-combobox"
+								triggerId={props.id}
+								describedBy={props['aria-describedby']}
 								onSelect={(newValue) => {
 									$formData.realm = newValue;
 								}}
@@ -179,28 +128,19 @@
 					<Form.Description>The realm your character is on.</Form.Description>
 					<Form.FieldErrors />
 				</Form.Field>
-			</Card.Content>
+			</div>
 
-			<Card.Footer class="api-dialog-footer">
-				<Button
-					class="api-dialog-button"
-					variant="outline"
-					onclick={() => ($apiPopup = !$apiPopup)}
-				>
+			<Dialog.Footer class="api-dialog-footer">
+				<Button class="api-dialog-button" variant="outline" onclick={() => ($apiPopup = false)}>
 					Close
 				</Button>
 				<Form.Button class="api-dialog-button api-dialog-submit">Import</Form.Button>
-			</Card.Footer>
-		</Card.Root>
-	</form>
-{/if}
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
 
 <style>
-	.api-scrim {
-		background-color: hsl(24 100% 2% / 0.62);
-		backdrop-filter: saturate(0.85);
-	}
-
 	:global(.api-dialog) {
 		max-height: calc(100vh - 32px);
 		overflow: auto;

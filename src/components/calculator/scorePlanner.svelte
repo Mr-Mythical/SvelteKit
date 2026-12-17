@@ -1,17 +1,28 @@
 <script lang="ts">
 	import { calculateKeystoneBreakdown } from '$lib/calculations/keystoneCalculations';
+	import { MAX_PLANNABLE_SCORE, parseScoreInput } from '$lib/calculations/calculatorState';
 
 	let input = $state('3200');
 
-	const target = $derived.by(() => {
-		const n = Number(input.replace(/[^\d]/g, ''));
-		if (!Number.isFinite(n) || n <= 0) return 0;
-		return Math.min(n, 5000);
-	});
+	const typed = $derived(parseScoreInput(input));
+	// The planner cannot lay out more than every dungeon at its top level.
+	const capped = $derived(typed !== null && typed > MAX_PLANNABLE_SCORE);
+	const target = $derived(typed === null ? 0 : Math.min(typed, MAX_PLANNABLE_SCORE));
 
 	const breakdown = $derived(target > 0 ? calculateKeystoneBreakdown(target) : []);
 
 	const hasPlan = $derived(breakdown.length > 0);
+
+	/** One short line for screen readers, so they hear the plan change without the tick list. */
+	const summary = $derived(
+		hasPlan
+			? `Plan for ${target}: ${breakdown.map((row) => `${row.count} at +${row.level}`).join(', ')}.`
+			: ''
+	);
+
+	const calculatorHref = $derived(
+		target > 0 ? `/rating-calculator?score=${target}` : '/rating-calculator'
+	);
 </script>
 
 <section class="planner" aria-label="Mythic+ score planner">
@@ -24,20 +35,18 @@
 					id="planner-target"
 					type="text"
 					inputmode="numeric"
-					pattern="[0-9]*"
 					autocomplete="off"
 					class="field-input"
 					bind:value={input}
 					placeholder="3200"
-					aria-label="Target Mythic+ score"
 					aria-describedby="planner-hint"
 				/>
 			</div>
 			<p id="planner-hint" class="field-hint">
 				{#if !hasPlan}
 					Enter a score to see the keys you need.
-				{:else if target >= 5000}
-					Capped at 5000.
+				{:else if capped}
+					Highest plan is {MAX_PLANNABLE_SCORE}.
 				{:else}
 					Type any score to update this plan instantly.
 				{/if}
@@ -46,12 +55,13 @@
 	</div>
 
 	<!-- Key breakdown -->
-	<div class="breakdown" aria-label="Keystone breakdown">
+	<div class="breakdown" role="group" aria-label="Keystone breakdown">
+		<p class="sr-only" aria-live="polite">{summary}</p>
 		{#if hasPlan}
 			{#each breakdown as row (row.level)}
-				<div class="breakdown-row">
+				<div class="breakdown-row" aria-hidden="true">
 					<span class="breakdown-level tabular">+{row.level}</span>
-					<span class="breakdown-bar" aria-hidden="true">
+					<span class="breakdown-bar">
 						{#each { length: row.count } as _, j (j)}
 							<span class="tick"></span>
 						{/each}
@@ -65,7 +75,7 @@
 	</div>
 
 	<div class="planner-footer">
-		<a href="/rating-calculator" class="footer-link">
+		<a href={calculatorHref} class="footer-link">
 			Open full calculator
 			<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
 				<path
@@ -77,7 +87,7 @@
 				/>
 			</svg>
 		</a>
-		<span class="footer-meta">Import character, share plans, and tune by affix.</span>
+		<span class="footer-meta">Import a character and share the plan.</span>
 	</div>
 </section>
 
@@ -97,14 +107,6 @@
 		grid-template-columns: 1fr;
 		gap: 0;
 		align-items: stretch;
-	}
-
-	@media (max-width: 640px) {
-		.planner-grid {
-			grid-template-columns: 1fr;
-			gap: 0;
-			align-items: stretch;
-		}
 	}
 
 	.field {

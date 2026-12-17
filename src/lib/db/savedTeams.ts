@@ -2,7 +2,7 @@
  * Saved teams in the database. Validation and the code format live in
  * `$lib/calculations/savedTeam`.
  */
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { savedTeams } from './userSchema';
 import { dbOperation } from './_helpers';
@@ -42,31 +42,44 @@ export function listSavedTeams(userId: string): Promise<SavedTeam[]> {
 	});
 }
 
-/** Save a new team under a fresh code. */
+/**
+ * First key of the lock that lets one team save of an account run at a time
+ * (the second is the account); any number no other two-key lock uses.
+ */
+const TEAM_SAVE_LOCK = 2;
+
+/**
+ * Save a new team under a fresh code. Saves of one account run one at a
+ * time, so two at once cannot both find room for the last team.
+ */
 export function createSavedTeam(
 	userId: string,
 	team: TeamInput,
 	now: Date = new Date()
 ): Promise<SavedTeam | 'limit-reached'> {
-	return dbOperation('createSavedTeam', async () => {
-		const db = getUserDb();
-		const [owned] = await db
-			.select({ n: count() })
-			.from(savedTeams)
-			.where(eq(savedTeams.userId, userId));
-		if ((owned?.n ?? 0) >= MAX_SAVED_TEAMS) return 'limit-reached';
+	return dbOperation('createSavedTeam', () =>
+		getUserDb().transaction(async (tx) => {
+			await tx.execute(
+				sql`select pg_advisory_xact_lock(${TEAM_SAVE_LOCK}::int, hashtext(${userId}))`
+			);
+			const [owned] = await tx
+				.select({ n: count() })
+				.from(savedTeams)
+				.where(eq(savedTeams.userId, userId));
+			if ((owned?.n ?? 0) >= MAX_SAVED_TEAMS) return 'limit-reached' as const;
 
-		// A clash is unlikely (31^6 codes); try a few times before giving up.
-		for (let attempt = 0; attempt < 5; attempt++) {
-			const [row] = await db
-				.insert(savedTeams)
-				.values({ code: randomTeamCode(), userId, ...team, createdAt: now, updatedAt: now })
-				.onConflictDoNothing({ target: savedTeams.code })
-				.returning();
-			if (row) return toTeam(row);
-		}
-		throw new Error('Could not find a free team code');
-	});
+			// A clash is unlikely (31^6 codes); try a few times before giving up.
+			for (let attempt = 0; attempt < 5; attempt++) {
+				const [row] = await tx
+					.insert(savedTeams)
+					.values({ code: randomTeamCode(), userId, ...team, createdAt: now, updatedAt: now })
+					.onConflictDoNothing({ target: savedTeams.code })
+					.returning();
+				if (row) return toTeam(row);
+			}
+			throw new Error('Could not find a free team code');
+		})
+	);
 }
 
 /** Change an owned team. Returns false when the team is not the user's. */

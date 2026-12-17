@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SIGNATURE_AGE_MS, verifyDiscordSignature } from '../verify';
+import { isValidDiscordPublicKey, MAX_SIGNATURE_AGE_MS, verifyDiscordSignature } from '../verify';
 
 /** The moment the test requests were signed. */
 const NOW = 1_700_000_000_000;
@@ -49,10 +49,35 @@ describe('verifyDiscordSignature', () => {
 	});
 
 	it('rejects missing or malformed headers and keys', async () => {
-		const { publicKey, signature } = await signedRequest('x', '1');
-		expect(await verifyDiscordSignature(publicKey, null, '1', 'x')).toBe(false);
-		expect(await verifyDiscordSignature(publicKey, signature, null, 'x')).toBe(false);
-		expect(await verifyDiscordSignature(publicKey, 'zz', '1', 'x')).toBe(false);
-		expect(await verifyDiscordSignature('abcd', signature, '1', 'x')).toBe(false);
+		const ts = '1700000000';
+		const { publicKey, signature } = await signedRequest('x', ts);
+		// The well-formed request passes, so each rejection below is down to the one bad part.
+		expect(await verifyDiscordSignature(publicKey, signature, ts, 'x', NOW)).toBe(true);
+		expect(await verifyDiscordSignature(publicKey, null, ts, 'x', NOW)).toBe(false);
+		expect(await verifyDiscordSignature(publicKey, signature, null, 'x', NOW)).toBe(false);
+		expect(await verifyDiscordSignature(publicKey, 'zz', ts, 'x', NOW)).toBe(false);
+		expect(await verifyDiscordSignature('abcd', signature, ts, 'x', NOW)).toBe(false);
+		// Odd length, and valid hex one byte short.
+		expect(await verifyDiscordSignature(publicKey, signature.slice(1), ts, 'x', NOW)).toBe(false);
+		expect(await verifyDiscordSignature(publicKey, signature.slice(2), ts, 'x', NOW)).toBe(false);
+		expect(await verifyDiscordSignature(publicKey.slice(2), signature, ts, 'x', NOW)).toBe(false);
+	});
+
+	it('accepts a public key pasted with surrounding whitespace', async () => {
+		const { publicKey, signature } = await signedRequest('x', '1700000000');
+		expect(await verifyDiscordSignature(` ${publicKey}\n`, signature, '1700000000', 'x', NOW)).toBe(
+			true
+		);
+	});
+});
+
+describe('isValidDiscordPublicKey', () => {
+	it('wants 64 hex characters, ignoring surrounding whitespace', async () => {
+		const { publicKey } = await signedRequest('x', '1700000000');
+		expect(isValidDiscordPublicKey(publicKey)).toBe(true);
+		expect(isValidDiscordPublicKey(`${publicKey}\n`)).toBe(true);
+		expect(isValidDiscordPublicKey(publicKey.slice(2))).toBe(false);
+		expect(isValidDiscordPublicKey(`${publicKey.slice(2)}zz`)).toBe(false);
+		expect(isValidDiscordPublicKey('')).toBe(false);
 	});
 });

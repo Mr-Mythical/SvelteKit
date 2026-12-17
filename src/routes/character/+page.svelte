@@ -11,6 +11,7 @@
 	import { characterPath } from '$lib/calculations/characterProfile';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { TOP_CHARACTERS_PATH } from '$lib/directory';
+	import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 	let region = $state<Region>('us');
 	let realm = $state('');
@@ -18,7 +19,9 @@
 	let error = $state('');
 
 	const signedIn = $derived(!!page.data.session?.user);
-	const roster = $derived($myWowCharacters.characters.filter((c) => c.level >= 90).slice(0, 12));
+	const roster = $derived(
+		$myWowCharacters.characters.filter((c) => c.level >= MAX_CHARACTER_LEVEL).slice(0, 12)
+	);
 
 	function open(e: SubmitEvent) {
 		e.preventDefault();
@@ -85,7 +88,7 @@
 				bind:value={name}
 			/>
 		</label>
-		<button type="submit" class="btn-primary">Open profile</button>
+		<button type="submit" class="btn-primary">Open character page</button>
 	</form>
 	{#if error}
 		<p class="error" role="alert">{error}</p>

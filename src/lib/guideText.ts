@@ -1,5 +1,5 @@
 /** Inline Wowhead spell marker used in raid guide copy: `[[1285623:Soulcoil Well]]`. */
-export const SPELL_MARKER = /\[\[(\d+):([^\]]+)\]\]/g;
+const SPELL_MARKER = /\[\[(\d+):([^\]]+)\]\]/g;
 
 export type GuideTextToken =
 	| { type: 'text'; value: string }

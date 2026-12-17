@@ -2,14 +2,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { page } from '$app/state';
 import { invalidate } from '$app/navigation';
-import { FULL_BAR_CHARACTERS, gradientBar, gradientScore } from '$lib/calculations/gradient';
+import {
+	FULL_BAR_CHARACTERS,
+	gradientBar,
+	gradientScore,
+	ladder
+} from '$lib/calculations/gradient';
 import { gradientView, points } from '$lib/calculations/gradientView';
 import type { ScoreTiers } from '$lib/calculations/scoreColor';
 import type { ScoredCharacter } from '$lib/server/accountScores';
 import { PAGE_SEO } from '$lib/data/seoCopy';
+import { SITE_LOGO } from '$lib/seo';
+import { accountChanged } from '$lib/account/accountStore.svelte';
 import Page from '../+page.svelte';
 
 vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn() }));
+vi.mock('$lib/account/accountStore.svelte', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	accountChanged: vi.fn()
+}));
 
 const tiers: ScoreTiers = [
 	[4350, 'ff8000'],
@@ -143,9 +154,20 @@ describe('Gradient Grinder, signed out', () => {
 		const rules = screen.getByRole('heading', { name: 'How a gradient is scored' })
 			.parentElement as HTMLElement;
 		expect(within(rules).getAllByRole('listitem')).toHaveLength(3);
-		const ladder = within(rules).getByRole('table');
+		const table = within(rules).getByRole('table');
 		// One row per stretch, under the header row.
-		expect(within(ladder).getAllByRole('row')).toHaveLength(FULL_BAR_CHARACTERS + 1);
+		expect(within(table).getAllByRole('row')).toHaveLength(FULL_BAR_CHARACTERS + 1);
+		// Each row names its stretch for screen readers, not only a colour swatch.
+		expect(
+			within(table).getByRole('cell', { name: `Stretch 1 of ${FULL_BAR_CHARACTERS}` })
+		).toBeInTheDocument();
+		// The ratio comes from the ladder: with 13 stretches and a top worth of 5 it is about 4.
+		const steps = ladder(bar);
+		const worths = steps.map((step) => step.worth);
+		const ratio = Math.round(Math.max(...worths) / Math.min(...worths));
+		expect(rules).toHaveTextContent(
+			`The highest stretch is worth about ${ratio} times the lowest.`
+		);
 	});
 
 	it('scores what is typed, with thousands separators read as part of a score', async () => {
@@ -204,8 +226,14 @@ describe('Gradient Grinder, a shared link', () => {
 			?.getAttribute('content');
 
 	it('has no picture of its own for a link with scores, nor for the page without', () => {
-		show(pageData({ linked: '4150, 3700, 3300' }));
-		expect(meta('og:image')).not.toContain('card.png');
+		const linked = show(pageData({ linked: '4150, 3700, 3300' }));
+		expect(meta('og:image')).toBe(SITE_LOGO);
+		expect(meta('og:image:width')).toBeUndefined();
+		linked.unmount();
+		document.head.innerHTML = '';
+
+		show(pageData());
+		expect(meta('og:image')).toBe(SITE_LOGO);
 		expect(meta('og:image:width')).toBeUndefined();
 	});
 
@@ -428,6 +456,22 @@ describe('Gradient Grinder, signed in', () => {
 			expect.objectContaining({ body: JSON.stringify({ asked: true }) })
 		);
 		expect(invalidate).not.toHaveBeenCalled();
+	});
+
+	it('tells the rest of the site about the scores that changed, even when a later batch fails', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const answers = [
+			Response.json({ updated: 20, failed: 0, remaining: 7 }),
+			new Response('down', { status: 503 })
+		];
+		vi.mocked(fetch).mockImplementation(async () => answers.shift()!);
+		show(pageData({ account: account(roster, 27) }));
+
+		expect(
+			await screen.findByText("Battle.net didn't answer. Try again in a minute.")
+		).toBeInTheDocument();
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(accountChanged).toHaveBeenCalledTimes(1);
 	});
 
 	it('says when Battle.net fails', async () => {

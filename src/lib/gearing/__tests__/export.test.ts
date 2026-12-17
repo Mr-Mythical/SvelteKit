@@ -90,10 +90,42 @@ describe('parseAddonExport', () => {
 		expect(result.state?.equipped[0]?.equipLoc).toBe('INVTYPE_CHEST');
 	});
 
-	it('rejects unsupported schema versions', () => {
+	it('rejects unsupported schema versions in plain words', () => {
 		const result = parseAddonExport({ schemaVersion: 99, stats: SAMPLE.stats });
 		expect(result.ok).toBe(false);
-		expect(result.error).toMatch(/Unsupported/);
+		expect(result.error).toBe(
+			'This export comes from a newer add-on. Reload this page and try again.'
+		);
+		const older = parseAddonExport({ schemaVersion: -1, stats: SAMPLE.stats });
+		expect(older.error).toMatch(/older add-on/);
+	});
+
+	it('tags pieces without a source with the list they came from', () => {
+		const strip = <T extends { source?: string }>(p: T) => {
+			const { source: _source, ...rest } = p;
+			return rest;
+		};
+		const result = parseAddonExport({
+			...SAMPLE,
+			equipped: SAMPLE.equipped.map(strip),
+			bags: SAMPLE.bags.map(strip),
+			vault: SAMPLE.vault.map(strip)
+		});
+		expect(result.state?.equipped[0]?.source).toBe('equipped');
+		expect(result.state?.bags[0]?.source).toBe('bag');
+		expect(result.state?.vault[0]?.source).toBe('vault');
+	});
+
+	it('counts unreadable pieces per list in one plain warning', () => {
+		const result = parseAddonExport({ ...SAMPLE, vault: [{}, { name: 'x' }, ...SAMPLE.vault] });
+		expect(result.state?.vault).toHaveLength(1);
+		expect(result.warnings).toContain('Skipped 2 Great Vault items the export could not read.');
+	});
+
+	it('rejects a paste that is not an export object', () => {
+		const result = parseAddonExport('42');
+		expect(result.ok).toBe(false);
+		expect(result.error).toMatch(/isn't an add-on export/);
 	});
 
 	it('fails on invalid JSON string', () => {

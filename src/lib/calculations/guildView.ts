@@ -6,6 +6,9 @@ import type { BestRun } from './goalPlan';
 import { weekStartFor } from './goalPlan';
 import { characterPath } from './characterProfile';
 import { memberKey } from './teamPlan';
+import { isRegion } from './regions';
+import { round1 } from './util';
+import { isRealmSlug, realmSlug as toRealmSlug } from '$lib/realm';
 
 export interface GuildKey {
 	region: string;
@@ -15,8 +18,6 @@ export interface GuildKey {
 	slug: string;
 }
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
-
 /**
  * Lowercase key from URL parts or a typed guild name; null when they can't
  * name a guild. A typed name becomes a slug (spaces as hyphens); the guild
@@ -24,10 +25,12 @@ const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
  */
 export function guildKeyFrom(region: string, realm: string, guild: string): GuildKey | null {
 	const r = region.toLowerCase();
-	if (!REGIONS.has(r)) return null;
-	const realmSlug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
+	if (!isRegion(r)) return null;
+	// Seven EU realm slugs keep their accents ("chants-éternels"), so the realm
+	// check takes any letter. NFC so a combining accent counts as part of it.
+	const realmSlug = toRealmSlug(realm.normalize('NFC'));
 	const slug = guild.trim().toLowerCase().replace(/\s+/g, '-');
-	if (!/^[a-z0-9-]{1,64}$/.test(realmSlug)) return null;
+	if (!isRealmSlug(realmSlug)) return null;
 	if (!/^[\p{L}\p{N}'’-]{2,64}$/u.test(slug)) return null;
 	return { region: r, realm: realmSlug, slug };
 }
@@ -60,7 +63,11 @@ export interface LeaderboardEntry {
 	className: string | null;
 	specName: string | null;
 	score: number;
-	/** Score gained this week, when recorded and above zero. */
+	/**
+	 * Score gained this week, when recorded and at least 1 once rounded. A gain
+	 * under 0.5 (a rescore, say) would show as "+0" on the page and in the
+	 * Discord post, so it counts as no gain.
+	 */
 	weekGain: number | null;
 	/**
 	 * When the gain counts from, if not from the reset: the member was first
@@ -84,10 +91,6 @@ export interface GuildView {
 	/** Max-level members Battle.net reports no Mythic+ score for this season. */
 	unscored: { key: string; href: string; displayName: string; className: string | null }[];
 	gainers: LeaderboardEntry[];
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 export function buildGuildView(
@@ -120,7 +123,7 @@ export function buildGuildView(
 		if (m.score !== null && m.score > 0) {
 			const gain = m.week ? round1(m.week.endScore - m.week.baselineScore) : null;
 			const timed = (m.runs ?? []).filter((r) => r.num_keystone_upgrades > 0);
-			const weekGain = gain !== null && gain > 0 ? gain : null;
+			const weekGain = gain !== null && Math.round(gain) >= 1 ? gain : null;
 			leaderboard.push({
 				key,
 				href,

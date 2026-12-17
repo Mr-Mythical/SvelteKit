@@ -2,27 +2,27 @@
 name: Mr. Mythical
 description: Mythic+ and raid analysis toolkit for World of Warcraft players
 colors:
-  background: '#fefafa'
+  background: '#fefbfb'
   foreground: '#0a0400'
-  card: '#fbe7e7'
-  popover: '#fefafa'
-  primary: '#f2afbe'
+  card: '#faebeb'
+  popover: '#fefbfb'
+  primary: '#f3aab9'
   primary-foreground: '#0a0400'
-  secondary: '#f6d8d8'
+  secondary: '#f5d6d6'
   secondary-foreground: '#0a0400'
-  muted: '#d6cccc'
+  muted: '#d6c2c2'
   muted-foreground: '#5c3d3d'
-  accent: '#f3dccf'
+  accent: '#f2e1d9'
   accent-foreground: '#0a0400'
-  destructive: '#e48a8a'
+  destructive: '#e28383'
   destructive-foreground: '#0a0400'
-  border: '#f6d8d8'
-  input: '#edb3b3'
-  ring: '#985939'
-  progress: '#aeeebf'
-  link: '#a01231'
+  border: '#f5d6d6'
+  input: '#ebadad'
+  ring: '#985434'
+  progress: '#aaf3b1'
+  link: '#a1122e'
   mythic-crimson: '#86132a'
-  tyrande-rose: '#ec7990'
+  rose-anchor: '#ec7990'
 typography:
   display:
     fontFamily: "'League Spartan', ui-sans-serif, system-ui, sans-serif"
@@ -90,16 +90,18 @@ components:
     padding: '0 10px'
     height: '32px'
   input:
-    backgroundColor: '{colors.background}'
+    backgroundColor: 'transparent'
+    borderColor: '{colors.input}'
     textColor: '{colors.foreground}'
-    rounded: '{rounded.md}'
-    padding: '0 12px'
-    height: '36px'
+    rounded: '{rounded.lg}'
+    padding: '0 10px'
+    height: '32px'
   card:
     backgroundColor: '{colors.card}'
     textColor: '{colors.foreground}'
-    rounded: '{rounded.lg}'
-    padding: '24px'
+    rounded: '{rounded.xl}'
+    padding: '16px'
+    ring: '1px foreground/10'
   badge:
     backgroundColor: '{colors.secondary}'
     textColor: '{colors.secondary-foreground}'
@@ -131,25 +133,27 @@ Explicitly rejected: generic SaaS landings (hero-metric templates, gradient blob
 
 The palette is a single warm hue family — roses, pinks, and crimsons with occasional earthy accents — run at full lightness range for light mode and mirrored at low lightness for dark. Chroma stays mid-range; no garish high-chroma primaries at any extreme.
 
+The HSL tokens in `src/app.css` are the source of truth; the hex values here are converted from them. Change a token there first, then convert again.
+
 ### Primary
 
-- **Tyrande Rose** (`#f2afbe`, `hsl(348 75% 81%)`): The product's signature color. Primary buttons, selected states, active filters, brand hover underlines. In the homepage's Committed register, this carries 30–60% of the surface. In the product's Restrained register, it's reserved for the single most important action per view.
-- **Mythic Crimson** (`#86132a`): The deep brand anchor. Used sparingly on brand marks, long-form emphasis, homepage callouts. Pairs with Tyrande Rose as a gradient range (`--color-grad` / `--color-gradinverse`) — never used as gradient _text_.
+- **Tyrande Rose** (`#f3aab9`, `hsl(348 75% 81%)`, `--primary`): The product's signature color. Primary buttons, selected states, active filters, brand hover underlines. In the homepage's Committed register, this carries 30–60% of the surface. In the product's Restrained register, it's reserved for the single most important action per view.
+- **Mythic Crimson** (`#86132a`, `--color-grad`): The deep brand anchor. Used sparingly on brand marks, long-form emphasis, homepage callouts. Pairs with Rose Anchor (`#ec7990`, `--color-gradinverse`, the `rose-anchor` key above; also the web manifest's theme colour) as a gradient range — never used as gradient _text_.
 
 ### Neutral
 
-- **Rose Parchment** (`#fefafa`, `hsl(0 60% 99%)`): The base background in light mode. Near-white, tinted toward the brand hue so it never reads as clinical.
+- **Rose Parchment** (`#fefbfb`, `hsl(0 60% 99%)`): The base background in light mode. Near-white, tinted toward the brand hue so it never reads as clinical.
 - **Ink Umber** (`#0a0400`, `hsl(24 100% 2%)`): The base foreground in light mode. Near-black with a faint warm cast; pairs with Rose Parchment for body text and headings. Never `#000`.
-- **Petal Card** (`#fbe7e7`, `hsl(0 60% 95%)`): Card and elevated surface color in light mode. A single tonal step above the background; no shadow needed to feel distinct.
-- **Ash Rose** (`#d6cccc`, `hsl(0 20% 80%)`): Muted text, helper copy, inactive labels.
-- **Clay Rose** (`#5c3d3d`, `hsl(0 20% 30%)`): Muted foreground; used for secondary prose in light mode.
+- **Petal Card** (`#faebeb`, `hsl(0 60% 95%)`): Card and elevated surface color in light mode. A single tonal step above the background; no shadow needed to feel distinct.
+- **Ash Rose** (`#d6c2c2`, `hsl(0 20% 80%)`, `--muted`): Muted surfaces (quiet fills, disabled tracks, skeletons). Never text: it is about 1.5:1 on Rose Parchment.
+- **Clay Rose** (`#5c3d3d`, `hsl(0 20% 30%)`, `--muted-foreground`): Muted text: helper copy, inactive labels, secondary prose.
 
 ### Semantic
 
-- **Ember Ring** (`#985939`, `hsl(19 49% 40%)`): Focus ring. The warm earthy tone keeps focus legible without introducing a foreign blue.
-- **Link Crimson** (`#a01231`, `hsl(348 80% 35%)`): In-prose links. Darker sibling of Tyrande Rose; always underlined.
-- **Soft Destructive** (`#e48a8a`, `hsl(0 62% 70%)`): Destructive actions. Muted red — never a blaring alert red.
-- **Jade Progress** (`#aeeebf`, `hsl(126 75% 81%)`): Progress indicators. The one non-rose hue in the system, reserved for success and progress states so it reads as meaningful difference.
+- **Ember Ring** (`#985434`, `hsl(19 49% 40%)`): Focus ring. The warm earthy tone keeps focus legible without introducing a foreign blue.
+- **Link Crimson** (`#a1122e`, `hsl(348 80% 35%)`): In-prose links. Darker sibling of Tyrande Rose; always underlined.
+- **Soft Destructive** (`#e28383`, `hsl(0 62% 70%)`): Destructive actions. Muted red — never a blaring alert red.
+- **Jade Progress** (`#aaf3b1`, `hsl(126 75% 81%)`): Progress indicators. The one non-rose hue in the system, reserved for success and progress states so it reads as meaningful difference.
 
 ### Dark Mode
 
@@ -190,7 +194,7 @@ The scale ratio is `1.333` (a perfect fourth) between steps, which is wider than
 
 **This system is flat by default.** Surfaces sit at rest on a single plane. Depth is conveyed through tonal layering (card background is one lightness step off the page background), full-perimeter borders (`1px hsl(var(--border))`), and typographic weight — not shadow.
 
-Shadows appear only in two places: (a) popover, dropdown-menu, and dialog components at runtime, inherited from bits-ui / shadcn defaults (`0 10px 15px -3px rgba(0 0 0 / 0.1)` or similar); (b) the existing `shadow-md` used on some homepage cards, which is legacy and should be retired during any `$impeccable polish` pass in favor of the tonal card background alone.
+Shadows appear only in two places: (a) popover and dialog components at runtime (a dropdown menu, if one is added back, follows the same rule), inherited from bits-ui / shadcn defaults (`0 10px 15px -3px rgba(0 0 0 / 0.1)` or similar); (b) the existing `shadow-md` used on some homepage cards, which is legacy and should be retired during any `$impeccable polish` pass in favor of the tonal card background alone.
 
 Do not introduce new shadow vocabulary on hover, focus, or elevation. The mental model is: _surfaces do not float_. Interactive states are expressed via background shift and ring, not lift.
 
@@ -215,18 +219,18 @@ The component vocabulary comes from shadcn-svelte built on bits-ui 2, customized
 
 ### Inputs / Fields
 
-- **Style:** 1px border in `--border`, background `--background`, radius `rounded-md` (6px). Height 36px default.
+- **Style:** 1px border in `--input`, transparent background (`--input` at 30% in dark mode), radius `rounded-lg` (8px), `px-2.5` (10px). Height 32px (`h-8`), matching the default button. See [input.svelte](src/lib/components/ui/input/input.svelte).
 - **Focus:** border shifts to `--ring` plus a 3px semi-transparent ring. No glow, no inner shadow.
 - **aria-invalid:** destructive-tinted ring, no red fill. Never flash-red.
 - **Disabled:** 50% opacity, pointer-events off.
 
 ### Cards / Containers
 
-- **Corner Style:** `rounded-lg` (8px).
+- **Corner Style:** `rounded-xl` (12px).
 - **Background:** Petal Card (`--card`).
 - **Shadow Strategy:** Flat. See Elevation.
-- **Border:** none at rest; consider a 1px `--border` if the card sits on a same-tone surface.
-- **Internal Padding:** 24px (`lg` spacing step) for content cards, 16px for compact variants.
+- **Border:** a 1px ring in `--foreground` at 10% (`ring-1 ring-foreground/10`) at rest, not a border.
+- **Internal Padding:** 16px (`py-4`, and `px-4` on the header and content), 12px for the `sm` size. See [card.svelte](src/lib/components/ui/card/card.svelte).
 
 ### Badges
 
@@ -242,7 +246,9 @@ The component vocabulary comes from shadcn-svelte built on bits-ui 2, customized
 
 ### Charts (Signature)
 
-The raid visualization charts are a signature component. They use `chart.js` via `svelte-chartjs`, configured with a custom palette sourced from the same rose/crimson family (not defaults). Axis labels and legends use Roboto at label size. Grid lines use `--border`. No 3D, no gradients, no animated drawing on first render.
+The raid visualization charts are a signature component. They use `chart.js` via `svelte-chartjs`. The average and damage charts draw on a fixed dark panel in both themes: `backgroundColorPlugin` (`src/lib/ui/chartCanvasPlugin.ts`) paints a `#333333` background, and they use `#FFF9F5` text, `#444444` and `#555555` grid lines and a `#4299e1` blue average line, set in the components rather than read from the theme tokens. That panel does not follow the One Hue Rule or light/dark parity; that is how those two charts are built today, not a rule for new components. The small boss preview charts on `/raid`, `/raid/boss` and the home page (`bossPreviewChart`) have no axes or panel and sit on the themed background. No 3D, no gradients.
+
+Each chart sets Chart.js's `animation` option from `chartAnimation()` (`src/lib/ui/reducedMotion.ts`), so charts draw without animating when `prefers-reduced-motion` is set, as the reduced-motion rule below asks.
 
 ## 6. Do's and Don'ts
 
@@ -253,7 +259,7 @@ The raid visualization charts are a signature component. They use `chart.js` via
 - **Do** tint every neutral toward the rose/crimson hue. Backgrounds, borders, and muted text all carry a hint of warmth.
 - **Do** rely on tonal separation and borders for depth. Flat is the default.
 - **Do** use `--progress` (Jade Progress) for success and progress states only. Its difference from the rose family is the signal.
-- **Do** preserve light/dark parity. The product feels the same in either mode.
+- **Do** preserve light/dark parity. The product feels the same in either mode. (The average and damage charts' fixed dark panel does not yet, see Charts.)
 - **Do** honor `prefers-reduced-motion` on every animated transition.
 - **Do** keep the focus ring warm (Ember Ring). Blue focus rings are foreign to this system.
 
@@ -315,10 +321,11 @@ operations.
   lines manually, or dump synthetic `{name, message, stack}` shapes — the
   helpers preserve the original error object for log aggregators.
 
-### Client-side (`src/components/**`, `src/lib/utils/**`)
+### Client-side (`src/components/**`, `src/lib/**` browser code)
 
-- **User feedback:** Use `notifyClientError(message)` (toast + console) from
-  `src/lib/utils/clientLog.ts`. Never silently swallow.
+- **Logging:** Use `logClientError(scope, message, error)` from
+  `src/lib/clientLog.ts` instead of a bare `console.error`. Never silently
+  swallow: show the visitor what failed in the component itself.
 - **Util return shape:** Framework-agnostic utilities (e.g. `fetchRuns`,
   `fetchWowSummary`) return discriminated unions
   (`{kind:'ok'|'empty'|'error', ...}`) so callers handle each branch
@@ -354,12 +361,13 @@ existing pattern your endpoint fits — don't invent a fourth.
    external API where the route name _is_ the provider's name. Used only when
    the response shape mirrors the upstream and there's no domain transform.
 
-   - Examples: `blizzard`, `raiderio`.
+   - Example: `blizzard`.
 
 3. **RPC (`<verb>-<noun>`)** — reserved for action-shaped endpoints that
    compute or trigger something (not a CRUD-style read). Used sparingly.
    - Examples: `calculate-runs` (computes a key plan from a target score),
-     `browse-logs` (paginated WCL search bridge with side-effectful caching).
+     `browse-logs` (one page of stored healer compositions, filtered, counted
+     and paged in the database).
 
 ### Rules
 
@@ -378,28 +386,32 @@ existing pattern your endpoint fits — don't invent a fourth.
 ## 9. Library Layout (`src/lib/**`)
 
 Code under `src/lib/` is grouped by **what it does**, not by "is it a util".
-The `utils/` folder used to be a catch-all and was split into domain-focused
-modules. The current map:
+The old `utils/` catch-all folder was split into domain-focused modules; what
+is left is the single file `src/lib/utils.ts` (the `cn` class-name helper
+shadcn uses) and `src/lib/clientLog.ts`. The current map of folders:
 
 | Folder                  | What lives there                                                                                |
 | ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/lib/account/`      | The signed-in account's data shapes and the browser-side account store.                         |
+| `src/lib/actions/`      | Svelte actions (`use:`) shared by components.                                                   |
+| `src/lib/analytics/`    | Anonymous usage counters: the browser client and event names.                                   |
 | `src/lib/auth/`         | OAuth client-credentials flows and token caches (Blizzard + WCL).                               |
 | `src/lib/calculations/` | Pure domain math (e.g. Mythic+ keystone scoring formula).                                       |
 | `src/lib/components/`   | Reusable Svelte UI primitives (shadcn-svelte exports).                                          |
 | `src/lib/data/`         | External-API fetchers and DTO shaping (Warcraft Logs, Blizzard character).                      |
 | `src/lib/db/`           | Drizzle schemas, query helpers, and connection factories.                                       |
-| `src/lib/hooks/`        | Reusable Svelte runes / actions.                                                                |
+| `src/lib/gearing/`      | The gearing model: item data, the DPS estimator and the loadout search worker.                  |
+| `src/lib/raid/`         | Raid chart data shaping and caches: damage series, death hotspots, fight and chart-data caches. |
 | `src/lib/server/`       | Server-only helpers (`apiResponses`, `logger`, `wclGraphQL`, `requireSession`, `scoreSources`). |
 | `src/lib/stores/`       | Svelte writable stores and their persistence backends (recents).                                |
 | `src/lib/types/`        | Shared TypeScript types and JSON-backed reference data (realms, dungeons).                      |
 | `src/lib/ui/`           | Browser-only UI helpers: chart plugins, tooltip wiring, ability metadata, class colors.         |
-| `src/lib/utils/`        | Cross-cutting helpers that don't belong to any single domain (currently just `clientLog`).      |
 
 ### Rules
 
-- **`utils/` is a last resort.** If a new helper has a real domain, put it
-  with that domain. Only `utils/` for genuinely cross-cutting helpers (a
-  toast/log shim used by every layer).
+- **`src/lib/utils.ts` is a last resort.** If a new helper has a real
+  domain, put it with that domain. Only genuinely cross-cutting helpers go
+  there, and it stays one file, not a folder.
 - **`server/` is for server-only code.** Anything imported from the browser
   must live elsewhere (or be carved out into a client-safe sibling).
 - **Imports use `$lib/...` aliases**, never deep relative paths between

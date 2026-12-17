@@ -42,8 +42,11 @@ export const load: PageServerLoad = async ({ params }) => {
 		page,
 		pages,
 		total,
-		characters: rows.map((c, index) => ({
-			rank: offset + index + 1,
+		characters: rows.map((c) => ({
+			// The character's place on the stored list (see directoryCharacters): a
+			// character hidden since the list was built leaves its number out
+			// instead of shifting every rank after it.
+			rank: c.rank,
 			href: characterPath(c.region, c.realm, c.name),
 			name: c.displayName,
 			className: c.className,

@@ -34,4 +34,20 @@ describe('isBotUserAgent', () => {
 		).toBe(true);
 		expect(isBotUserAgent('cohere-ai')).toBe(true);
 	});
+
+	it('lets Cubot phones through, whose model names contain "bot"', () => {
+		expect(
+			isBotUserAgent(
+				'Mozilla/5.0 (Linux; Android 11; CUBOT KINGKONG 5 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+			)
+		).toBe(false);
+		expect(isBotUserAgent('Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)')).toBe(true);
+		// Running twice checks the global flag on the brand pattern keeps no state between calls.
+		expect(isBotUserAgent('Mozilla/5.0 (Linux; Android 13; Cubot P80) Mobile Safari/537.36')).toBe(
+			false
+		);
+		expect(isBotUserAgent('Mozilla/5.0 (Linux; Android 13; Cubot P80) Mobile Safari/537.36')).toBe(
+			false
+		);
+	});
 });

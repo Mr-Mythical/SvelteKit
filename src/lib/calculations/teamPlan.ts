@@ -5,6 +5,9 @@
 import { dungeons } from '$lib/types/dungeons';
 import type { BestRun } from './goalPlan';
 import { KEYSTONE_SCORING, scoreFormula } from './keystoneCalculations';
+import { isRegion } from './regions';
+import { round1 } from './util';
+import { isRealmSlug } from '$lib/realm';
 
 export const MAX_TEAM_SIZE = 5;
 
@@ -27,10 +30,6 @@ export interface TeamDungeonGain {
 	total: number;
 	/** How many members gain anything. */
 	gainers: number;
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 /**
@@ -83,16 +82,20 @@ export function memberKey(member: { region: string; realm: string; name: string 
 	return `${member.region}:${member.realm}:${member.name}`.toLowerCase();
 }
 
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
-
+/**
+ * A member key's parts, or null when it can't name a character. The realm is
+ * any slug-shaped text, accents included: seven EU realms keep theirs
+ * ("chants-éternels").
+ */
 export function parseMemberKey(
 	raw: string
 ): { region: string; realm: string; name: string } | null {
-	const parts = raw.trim().toLowerCase().split(':');
+	// NFC so an accent typed as a separate combining mark still counts as a letter.
+	const parts = raw.normalize('NFC').trim().toLowerCase().split(':');
 	if (parts.length !== 3) return null;
 	const [region, realm, name] = parts;
-	if (!REGIONS.has(region)) return null;
-	if (!/^[a-z0-9-]{1,40}$/.test(realm)) return null;
+	if (!isRegion(region)) return null;
+	if (!isRealmSlug(realm)) return null;
 	// Character names are letters only, including accented ones.
 	if (!/^\p{L}{2,12}$/u.test(name)) return null;
 	return { region, realm, name };

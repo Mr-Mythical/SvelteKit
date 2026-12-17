@@ -49,19 +49,19 @@ export function computeFarmPicks(
 	const track = tracks.includes(DEFAULT_TRACK) ? DEFAULT_TRACK : tracks[0];
 	if (!track) return { kind: 'unavailable', reason: 'No loot tracks in the season data.' };
 
-	const rank = seasonLoot.tracks[track]?.defaultRank ?? FALLBACK_RANK;
-	const candidates = resolveSeasonCandidates(itemDb, seasonLoot, track, rank, spec);
+	const trackRank = seasonLoot.tracks[track]?.defaultRank ?? FALLBACK_RANK;
+	const candidates = resolveSeasonCandidates(itemDb, seasonLoot, track, trackRank, spec);
 	const groups = rankSeasonSlotGroups(model, state, candidates.pieces, { itemDb });
 	const picks = rankSeasonInstancesFromEstimates(groups)
-		.filter((rank) => rank.priority !== null && rank.bestDps > 0)
+		.filter((boss) => boss.priority !== null && boss.bestDps > 0)
 		.slice(0, limit)
-		.map((rank) => {
-			const top = rank.upgrades[0];
+		.map((boss) => {
+			const top = boss.upgrades[0];
 			return {
-				encounterName: rank.encounterName,
-				instanceName: rank.instanceName,
-				instanceKind: rank.instanceKind,
-				bestDps: rank.bestDps,
+				encounterName: boss.encounterName,
+				instanceName: boss.instanceName,
+				instanceKind: boss.instanceKind,
+				bestDps: boss.bestDps,
 				item: top
 					? { name: top.piece.name || `Item ${top.piece.itemId}`, slotLabel: top.slotLabel }
 					: null

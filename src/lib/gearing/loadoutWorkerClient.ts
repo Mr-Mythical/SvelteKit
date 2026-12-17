@@ -7,9 +7,8 @@
  */
 
 import {
-	buildComboCountParts,
 	buildLoadoutSearchPlan,
-	countLoadoutCombinations,
+	LoadoutSearchControl,
 	searchBestBagLoadoutCooperative,
 	type LoadoutSearchOpts,
 	type LoadoutSearchPlan,
@@ -37,6 +36,18 @@ export type LoadoutSearchOutcome = {
 
 export type { LoadoutSearchProgress };
 
+/**
+ * Thrown when the pool is torn down (the page was left) while a search was
+ * still running. It is not a worker failure, so there is no main-thread
+ * fallback: nobody is waiting for the result any more.
+ */
+export class LoadoutWorkerDisposedError extends Error {
+	constructor() {
+		super('Loadout worker disposed');
+		this.name = 'LoadoutWorkerDisposedError';
+	}
+}
+
 /** Cap pool size — each worker clones model weights. */
 const MAX_POOL_SIZE = 16;
 
@@ -45,11 +56,17 @@ let workerFailed = false;
 let nextId = 1;
 let initPromise: Promise<boolean> | null = null;
 let cachedModelVersion: string | null = null;
+/** Bumped by {@link disposeLoadoutWorker} so in-flight searches can tell they were cancelled. */
+let disposeGeneration = 0;
+/**
+ * Controls of the searches running now. {@link disposeLoadoutWorker} stops
+ * them, so a main-thread search (no workers, or the fallback after a worker
+ * failed) ends at its next yield instead of running on after the page is left.
+ */
+const activeControls = new Set<LoadoutSearchControl>();
 
 type PendingEntry = {
-	resolve: (
-		value: LoadoutSearchOutcome | { type: 'ready' } | { type: 'count'; count: number }
-	) => void;
+	resolve: (value: LoadoutSearchOutcome | { type: 'ready' }) => void;
 	reject: (reason?: unknown) => void;
 	onProgress?: (progress: LoadoutSearchProgress) => void;
 };
@@ -76,8 +93,6 @@ function attachWorkerHandlers(w: Worker): void {
 			entry.resolve({ type: 'ready' });
 		} else if (msg.type === 'result') {
 			entry.resolve({ result: msg.result, source: 'worker', workers: 1 });
-		} else if (msg.type === 'countResult') {
-			entry.resolve({ type: 'count', count: msg.count });
 		} else {
 			entry.reject(new Error(msg.error));
 		}
@@ -168,7 +183,7 @@ export async function ensureLoadoutWorkerModel(model: LoadedModel): Promise<bool
 	return initPromise;
 }
 
-function mergeShardResults(parts: LoadoutSearchResult[]): LoadoutSearchResult {
+export function mergeShardResults(parts: LoadoutSearchResult[]): LoadoutSearchResult {
 	if (parts.length === 0) {
 		return {
 			baseDps: 0,
@@ -180,7 +195,11 @@ function mergeShardResults(parts: LoadoutSearchResult[]): LoadoutSearchResult {
 			warnings: ['No shard results']
 		};
 	}
-	let best = parts[0]!;
+	// Every shard starts at bestDps = baseDps with no loadout. A shard that owned
+	// no jobs (or had them all pruned) returns that untouched start, so only
+	// shards that evaluated something may win; otherwise an empty shard would beat
+	// real loadouts that all score below baseDps (for example under tier rules).
+	let best: LoadoutSearchResult | null = null;
 	let checked = 0;
 	let capped = false;
 	let stopped = false;
@@ -192,8 +211,19 @@ function mergeShardResults(parts: LoadoutSearchResult[]): LoadoutSearchResult {
 		for (const w of p.warnings) {
 			if (!warnings.includes(w)) warnings.push(w);
 		}
-		if (p.bestDps > best.bestDps + 1e-9) best = p;
+		if (p.combinationsChecked <= 0) continue;
+		if (
+			!best ||
+			p.bestDps > best.bestDps + 1e-9 ||
+			// Same score: prefer the shard that has rows to show.
+			(Math.abs(p.bestDps - best.bestDps) <= 1e-9 &&
+				best.slotRows.length === 0 &&
+				p.slotRows.length > 0)
+		) {
+			best = p;
+		}
 	}
+	if (!best) best = parts[0]!;
 	return {
 		baseDps: best.baseDps,
 		bestDps: best.bestDps,
@@ -278,15 +308,44 @@ async function searchOneShardPlan(
 
 /**
  * Prefer multi-core Worker pool (model must be inited). Never blocks the UI.
+ * {@link disposeLoadoutWorker} stops the search (the caller's `control` reads
+ * stopped) and it rejects with {@link LoadoutWorkerDisposedError}.
  */
 export async function searchBestBagLoadoutAsync(
 	model: LoadedModel,
 	state: CharacterState,
 	opts?: LoadoutSearchOpts
 ): Promise<LoadoutSearchOutcome> {
+	const generation = disposeGeneration;
+	// A caller without a control still gets one, so dispose can stop the search.
+	const control = opts?.control ?? new LoadoutSearchControl();
+	activeControls.add(control);
+	try {
+		const outcome = await runSearch(model, state, { ...opts, control }, control, generation);
+		// Disposed during a main-thread search: it returned early (stopped), and
+		// nobody is waiting for that partial result.
+		if (generation !== disposeGeneration) throw new LoadoutWorkerDisposedError();
+		return outcome;
+	} catch (err) {
+		if (err instanceof LoadoutWorkerDisposedError) control.stop();
+		throw err;
+	} finally {
+		activeControls.delete(control);
+	}
+}
+
+async function runSearch(
+	model: LoadedModel,
+	state: CharacterState,
+	opts: LoadoutSearchOpts,
+	control: LoadoutSearchControl,
+	generation: number
+): Promise<LoadoutSearchOutcome> {
 	const ready = await ensureLoadoutWorkerModel(model);
+	// The page was left while the workers were loading the model.
+	if (generation !== disposeGeneration) throw new LoadoutWorkerDisposedError();
 	const workers = ready ? ensurePool() : null;
-	const { itemDb, onProgress, ...rest } = opts ?? {};
+	const { itemDb, onProgress, ...rest } = opts;
 	const preparedState = prepareStateWithUsability(state, itemDb);
 	const mainOpts: LoadoutSearchOpts = { ...rest, onProgress };
 
@@ -321,7 +380,7 @@ export async function searchBestBagLoadoutAsync(
 	});
 
 	const checkedByShard = new Array<number>(shardCount).fill(0);
-	const bestByShard = new Array<number>(shardCount).fill(plan.baseDps);
+	const bestByShard = new Array<number>(shardCount).fill(Number.NEGATIVE_INFINITY);
 	let baseDps = plan.baseDps;
 	let total = plan.total;
 	let lastEmitMs = 0;
@@ -336,7 +395,8 @@ export async function searchBestBagLoadoutAsync(
 		let bestDps = Number.NEGATIVE_INFINITY;
 		for (let i = 0; i < shardCount; i++) {
 			checked += checkedByShard[i]!;
-			if (bestByShard[i]! > bestDps) bestDps = bestByShard[i]!;
+			// Same rule as mergeShardResults: only shards that evaluated something count.
+			if (checkedByShard[i]! > 0 && bestByShard[i]! > bestDps) bestDps = bestByShard[i]!;
 		}
 		if (!Number.isFinite(bestDps)) bestDps = baseDps;
 		onProgress({
@@ -348,40 +408,40 @@ export async function searchBestBagLoadoutAsync(
 		});
 	};
 
-	const control = rest.control;
 	let unsubControl: (() => void) | undefined;
-	if (control) {
+
+	try {
+		// Post every shard before any control message: workers drop controls that
+		// arrive with no search running, so a pause/stop sent first would be lost.
+		// searchOneShardPlan posts synchronously, so nothing can run in between.
+		const shardResults = workers.map((w, shardIndex) =>
+			searchOneShardPlan(
+				w,
+				plan,
+				{
+					...rest,
+					shardIndex,
+					shardCount
+				},
+				(progress) => {
+					checkedByShard[shardIndex] = progress.checked;
+					// Shards that have not evaluated anything still report baseDps.
+					if (progress.checked > 0) bestByShard[shardIndex] = progress.bestDps;
+					baseDps = progress.baseDps;
+					if (progress.total > 0) total = progress.total;
+					emitAggregated(progress.checked === 0);
+				}
+			)
+		);
 		const syncWorkers = () => {
 			if (control.stopped) broadcastWorkerControl('stop');
 			else if (control.paused) broadcastWorkerControl('pause');
 			else broadcastWorkerControl('resume');
 		};
 		unsubControl = control.subscribe(syncWorkers);
-		// Apply any state set before workers started (rare).
+		// Paused or stopped before the shards started.
 		if (control.stopped || control.paused) syncWorkers();
-	}
-
-	try {
-		const parts = await Promise.all(
-			workers.map((w, shardIndex) =>
-				searchOneShardPlan(
-					w,
-					plan,
-					{
-						...rest,
-						shardIndex,
-						shardCount
-					},
-					(progress) => {
-						checkedByShard[shardIndex] = progress.checked;
-						bestByShard[shardIndex] = progress.bestDps;
-						baseDps = progress.baseDps;
-						if (progress.total > 0) total = progress.total;
-						emitAggregated(progress.checked === 0);
-					}
-				)
-			)
-		);
+		const parts = await Promise.all(shardResults);
 		emitAggregated(true);
 		return {
 			result: mergeShardResults(parts),
@@ -389,8 +449,16 @@ export async function searchBestBagLoadoutAsync(
 			workers: shardCount
 		};
 	} catch (err) {
-		control?.stop();
+		// Stop any shards still running, but leave the caller's control alone: it
+		// now drives the main-thread fallback (stop() is permanent, so stopping it
+		// here would make the fallback return nothing). On dispose the caller
+		// stops it before rethrowing.
+		unsubControl?.();
+		unsubControl = undefined;
 		broadcastWorkerControl('stop');
+		if (err instanceof LoadoutWorkerDisposedError || generation !== disposeGeneration) {
+			throw err instanceof LoadoutWorkerDisposedError ? err : new LoadoutWorkerDisposedError();
+		}
 		const fallback = await searchOnMainCooperative(model, preparedState, mainOpts);
 		const reason = err instanceof Error ? err.message : 'unknown error';
 		return {
@@ -408,27 +476,15 @@ export async function searchBestBagLoadoutAsync(
 	}
 }
 
-/**
- * Combo count (formula/DP, addon-parity). Sync and cheap — Worker only if needed
- * for the rare shared-key DFS fallback on a huge pool.
- */
-export async function countLoadoutCombosAsync(
-	state: CharacterState,
-	opts?: { itemDb?: ItemDbJson | null; signal?: AbortSignal }
-): Promise<number> {
-	if (opts?.signal?.aborted) {
-		throw new DOMException('Aborted', 'AbortError');
-	}
-	const prepared = prepareStateWithUsability(state, opts?.itemDb);
-	const parts = buildComboCountParts(prepared, { itemDb: opts?.itemDb });
-	if (!parts) return 0;
-	return countLoadoutCombinations(parts.slotCandidates, parts.weaponPairs, parts.tierRules);
-}
-
-/** Terminate the shared pool (tests / page teardown). */
+/** Terminate the shared pool and stop every running search (tests / page teardown). */
 export function disposeLoadoutWorker(): void {
+	disposeGeneration += 1;
+	// Stopping first lets main-thread searches end at their next yield; their
+	// callers then reject with LoadoutWorkerDisposedError.
+	for (const control of activeControls) control.stop();
+	activeControls.clear();
 	for (const [, entry] of pending) {
-		entry.reject(new Error('Loadout worker disposed'));
+		entry.reject(new LoadoutWorkerDisposedError());
 	}
 	pending.clear();
 	initPromise = null;

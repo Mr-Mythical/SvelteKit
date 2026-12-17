@@ -8,8 +8,8 @@
  */
 import type { BestRun } from './goalPlan';
 import { weekStartFor } from './goalPlan';
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+import { WEEK_MS } from './titleCutoff';
+import { round1 } from './util';
 
 /** An earlier stored copy of a character's best runs. */
 export interface RunsCopy {
@@ -30,10 +30,6 @@ export interface ScoreAtReset {
 
 const time = (iso: string | undefined) => (iso ? Date.parse(iso) : NaN);
 const dungeonKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
-}
 
 /**
  * Runs of an earlier copy that belong to this season. A copy from before the

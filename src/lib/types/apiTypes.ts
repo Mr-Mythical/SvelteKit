@@ -1,10 +1,4 @@
-export interface ApiResponse<T> {
-	data: {
-		reportData: {
-			report: T;
-		};
-	};
-}
+/** Warcraft Logs report types for the raid pages, and the cached OAuth token shape. */
 
 export interface Fight {
 	id: number;
@@ -44,28 +38,13 @@ export interface Player {
 	maxItemLevel: number;
 	potionUse: number;
 	healthstoneUse: number;
-	combatantInfo: [];
+	/** Unused by the site; Warcraft Logs sends it with every player. */
+	combatantInfo: unknown[];
 }
 
 export interface Spec {
 	spec: string;
 	count: number;
-}
-
-export interface PlayerDetails {
-	dps: Player[];
-	tanks: Player[];
-	healers: Player[];
-}
-
-export interface PlayerDetailsResponse {
-	playerDetails: PlayerDetails;
-}
-
-export interface GraphData {
-	series: Series[];
-	startTime: number;
-	endTime: number;
 }
 
 export interface Series {
@@ -77,12 +56,6 @@ export interface Series {
 	pointInterval: number;
 	total?: number;
 	data: number[];
-}
-
-export interface GraphResponse {
-	graph: {
-		data: GraphData;
-	};
 }
 
 export interface CastEvent {
@@ -115,36 +88,17 @@ export interface DeathEvent {
 	killerName?: string;
 }
 
-export interface EventsResponse {
-	events: {
-		data: CastEvent[];
-		nextPageTimestamp: number | null;
-	};
-}
-
-export interface FullReport {
-	fights: Fight[];
-	playerDetails: PlayerDetails;
-	graph: GraphData;
-	events: EventsResponse;
-}
-
 export interface AccessToken {
 	token: string;
 	expiresIn: number;
 	obtainedAt: number;
 }
 
-export interface TemporalAverage {
-	percentile: number;
-	avg: number;
-	stddev: number;
-	samples: number;
-}
-
 export interface BrowseLogsParams {
 	bossId?: number;
+	/** Shortest fight, in whole seconds (at most 86400). */
 	minDuration?: number;
+	/** Longest fight, in whole seconds (at most 86400). */
 	maxDuration?: number;
 	healerSpecs?: string[];
 	page?: number;

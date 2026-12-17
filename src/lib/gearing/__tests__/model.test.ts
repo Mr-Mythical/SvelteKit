@@ -7,6 +7,9 @@ import {
 	createFusedSpecPredictor,
 	createNaiveSpecPredictor,
 	createSpecPredictor,
+	formatDelta,
+	formatDps,
+	getSpecPredictor,
 	isFusedTopologyEligible,
 	loadModelFromJson,
 	predictDps,
@@ -70,6 +73,42 @@ describe('gearing model forward pass', () => {
 		};
 		expect(candidateDps).toBeCloseTo(predictDps(model, expectedStats, 'MID2_Mage_Frost'), 6);
 		expect(delta).toBeCloseTo(candidateDps - baseDps, 6);
+	});
+
+	it('reuses one predictor per model and spec', () => {
+		const a = getSpecPredictor(model, 'MID2_Mage_Frost');
+		expect(getSpecPredictor(model, 'MID2_Mage_Frost')).toBe(a);
+		expect(getSpecPredictor(model, 'MID2_Mage_Fire')).not.toBe(a);
+		// A separately loaded model gets its own predictors.
+		expect(getSpecPredictor(loadShippedModel(), 'MID2_Mage_Frost')).not.toBe(a);
+		const stats = { primary_stat: 1800, crit: 700, haste: 650, mastery: 800, versatility: 400 };
+		const fresh = createSpecPredictor(model, 'MID2_Mage_Frost');
+		expect(predictDps(model, stats, 'MID2_Mage_Frost')).toBeCloseTo(
+			fresh(1800, 700, 650, 800, 400),
+			6
+		);
+	});
+
+	it('compareItemDelta uses a passed base DPS instead of predicting it again', () => {
+		const base: CombatStats = {
+			primary_stat: 1800,
+			crit: 700,
+			haste: 650,
+			mastery: 800,
+			versatility: 400
+		};
+		const cmp = compareItemDelta(model, base, { crit: 10 }, { crit: 20 }, 'MID2_Mage_Frost', {
+			baseDps: 1000
+		});
+		expect(cmp.baseDps).toBe(1000);
+		expect(cmp.delta).toBeCloseTo(cmp.candidateDps - 1000, 6);
+	});
+
+	it('never prints "-0" for small negative values', () => {
+		expect(formatDelta(-0.3)).toBe('0');
+		expect(formatDps(-0.4)).toBe('0');
+		expect(formatDelta(-0.6)).toBe('-1');
+		expect(formatDelta(1234.4)).toBe('+1,234');
 	});
 
 	it('fused matches naive on random vectors for first spec (≤1e-4 relative)', () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	CLIENT_USAGE_EVENTS,
+	USAGE_EVENTS,
 	aggregateEvents,
 	arrivalSource,
 	normalizeLabel,
@@ -90,6 +92,34 @@ describe('parseUsageBatch', () => {
 		expect(parseUsageBatch(null)).toBeNull();
 		const many = Array.from({ length: 31 }, () => ({ event: 'pageview', path: '/' }));
 		expect(parseUsageBatch({ events: many })).toBeNull();
+	});
+
+	it('refuses a batch naming an event only the server records', () => {
+		for (const event of [
+			'sign_in',
+			'sign_up',
+			'discord_command',
+			'discord_link',
+			'discord_reminder',
+			'patreon_linked'
+		]) {
+			expect(
+				parseUsageBatch({
+					events: [
+						{ event: 'pageview', path: '/' },
+						{ event, path: '/auth' }
+					]
+				}),
+				event
+			).toBeNull();
+		}
+	});
+
+	it('accepts every event the browser sends', () => {
+		for (const event of CLIENT_USAGE_EVENTS) {
+			expect(parseUsageBatch({ events: [{ event, path: '/' }] }), event).not.toBeNull();
+		}
+		for (const event of CLIENT_USAGE_EVENTS) expect(USAGE_EVENTS).toContain(event);
 	});
 });
 

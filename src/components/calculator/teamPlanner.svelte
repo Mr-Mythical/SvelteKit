@@ -25,6 +25,7 @@
 	import { KEYSTONE_SCORING } from '$lib/calculations/keystoneCalculations';
 	import { characterPath } from '$lib/calculations/characterProfile';
 	import type { TeamPlanResponse } from '../../routes/api/team-plan/+server';
+	import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 	interface Props {
 		/** True on the dedicated /team page, false when embedded in the calculator. */
@@ -50,11 +51,13 @@
 
 	const MIN_LEVEL = KEYSTONE_SCORING.MIN_TIMED_LEVEL;
 	const MAX_LEVEL = KEYSTONE_SCORING.MAX_LEVEL_SEARCH;
-	const MIN_ROSTER_LEVEL = 90;
+	const MIN_ROSTER_LEVEL = MAX_CHARACTER_LEVEL;
 
 	let keys = $state<string[]>([]);
 	let members = $state<TeamMember[]>([]);
 	let missing = $state<string[]>([]);
+	/** Keys whose lookup failed (the request, not the character), with a retry. */
+	let failed = $state<string[]>([]);
 	let level = $state<number | null>(null);
 	/**
 	 * True once a level was picked: with the stepper, in a link or in a saved
@@ -63,7 +66,6 @@
 	let levelChosen = $state(false);
 	/** Set once the starting team is read, so `onchange` doesn't see the empty first state. */
 	let ready = $state(false);
-	let loading = $state(false);
 
 	let region = $state<Region>('us');
 	let realm = $state('');
@@ -82,6 +84,8 @@
 			.map((c) => ({
 				key: memberKey({ region: c.region, realm: c.realm, name: c.characterName }),
 				label: c.characterName,
+				realmName: c.realmName || realmLabel(c.realm),
+				region: c.region,
 				className: c.className
 			}))
 			.filter((c) => !keys.includes(c.key))
@@ -102,6 +106,14 @@
 			? `${capitalize(parsed.name)} (${realmLabel(parsed.realm)}, ${parsed.region.toUpperCase()})`
 			: key;
 	}
+
+	/** Names shared by two or more characters, which then need their realm to tell apart. */
+	function sharedNames(names: string[]): string[] {
+		const lower = names.map((n) => n.toLowerCase());
+		return lower.filter((name) => lower.indexOf(name) !== lower.lastIndexOf(name));
+	}
+	const sharedRosterNames = $derived(sharedNames(rosterOptions.map((o) => o.label)));
+	const sharedMemberNames = $derived(sharedNames(members.map((m) => m.name)));
 
 	$effect(() => {
 		if (!ready) return;
@@ -127,43 +139,58 @@
 		}
 	}
 
-	async function load() {
-		if (keys.length === 0) {
-			members = [];
-			missing = [];
-			return;
-		}
-		loading = true;
+	/**
+	 * Looks up the given keys and merges the answer into the team. Each added
+	 * character is looked up on its own, so building a team of five costs five
+	 * lookups, not 1+2+3+4+5. Answers can come back in any order: they are
+	 * merged by key, and a key removed in the meantime is ignored.
+	 */
+	async function load(requested: string[]) {
+		if (requested.length === 0) return;
+		failed = failed.filter((k) => !requested.includes(k));
+		let data: TeamPlanResponse;
 		try {
-			const params = new URLSearchParams();
-			for (const key of keys) params.append('m', key);
+			const params = new URLSearchParams(requested.map((key) => ['m', key]));
 			const response = await fetch(`/api/team-plan?${params}`);
-			if (!response.ok) {
-				toast.error('Could not load the team. Try again shortly.');
-				return;
-			}
-			const data = (await response.json()) as TeamPlanResponse;
-			// Keep the order the user added characters in.
-			members = keys
-				.map((key) => data.members.find((m) => memberKey(m) === key))
-				.filter((m): m is TeamMember => !!m);
-			missing = data.missing;
-			if (!levelChosen && members.length > 0) level = suggestTeamLevel(members);
-			track('team_plan', String(members.length));
-			syncUrl();
+			if (!response.ok) throw new Error(`team plan answered ${response.status}`);
+			data = (await response.json()) as TeamPlanResponse;
 		} catch (error) {
 			logClientError('teamPlanner', 'Failed to load team plan', error);
+			const stillWanted = requested.filter(
+				(k) => keys.includes(k) && !members.some((m) => memberKey(m) === k)
+			);
+			failed = [...failed.filter((k) => !stillWanted.includes(k)), ...stillWanted];
 			toast.error('Could not load the team. Try again shortly.');
-		} finally {
-			loading = false;
+			return;
 		}
+		const byKey: Record<string, TeamMember> = Object.fromEntries(
+			members.map((m) => [memberKey(m), m])
+		);
+		for (const member of data.members) {
+			const key = memberKey(member);
+			if (keys.includes(key)) byKey[key] = member;
+		}
+		// Keep the order the user added characters in.
+		members = keys.map((key) => byKey[key]).filter((m): m is TeamMember => !!m);
+		// A failed lookup is also listed in `missing` (for readers that predate
+		// `failed`), so take it out of missing here: it gets "could not load"
+		// and a Retry, not "not found". A cached answer may have no `failed`.
+		const failedNow = (data.failed ?? []).filter((k) => keys.includes(k));
+		const notFound = data.missing.filter(
+			(k) => keys.includes(k) && !failedNow.includes(k) && !missing.includes(k)
+		);
+		missing = [...missing.filter((k) => keys.includes(k) && !failedNow.includes(k)), ...notFound];
+		failed = [...failed.filter((k) => keys.includes(k) && !failedNow.includes(k)), ...failedNow];
+		if (!levelChosen && members.length > 0) level = suggestTeamLevel(members);
+		track('team_plan', String(members.length));
+		syncUrl();
 	}
 
 	function addKey(key: string) {
 		if (full || keys.includes(key)) return;
 		keys = [...keys, key];
 		syncUrl();
-		void load();
+		void load([key]);
 	}
 
 	function addFromForm(e: SubmitEvent) {
@@ -186,6 +213,7 @@
 		keys = keys.filter((k) => k !== key);
 		members = members.filter((m) => memberKey(m) !== key);
 		missing = missing.filter((k) => k !== key);
+		failed = failed.filter((k) => k !== key);
 		if (keys.length === 0) {
 			level = null;
 			levelChosen = false;
@@ -244,7 +272,7 @@
 		}
 		ready = true;
 		if (signedIn) void myWowCharacters.init();
-		void load();
+		void load(keys);
 	});
 </script>
 
@@ -252,10 +280,12 @@
 	class="team-planner"
 	class:team-planner--standalone={standalone}
 	id="team"
-	aria-label={standalone ? 'Team planner' : undefined}
-	aria-labelledby={standalone ? undefined : 'team-heading'}
+	aria-labelledby="team-heading"
 >
-	{#if !standalone}
+	{#if standalone}
+		<!-- The page's h1 says what this is; this keeps the outline h1, h2, h3. -->
+		<h2 id="team-heading" class="sr-only">Team planner</h2>
+	{:else}
 		<header class="team-header">
 			<h2 id="team-heading" class="team-title">Team planner</h2>
 			<p class="team-lede">
@@ -287,6 +317,12 @@
 						{:else if missing.includes(key)}
 							<span class="member-name">{describeKey(key)}</span>
 							<span class="member-meta">not found</span>
+						{:else if failed.includes(key)}
+							<span class="member-name">{describeKey(key)}</span>
+							<span class="member-meta">could not load</span>
+							<button type="button" class="text-btn" onclick={() => void load([key])}>
+								Retry
+							</button>
 						{:else}
 							<span class="member-name">{describeKey(key)}</span>
 							<span class="member-meta">loading…</span>
@@ -317,8 +353,8 @@
 					>
 						<option value="us">US</option>
 						<option value="eu">EU</option>
-						<option value="kr">KR</option>
 						<option value="tw">TW</option>
+						<option value="kr">KR</option>
 					</select>
 				</label>
 				<div class="form-field form-field--grow">
@@ -343,18 +379,26 @@
 						bind:value={name}
 					/>
 				</label>
-				<button type="submit" class="btn btn-primary" disabled={loading}>Add to team</button>
+				<button type="submit" class="btn btn-primary">Add to team</button>
 			</form>
 
 			{#if rosterOptions.length > 0}
-				<div class="roster">
-					<span class="field-label">Your characters</span>
+				<div class="roster" role="group" aria-labelledby="team-roster-label">
+					<span id="team-roster-label" class="field-label">Add one of your characters</span>
 					<div class="roster-list">
 						{#each rosterOptions as option (option.key)}
-							<button type="button" class="chip" onclick={() => addKey(option.key)}>
+							<button
+								type="button"
+								class="chip"
+								onclick={() => addKey(option.key)}
+								aria-label={`Add ${capitalize(option.label)} (${option.realmName}, ${option.region.toUpperCase()}) to the team`}
+							>
 								<span style={`color: ${classColorVar(option.className, 'inherit')};`}>
 									{capitalize(option.label)}
 								</span>
+								{#if sharedRosterNames.includes(option.label.toLowerCase())}
+									<span class="chip-realm">{option.realmName}</span>
+								{/if}
 							</button>
 						{/each}
 					</div>
@@ -420,7 +464,12 @@
 						<tr>
 							<th scope="col">Dungeon</th>
 							{#each members as member (memberKey(member))}
-								<th scope="col" class="num">{capitalize(member.name)}</th>
+								<th scope="col" class="num">
+									{capitalize(member.name)}
+									{#if sharedMemberNames.includes(member.name.toLowerCase())}
+										<span class="th-realm">{realmLabel(member.realm)}</span>
+									{/if}
+								</th>
 							{/each}
 							<th scope="col" class="num">Team</th>
 						</tr>
@@ -650,6 +699,21 @@
 		font-size: 0.8125rem;
 		font-weight: 500;
 		cursor: pointer;
+	}
+
+	.chip-realm,
+	.th-realm {
+		font-weight: 400;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.chip-realm {
+		margin-left: 4px;
+	}
+
+	.th-realm {
+		display: block;
+		font-size: 0.6875rem;
 	}
 
 	.chip:hover {

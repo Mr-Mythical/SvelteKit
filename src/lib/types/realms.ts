@@ -1,6 +1,6 @@
-// Realm option lists for the four regions where Warcraft Logs / Raider.io
-// publish data. The values used here are the realm slugs accepted by both
-// APIs; the labels are display strings.
+// Realm option lists for the four Battle.net regions. Each value is the
+// Battle.net realm slug (the one the Blizzard profile API takes); the labels
+// are display strings.
 //
 // The data lives in `realms.json` so that adding/removing realms is a pure
 // data change with no code review of import statements or array brackets.
@@ -21,11 +21,6 @@ interface RealmsJson {
 }
 
 const data = realmsData as RealmsJson;
-
-export const usRealmOptions: RealmOption[] = data.us;
-export const euRealmOptions: RealmOption[] = data.eu;
-export const twRealmOptions: RealmOption[] = data.tw;
-export const krRealmOptions: RealmOption[] = data.kr;
 
 export type Region = keyof RealmsJson;
 

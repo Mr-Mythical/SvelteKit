@@ -5,6 +5,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
+	import { formatDpsReadError, formatGapError, formatUpgradePicks } from '$lib/data/validation';
 
 	let { data } = $props();
 </script>
@@ -12,7 +13,7 @@
 <SEO
 	title={PAGE_SEO.addons.title}
 	description={PAGE_SEO.addons.description}
-	keywords="WoW addons, Mythic+ addon, DPS gearing dashboard, SimulationCraft, keystone tooltips, CurseForge, Mr Mythical"
+	keywords="WoW addons, Mythic+ addon, DPS gearing dashboard, SimulationCraft, keystone tooltips, Gradient Grinder, CurseForge, Mr Mythical"
 />
 
 <main class="home">
@@ -20,9 +21,10 @@
 		<p class="page-eyebrow">World of Warcraft</p>
 		<h1 class="page-title">Mr. Mythical WoW addons</h1>
 		<p class="page-lede">
-			Free World of Warcraft addons for Mythic+ and gearing. Keystone tooltips, a gearing dashboard
-			that ranks loot immediately, Raider.IO leaderboards, gear checks, and a unicorn that talks too
-			much. Grab them on CurseForge or Wago.
+			Free World of Warcraft addons for Mythic+ and gearing. Keystone tooltips, a colour gradient
+			for your alts' scores, a gearing dashboard that ranks loot immediately, Raider.IO
+			leaderboards, gear checks, and a unicorn that talks too much. Most are on CurseForge and Wago;
+			Gradient Grinder is coming to both soon.
 		</p>
 	</header>
 
@@ -43,19 +45,21 @@
 							<p class="accuracy-label">Addon compared to simulation</p>
 							<ul class="accuracy-metrics">
 								<li>
-									<span class="accuracy-value">{data.validation.upgrade_picks_pct.toFixed(1)}%</span
+									<span class="accuracy-value"
+										>{formatUpgradePicks(data.validation.upgrade_picks_pct)}</span
 									>
 									<span class="accuracy-name">upgrade picks</span>
 								</li>
 								<li>
+									<!-- The shared formatters keep the addon page's precision. -->
 									<span class="accuracy-value"
-										>{data.validation.upgrade_size_error_pct.toFixed(2)}%</span
+										>{formatGapError(data.validation.upgrade_size_error_pct)}</span
 									>
 									<span class="accuracy-name">gap error</span>
 								</li>
 								<li>
 									<span class="accuracy-value"
-										>{data.validation.dps_read_error_pct.toFixed(2)}%</span
+										>{formatDpsReadError(data.validation.dps_read_error_pct)}</span
 									>
 									<span class="accuracy-name">DPS read error</span>
 								</li>
@@ -84,6 +88,8 @@
 					{#if addon.screenshots.length}
 						<ScreenshotCarousel shots={addon.screenshots} label={`${addon.name} screenshots`} />
 					{/if}
+					<!-- The hidden name tells the download links apart in a screen reader's
+					     links list; the visible words stay first in the accessible name. -->
 					<div class="addon-links">
 						{#if addon.links.curseforge}
 							<a
@@ -92,7 +98,7 @@
 								target="_blank"
 								rel="noopener noreferrer"
 							>
-								Download on CurseForge
+								Download on CurseForge<span class="sr-only">{` (${addon.name})`}</span>
 							</a>
 						{/if}
 						{#if addon.links.wago}
@@ -102,11 +108,23 @@
 								target="_blank"
 								rel="noopener noreferrer"
 							>
-								Get it on Wago
+								Get it on Wago<span class="sr-only">{` (${addon.name})`}</span>
 							</a>
 						{/if}
 						{#if !addon.links.curseforge && !addon.links.wago}
-							<span class="addon-link addon-link--muted">Coming soon to CurseForge and Wago</span>
+							{@const github = addon.links.github}
+							{#if github}
+								<!-- Not on the stores yet, but it can be downloaded from GitHub. -->
+								<a
+									href={github}
+									class="addon-link addon-link--muted"
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									Get it on GitHub<span class="sr-only">{` (${addon.name})`}</span>
+								</a>
+							{/if}
+							<span class="addon-soon">Coming soon to CurseForge and Wago</span>
 						{/if}
 					</div>
 				</div>
@@ -397,6 +415,14 @@
 	.addon-link:hover {
 		color: hsl(var(--link));
 		border-bottom-color: hsl(var(--link));
+	}
+
+	/* Plain text, not a link: no underline and no hover change. */
+	.addon-soon {
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
 	}
 
 	.discord {

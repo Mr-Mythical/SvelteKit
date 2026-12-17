@@ -1,35 +1,25 @@
 import type { RequestHandler } from './$types';
-import { guildPath } from '$lib/calculations/guildView';
-import { absoluteUrl } from '$lib/data/siteRoutes';
-import { SITEMAP_GUILDS_MAX, sitemapGuilds, type SitemapGuild } from '$lib/db/guilds';
-import { XML_HEADERS, xmlEscape } from '$lib/server/characterSitemap';
+import { countSitemapGuilds } from '$lib/db/guilds';
+import { sitemapIndexXml } from '$lib/server/characterSitemap';
+import { guildSitemapFileCount } from '$lib/server/guildSitemap';
+import { cachedSitemap, XML_HEADERS } from '$lib/server/sitemapXml';
 import { logServerError } from '$lib/server/logger';
 
 /**
- * Guild pages someone opened on the site, most recently viewed first. Capped
- * like character pages: a crawled guild with an old roster fetches it again.
- * /guild/all lists the same guilds as links.
+ * Sitemap index for guild pages: one file per SITEMAP_GUILDS_PER_PAGE guilds,
+ * most recently viewed first (see $lib/server/guildSitemap). /guild/all lists
+ * the same guilds as links. Kept in Cloudflare's cache, so crawlers do not
+ * open a database connection on every fetch. A failure answers 503, which is
+ * not kept.
  */
-
-export const GET: RequestHandler = async () => {
-	let guilds: SitemapGuild[];
-	try {
-		guilds = await sitemapGuilds(SITEMAP_GUILDS_MAX);
-	} catch (error) {
-		logServerError('sitemaps/guilds', 'list failed', error);
-		return new Response('Sitemap unavailable', { status: 503 });
-	}
-	const entries = guilds
-		.map(
-			(g) => `  <url>
-    <loc>${xmlEscape(absoluteUrl(guildPath(g)))}</loc>
-    <lastmod>${g.rosterAt.toISOString().slice(0, 10)}</lastmod>
-  </url>`
-		)
-		.join('\n');
-	const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${entries}
-</urlset>`;
-	return new Response(xml, { headers: XML_HEADERS });
-};
+export const GET: RequestHandler = (event) =>
+	cachedSitemap(event, async () => {
+		let files: number;
+		try {
+			files = guildSitemapFileCount(await countSitemapGuilds());
+		} catch (err) {
+			logServerError('sitemaps/guilds', 'count failed', err);
+			return new Response('Sitemap unavailable', { status: 503 });
+		}
+		return new Response(sitemapIndexXml(files, 'guilds'), { headers: XML_HEADERS });
+	});

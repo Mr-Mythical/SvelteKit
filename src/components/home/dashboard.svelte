@@ -10,6 +10,7 @@
 	import { countdownText, VAULT_THRESHOLDS } from '$lib/calculations/mythicWeek';
 	import type { DashboardWeek } from '$lib/calculations/dashboard';
 	import { classColorVar } from '$lib/ui/classColors';
+	import { shortDate } from '$lib/ui/dates';
 	import { accountChanged } from '$lib/account/accountStore.svelte';
 	import { logClientError } from '$lib/clientLog';
 	import type { Dashboard } from '$lib/account/types';
@@ -26,6 +27,22 @@
 	let switchFailed = $state(false);
 	let loadingRoster = $state(false);
 	let rosterFailed = $state(false);
+	/** Spread the first reload over this long after the reset, so open tabs don't all ask at once. */
+	const RELOAD_SPREAD_MS = 30_000;
+	/** Wait this long between reloads that still bring back the old week. */
+	const RELOAD_RETRY_MS = 60_000;
+	/** Give up after this many reloads for one reset; the page still works, just with last week's numbers. */
+	const MAX_RELOADS = 3;
+	/**
+	 * Reloads asked for the reset in `reset`. Plain (not $state): the effect
+	 * below reads and writes it, and must not re-run because of that.
+	 */
+	let reload = { reset: '', tries: 0, lastAt: 0, spread: 0 };
+	/**
+	 * The reset the reloads gave up on, so the note stops promising a load
+	 * that will not come. Kept apart from `reload` because the page shows it.
+	 */
+	let gaveUpOn = $state<string | null>(null);
 
 	onMount(() => {
 		now = Date.now();
@@ -33,7 +50,58 @@
 		return () => clearInterval(timer);
 	});
 
-	async function chooseMain(key: string) {
+	/** True once the weekly reset shown has passed and the new week is loading. */
+	const weekOver = $derived(
+		now !== null && summary !== null && now >= Date.parse(summary.week.nextReset)
+	);
+
+	// Keys, vault slots and the weekly gain all start again at the reset, so
+	// fetch the new week instead of showing last week's numbers. The reset time
+	// comes from the server's clock; if this browser's clock runs ahead, the
+	// first reload can reach the server just before the reset and bring back
+	// the same week, so try again a minute later, a few times at most. Each
+	// reload is a full dashboard load, so the first one waits a random few
+	// seconds to keep every open tab from asking in the same second.
+	$effect(() => {
+		if (!weekOver || !summary) return;
+		const reset = summary.week.nextReset;
+		if (reload.reset !== reset) {
+			reload = { reset, tries: 0, lastAt: 0, spread: Math.random() * RELOAD_SPREAD_MS };
+		}
+		let cancelled = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const schedule = () => {
+			if (cancelled || reload.reset !== reset) return;
+			if (reload.tries >= MAX_RELOADS) {
+				gaveUpOn = reset;
+				return;
+			}
+			const due =
+				reload.tries === 0 ? Date.parse(reset) + reload.spread : reload.lastAt + RELOAD_RETRY_MS;
+			timer = setTimeout(
+				async () => {
+					reload.tries += 1;
+					reload.lastAt = Date.now();
+					try {
+						await invalidate('app:dashboard');
+					} catch (error) {
+						logClientError('home', 'week reload failed', error);
+					}
+					// New data re-runs this effect, which plans the next try itself.
+					// If nothing changed (the load failed), plan it from here.
+					schedule();
+				},
+				Math.max(0, due - Date.now())
+			);
+		};
+		schedule();
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
+	});
+
+	async function chooseMain(key: string, select?: HTMLSelectElement) {
 		switching = true;
 		switchFailed = false;
 		try {
@@ -46,6 +114,9 @@
 			await invalidate('app:dashboard');
 		} catch (error) {
 			switchFailed = true;
+			// The select's value is one-way, so put it back on the main that is
+			// still shown, or it would name a character the tiles don't describe.
+			if (select && main) select.value = main.key;
 			logClientError('home', 'main switch failed', error);
 		} finally {
 			switching = false;
@@ -72,8 +143,8 @@
 		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 	const whole = (n: number) => Math.round(n).toLocaleString('en-US');
 	const signed = (n: number) => `${n >= 0 ? '+' : '−'}${one(Math.abs(n))}`;
-	const shortDate = (iso: string) =>
-		new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+	/** Goal progress as a whole percent, never 100 before the goal is reached. */
+	const percent = (progress: number) => Math.min(100, Math.max(0, Math.floor(progress * 100)));
 
 	function vaultNote(week: DashboardWeek): string {
 		const slots = week.vaultLevels.map((level) => `+${level}`).join(', ');
@@ -118,7 +189,7 @@
 					<select
 						value={main.key}
 						disabled={switching}
-						onchange={(event) => void chooseMain(event.currentTarget.value)}
+						onchange={(event) => void chooseMain(event.currentTarget.value, event.currentTarget)}
 					>
 						{#each dashboard.characters as c (c.key)}
 							<option value={c.key}
@@ -131,6 +202,14 @@
 		</div>
 		{#if switchFailed}
 			<p class="error" role="alert">Your main couldn't be changed. Try again.</p>
+		{/if}
+
+		{#if summary && main.stale}
+			<p class="muted">
+				These numbers may be out of date.
+				<a class="link" href={main.href}>Open the character page</a>
+				to refresh them.
+			</p>
 		{/if}
 
 		{#if !summary}
@@ -173,6 +252,10 @@
 					<p class="tile-note">
 						{#if now === null}
 							Resets {shortDate(summary.week.nextReset)}
+						{:else if weekOver && gaveUpOn === summary.week.nextReset}
+							The week has reset. Reload the page for the new week.
+						{:else if weekOver}
+							The week has reset. Loading the new week…
 						{:else}
 							Resets in {countdownText(Date.parse(summary.week.nextReset) - now)}
 						{/if}
@@ -215,10 +298,12 @@
 								<ScoreColor score={summary.goal.target}>{whole(summary.goal.target)}</ScoreColor
 								>{summary.goal.achieved
 									? ' reached'
-									: `: ${Math.round(summary.goal.progress * 100)}% of the way`}
+									: `: ${percent(summary.goal.progress)}% of the way`}
 							</span>
 							<span class="bar" aria-hidden="true">
-								<span style={`width: ${Math.round(summary.goal.progress * 100)}%`}></span>
+								<span
+									style={`width: ${summary.goal.achieved ? 100 : percent(summary.goal.progress)}%`}
+								></span>
 							</span>
 						</div>
 					{/if}
@@ -232,11 +317,19 @@
 							<p class="tile-note">
 								Above the cutoff of
 								<ScoreColor score={summary.title.cutoff}>{one(summary.title.cutoff)}</ScoreColor>.
-								Stay there until the season ends.
+								{#if summary.title.projectedGap !== null && summary.title.projectedGap > 0 && summary.title.projected !== null}
+									The cutoff is heading for about
+									<ScoreColor score={summary.title.projected}
+										>{whole(summary.title.projected)}</ScoreColor
+									>
+									by {shortDate(summary.title.projectedAt)}. Keep pushing to stay in range.
+								{:else}
+									Stay there until the season ends.
+								{/if}
 							</p>
 						{:else}
 							<p class="tile-value">
-								{whole(summary.title.gap)} <span class="tile-unit">to go</span>
+								{one(Math.max(0.1, summary.title.gap))} <span class="tile-unit">to go</span>
 							</p>
 							<p class="tile-note">
 								Cutoff

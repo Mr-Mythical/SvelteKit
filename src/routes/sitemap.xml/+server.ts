@@ -1,12 +1,16 @@
 import { absoluteUrl, SITE_ROUTES } from '$lib/data/siteRoutes';
 
+// Built only from the route list in the code, so it is written once at build
+// time and served as a static file, without starting the server function.
+export const prerender = true;
+
 export const GET = () => {
 	const urls = SITE_ROUTES.map(
 		(route) => `  <url>
     <loc>${absoluteUrl(route.path)}</loc>
     <lastmod>${route.lastmod}</lastmod>
     <changefreq>${route.changefreq}</changefreq>
-    <priority>${route.priority.toFixed(1)}</priority>
+    <priority>${route.priority}</priority>
   </url>`
 	).join('\n');
 

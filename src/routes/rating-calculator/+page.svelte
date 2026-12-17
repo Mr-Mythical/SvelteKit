@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import KeystoneTable from '../../components/calculator/keystoneTable.svelte';
 	import ScoreExplanation from '../../components/calculator/scoreExplanation.svelte';
 	import ApiForm from '../../components/calculator/apiForm.svelte';
@@ -11,6 +12,8 @@
 	import * as Accordion from '$lib/components/ui/accordion';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { SITE_ORIGIN } from '$lib/seo';
+	import { page } from '$app/state';
+	import { parseScoreParam } from '$lib/calculations/calculatorState';
 
 	interface Props {
 		data: PageData;
@@ -26,7 +29,7 @@
 		{
 			question: 'How is Mythic+ score calculated?',
 			answer:
-				'Mythic+ score is calculated based on your best 8 keystone runs. Each run contributes a score based on the keystone level and completion time (timers give bonus points). Higher levels and faster completions yield more score.'
+				"Your Mythic+ score adds up your best run in each of the season's 8 dungeons. Each run scores by key level, plus a bonus for beating the timer. Higher keys and faster clears score more."
 		},
 		{
 			question: 'What does a keystone upgrade do?',
@@ -36,12 +39,12 @@
 		{
 			question: 'Can I import my character into the calculator?',
 			answer:
-				'Yes! Click the "Import Character" button in the calculator to import your World of Warcraft character. Your current best runs will auto-populate, then you can adjust your setups and see exactly what levels you need.'
+				'Yes. Click "Import character" in the calculator to load your World of Warcraft character. Your best runs fill the table, and you can then change them to see exactly which levels you need.'
 		},
 		{
 			question: 'How do I share my calculator setup with friends?',
 			answer:
-				'Once you set your desired keystones in the calculator, click "Share Current Setup" to copy your URL or just copy it directly from the URL bar. You can copy and share this link with your team. They will see the exact same dungeon and keystone level configuration.'
+				'Once you have set your keystones in the calculator, click "Copy share link", or copy the address from the address bar. Anyone who opens the link sees the same dungeons and keystone levels.'
 		},
 		{
 			question: "What's the difference between rating and score?",
@@ -56,25 +59,41 @@
 		{
 			question: 'Can I use the API to query specific scores?',
 			answer:
-				'Yes! The calculator exposes a public API at /api/calculate-runs?score=XXXX that returns the exact keystone levels needed for any target score as JSON.'
+				'Yes. The calculator has a public API at /api/calculate-runs?score=XXXX that returns the keystone levels needed for a target score as JSON.'
 		},
 		{
 			question: 'Can I generate a shareable link for a specific score?',
 			answer:
-				'Visit /rating-calculator?score=XXXX (replace XXXX with your target score) to see the exact keystones needed. The page automatically generates optimized dungeons and includes the breakdown in the URL, which is useful for sharing with your guild.'
+				'Visit /rating-calculator?score=XXXX (replace XXXX with your target score) to see the keystones needed. The page plans the dungeons for you and puts the breakdown in the address, so you can share it with your guild.'
 		}
 	];
 
-	const appSchema = {
+	// The load reads ?score= untracked, so it does not run again when an import
+	// (a goto that drops ?score=) or a link changes the score. Its score title
+	// is only used while the address still has the score it was built for;
+	// otherwise the page falls back to the plain calculator title.
+	const scoreSeo = $derived(
+		data.seoScore !== null && parseScoreParam(page.url.searchParams.get('score')) === data.seoScore
+			? data
+			: null
+	);
+
+	const appSchema = $derived({
 		'@context': 'https://schema.org',
 		'@type': 'SoftwareApplication',
 		name: 'Mythic+ Score Calculator',
 		applicationCategory: 'Calculator',
 		operatingSystem: 'Web',
 		url: SITE_ORIGIN + '/rating-calculator',
-		description: data.seoDescription ?? defaultDescription,
+		description: scoreSeo?.seoDescription ?? defaultDescription,
 		offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }
-	};
+	});
+
+	// Saved goals go above the calculator. The order is fixed when the page
+	// opens: if it followed data.goals, a reload of the page data after the
+	// first goal is saved (or the last removed) would unmount and rebuild both
+	// components, losing the table and re-fetching every goal.
+	const goalsFirst = untrack(() => data.goals.length > 0);
 
 	const faqSchema = {
 		'@context': 'https://schema.org',
@@ -88,10 +107,10 @@
 </script>
 
 <SEO
-	title={data.seoTitle ?? PAGE_SEO.calculator.title}
-	description={data.seoDescription ?? defaultDescription}
+	title={scoreSeo?.seoTitle ?? PAGE_SEO.calculator.title}
+	description={scoreSeo?.seoDescription ?? defaultDescription}
 	image="https://mrmythical.com/Logo.png"
-	keywords={data.seoKeywords ?? defaultKeywords}
+	keywords={scoreSeo?.seoKeywords ?? defaultKeywords}
 	schemas={[appSchema, faqSchema]}
 />
 <main class="container mx-auto px-4 py-8">
@@ -104,7 +123,7 @@
 			<a class="page-link" href="#team">Plan keys for your team.</a>
 		</p>
 	</header>
-	{#if data.goals.length > 0}
+	{#if goalsFirst}
 		<GoalTracker initialGoals={data.goals} />
 		<KeystoneTable />
 	{:else}
@@ -115,7 +134,7 @@
 	<ScoreExplanation />
 	<ApiForm data={data.form} />
 	<section class="mt-12">
-		<h2 class="mb-6 text-2xl font-bold">Frequently Asked Questions</h2>
+		<h2 class="mb-6 text-2xl font-bold">Frequently asked questions</h2>
 		<Accordion.Root type="multiple" value={[]} class="w-full">
 			{#each faqItems as item, i (i)}
 				<Accordion.Item value={`faq-${i}`}>

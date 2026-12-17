@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import { TEAM_NAME_MAX } from '$lib/calculations/savedTeam';
 
 	interface Props {
@@ -54,7 +55,19 @@
 		} finally {
 			busy = false;
 		}
-		if (!error) open = false;
+		if (!error) {
+			open = false;
+		} else if (!dialog?.open) {
+			// Escape can still close the dialog while saving (browsers let a
+			// second Escape through even when cancel is blocked), so a failed
+			// save must not end up hidden inside a closed dialog.
+			toast.error(error);
+		}
+	}
+
+	/** Escape fires cancel first; while saving, keep the dialog open. */
+	function blockCancelWhileBusy(e: Event) {
+		if (busy) e.preventDefault();
 	}
 
 	/** A click on the dialog itself, not its content, is a click on the backdrop. */
@@ -64,11 +77,11 @@
 </script>
 
 <!-- Escape already closes a modal dialog; the click is only the backdrop. -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
 	bind:this={dialog}
 	class="name-dialog"
 	aria-labelledby={`${uid}-title`}
+	oncancel={blockCancelWhileBusy}
 	onclose={() => (open = false)}
 	onclick={closeOnBackdrop}
 >

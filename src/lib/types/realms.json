@@ -1,592 +1,980 @@
 {
 	"us": [
 		{
-			"value": "gurubashi",
-			"label": "Gurubashi"
+			"value": "aegwynn",
+			"label": "Aegwynn"
 		},
 		{
-			"value": "skywall",
-			"label": "Skywall"
+			"value": "aerie-peak",
+			"label": "Aerie Peak"
 		},
 		{
-			"value": "dalaran",
-			"label": "Dalaran"
-		},
-		{
-			"value": "garona",
-			"label": "Garona"
-		},
-		{
-			"value": "thunderlord",
-			"label": "Thunderlord"
-		},
-		{
-			"value": "dunemaul",
-			"label": "Dunemaul"
-		},
-		{
-			"value": "azjolnerub",
-			"label": "Azjol-Nerub"
-		},
-		{
-			"value": "firetree",
-			"label": "Firetree"
-		},
-		{
-			"value": "runetotem",
-			"label": "Runetotem"
-		},
-		{
-			"value": "grizzly-hills",
-			"label": "Grizzly Hills"
-		},
-		{
-			"value": "galakrond",
-			"label": "Galakrond"
-		},
-		{
-			"value": "dawnbringer",
-			"label": "Dawnbringer"
-		},
-		{
-			"value": "draenor",
-			"label": "Draenor"
-		},
-		{
-			"value": "sisters-of-elune",
-			"label": "Sisters of Elune"
-		},
-		{
-			"value": "cenarion-circle",
-			"label": "Cenarion Circle"
+			"value": "agamaggan",
+			"label": "Agamaggan"
 		},
 		{
 			"value": "aggramar",
 			"label": "Aggramar"
 		},
 		{
-			"value": "draktharon",
-			"label": "Drak'Tharon"
-		},
-		{
-			"value": "ravencrest",
-			"label": "Ravencrest"
-		},
-		{
-			"value": "windrunner",
-			"label": "Windrunner"
-		},
-		{
-			"value": "scarlet-crusade",
-			"label": "Scarlet Crusade"
-		},
-		{
-			"value": "stormreaver",
-			"label": "Stormreaver"
-		},
-		{
-			"value": "elune",
-			"label": "Elune"
-		},
-		{
-			"value": "shattered-hand",
-			"label": "Shattered Hand"
-		},
-		{
-			"value": "bleeding-hollow",
-			"label": "Bleeding Hollow"
-		},
-		{
-			"value": "trollbane",
-			"label": "Trollbane"
-		},
-		{
-			"value": "winterhoof",
-			"label": "Winterhoof"
-		},
-		{
-			"value": "maiev",
-			"label": "Maiev"
-		},
-		{
-			"value": "muradin",
-			"label": "Muradin"
-		},
-		{
-			"value": "veknilash",
-			"label": "Vek'nilash"
-		},
-		{
-			"value": "senjin",
-			"label": "Sen'jin"
-		},
-		{
-			"value": "skullcrusher",
-			"label": "Skullcrusher"
-		},
-		{
-			"value": "argent-dawn",
-			"label": "Argent Dawn"
-		},
-		{
-			"value": "destromath",
-			"label": "Destromath"
-		},
-		{
-			"value": "gorgonnash",
-			"label": "Gorgonnash"
-		},
-		{
-			"value": "dethecus",
-			"label": "Dethecus"
-		},
-		{
-			"value": "bonechewer",
-			"label": "Bonechewer"
-		},
-		{
-			"value": "dragonmaw",
-			"label": "Dragonmaw"
-		},
-		{
-			"value": "silvermoon",
-			"label": "Silvermoon"
-		},
-		{
-			"value": "terenas",
-			"label": "Terenas"
-		},
-		{
-			"value": "gorefiend",
-			"label": "Gorefiend"
-		},
-		{
-			"value": "lightnings-blade",
-			"label": "Lightning's Blade"
-		},
-		{
-			"value": "eonar",
-			"label": "Eonar"
-		},
-		{
-			"value": "kargath",
-			"label": "Kargath"
-		},
-		{
-			"value": "llane",
-			"label": "Llane"
-		},
-		{
-			"value": "earthen-ring",
-			"label": "Earthen Ring"
-		},
-		{
-			"value": "laughing-skull",
-			"label": "Laughing Skull"
-		},
-		{
-			"value": "burning-legion",
-			"label": "Burning Legion"
-		},
-		{
-			"value": "malygos",
-			"label": "Malygos"
-		},
-		{
-			"value": "thunderhorn",
-			"label": "Thunderhorn"
-		},
-		{
-			"value": "dragonblight",
-			"label": "Dragonblight"
-		},
-		{
-			"value": "uldum",
-			"label": "Uldum"
-		},
-		{
-			"value": "hellscream",
-			"label": "Hellscream"
-		},
-		{
-			"value": "kilrogg",
-			"label": "Kilrogg"
-		},
-		{
-			"value": "spinebreaker",
-			"label": "Spinebreaker"
-		},
-		{
-			"value": "eitrigg",
-			"label": "Eitrigg"
-		},
-		{
-			"value": "nathrezim",
-			"label": "Nathrezim"
-		},
-		{
-			"value": "feathermoon",
-			"label": "Feathermoon"
-		},
-		{
-			"value": "bloodscalp",
-			"label": "Bloodscalp"
-		},
-		{
-			"value": "rivendare",
-			"label": "Rivendare"
-		},
-		{
-			"value": "nordrassil",
-			"label": "Nordrassil"
-		},
-		{
-			"value": "cairne",
-			"label": "Cairne"
-		},
-		{
-			"value": "shandris",
-			"label": "Shandris"
-		},
-		{
-			"value": "moon-guard",
-			"label": "Moon Guard"
-		},
-		{
-			"value": "nazgrel",
-			"label": "Nazgrel"
-		},
-		{
-			"value": "hydraxis",
-			"label": "Hydraxis"
-		},
-		{
-			"value": "lightbringer",
-			"label": "Lightbringer"
-		},
-		{
-			"value": "uther",
-			"label": "Uther"
-		},
-		{
-			"value": "proudmoore",
-			"label": "Proudmoore"
-		},
-		{
-			"value": "cenarius",
-			"label": "Cenarius"
-		},
-		{
-			"value": "blackrock",
-			"label": "Blackrock"
-		},
-		{
-			"value": "silver-hand",
-			"label": "Silver Hand"
-		},
-		{
-			"value": "doomhammer",
-			"label": "Doomhammer"
-		},
-		{
-			"value": "icecrown",
-			"label": "Icecrown"
-		},
-		{
-			"value": "kelthuzad",
-			"label": "Kel'Thuzad"
-		},
-		{
-			"value": "frostmane",
-			"label": "Frostmane"
-		},
-		{
-			"value": "madoran",
-			"label": "Madoran"
-		},
-		{
-			"value": "azuremyst",
-			"label": "Azuremyst"
-		},
-		{
-			"value": "auchindoun",
-			"label": "Auchindoun"
-		},
-		{
-			"value": "coilfang",
-			"label": "Coilfang"
-		},
-		{
-			"value": "shattered-halls",
-			"label": "Shattered Halls"
-		},
-		{
-			"value": "blood-furnace",
-			"label": "Blood Furnace"
-		},
-		{
-			"value": "the-underbog",
-			"label": "The Underbog"
-		},
-		{
-			"value": "terokkar",
-			"label": "Terokkar"
-		},
-		{
-			"value": "blades-edge",
-			"label": "Blade's Edge"
-		},
-		{
-			"value": "exodar",
-			"label": "Exodar"
-		},
-		{
-			"value": "area-52",
-			"label": "Area 52"
-		},
-		{
-			"value": "zangarmarsh",
-			"label": "Zangarmarsh"
-		},
-		{
-			"value": "fizzcrank",
-			"label": "Fizzcrank"
-		},
-		{
-			"value": "mannoroth",
-			"label": "Mannoroth"
-		},
-		{
-			"value": "nazjatar",
-			"label": "Nazjatar"
-		},
-		{
-			"value": "malfurion",
-			"label": "Malfurion"
-		},
-		{
-			"value": "aegwynn",
-			"label": "Aegwynn"
-		},
-		{
 			"value": "akama",
 			"label": "Akama"
-		},
-		{
-			"value": "emerald-dream",
-			"label": "Emerald Dream"
-		},
-		{
-			"value": "smolderthorn",
-			"label": "Smolderthorn"
-		},
-		{
-			"value": "blackhand",
-			"label": "Blackhand"
-		},
-		{
-			"value": "whisperwind",
-			"label": "Whisperwind"
-		},
-		{
-			"value": "archimonde",
-			"label": "Archimonde"
-		},
-		{
-			"value": "stormrage",
-			"label": "Stormrage"
-		},
-		{
-			"value": "medivh",
-			"label": "Medivh"
-		},
-		{
-			"value": "durotan",
-			"label": "Durotan"
-		},
-		{
-			"value": "bloodhoof",
-			"label": "Bloodhoof"
-		},
-		{
-			"value": "khadgar",
-			"label": "Khadgar"
-		},
-		{
-			"value": "rexxar",
-			"label": "Rexxar"
-		},
-		{
-			"value": "the-forgotten-coast",
-			"label": "The Forgotten Coast"
-		},
-		{
-			"value": "thorium-brotherhood",
-			"label": "Thorium Brotherhood"
-		},
-		{
-			"value": "fenris",
-			"label": "Fenris"
-		},
-		{
-			"value": "anubarak",
-			"label": "Anub'arak"
-		},
-		{
-			"value": "blackwater-raiders",
-			"label": "Blackwater Raiders"
-		},
-		{
-			"value": "vashj",
-			"label": "Vashj"
-		},
-		{
-			"value": "korialstrasz",
-			"label": "Korialstrasz"
-		},
-		{
-			"value": "darrowmere",
-			"label": "Darrowmere"
-		},
-		{
-			"value": "shuhalo",
-			"label": "Shu'halo"
-		},
-		{
-			"value": "arathor",
-			"label": "Arathor"
-		},
-		{
-			"value": "staghelm",
-			"label": "Staghelm"
-		},
-		{
-			"value": "eldrethalas",
-			"label": "Eldre'Thalas"
-		},
-		{
-			"value": "dentarg",
-			"label": "Dentarg"
-		},
-		{
-			"value": "demon-soul",
-			"label": "Demon Soul"
-		},
-		{
-			"value": "spirestone",
-			"label": "Spirestone"
-		},
-		{
-			"value": "hyjal",
-			"label": "Hyjal"
-		},
-		{
-			"value": "lethon",
-			"label": "Lethon"
-		},
-		{
-			"value": "blackwing-lair",
-			"label": "Blackwing Lair"
-		},
-		{
-			"value": "arygos",
-			"label": "Arygos"
-		},
-		{
-			"value": "duskwood",
-			"label": "Duskwood"
-		},
-		{
-			"value": "illidan",
-			"label": "Illidan"
-		},
-		{
-			"value": "lothar",
-			"label": "Lothar"
-		},
-		{
-			"value": "sargeras",
-			"label": "Sargeras"
-		},
-		{
-			"value": "azgalor",
-			"label": "Azgalor"
-		},
-		{
-			"value": "magtheridon",
-			"label": "Magtheridon"
-		},
-		{
-			"value": "shadowmoon",
-			"label": "Shadowmoon"
-		},
-		{
-			"value": "drakkari",
-			"label": "Drakkari"
-		},
-		{
-			"value": "ragnaros",
-			"label": "Ragnaros"
-		},
-		{
-			"value": "shadow-council",
-			"label": "Shadow Council"
-		},
-		{
-			"value": "chogall",
-			"label": "Cho'gall"
-		},
-		{
-			"value": "guldan",
-			"label": "Gul'dan"
-		},
-		{
-			"value": "kaelthas",
-			"label": "Kael'thas"
 		},
 		{
 			"value": "alexstrasza",
 			"label": "Alexstrasza"
 		},
 		{
-			"value": "kirin-tor",
-			"label": "Kirin Tor"
+			"value": "alleria",
+			"label": "Alleria"
+		},
+		{
+			"value": "altar-of-storms",
+			"label": "Altar of Storms"
+		},
+		{
+			"value": "alterac-mountains",
+			"label": "Alterac Mountains"
+		},
+		{
+			"value": "amanthul",
+			"label": "Aman'Thul"
+		},
+		{
+			"value": "andorhal",
+			"label": "Andorhal"
+		},
+		{
+			"value": "anetheron",
+			"label": "Anetheron"
+		},
+		{
+			"value": "antonidas",
+			"label": "Antonidas"
+		},
+		{
+			"value": "anubarak",
+			"label": "Anub'arak"
+		},
+		{
+			"value": "anvilmar",
+			"label": "Anvilmar"
+		},
+		{
+			"value": "arathor",
+			"label": "Arathor"
+		},
+		{
+			"value": "archimonde",
+			"label": "Archimonde"
+		},
+		{
+			"value": "area-52",
+			"label": "Area 52"
+		},
+		{
+			"value": "argent-dawn",
+			"label": "Argent Dawn"
+		},
+		{
+			"value": "arthas",
+			"label": "Arthas"
+		},
+		{
+			"value": "arygos",
+			"label": "Arygos"
+		},
+		{
+			"value": "auchindoun",
+			"label": "Auchindoun"
+		},
+		{
+			"value": "azgalor",
+			"label": "Azgalor"
+		},
+		{
+			"value": "azjolnerub",
+			"label": "Azjol-Nerub"
+		},
+		{
+			"value": "azralon",
+			"label": "Azralon"
+		},
+		{
+			"value": "azshara",
+			"label": "Azshara"
+		},
+		{
+			"value": "azuremyst",
+			"label": "Azuremyst"
+		},
+		{
+			"value": "baelgun",
+			"label": "Baelgun"
 		},
 		{
 			"value": "balnazzar",
 			"label": "Balnazzar"
 		},
 		{
+			"value": "barthilas",
+			"label": "Barthilas"
+		},
+		{
+			"value": "black-dragonflight",
+			"label": "Black Dragonflight"
+		},
+		{
+			"value": "blackhand",
+			"label": "Blackhand"
+		},
+		{
+			"value": "blackrock",
+			"label": "Blackrock"
+		},
+		{
+			"value": "blackwater-raiders",
+			"label": "Blackwater Raiders"
+		},
+		{
+			"value": "blackwing-lair",
+			"label": "Blackwing Lair"
+		},
+		{
+			"value": "blades-edge",
+			"label": "Blade's Edge"
+		},
+		{
+			"value": "bladefist",
+			"label": "Bladefist"
+		},
+		{
+			"value": "bleeding-hollow",
+			"label": "Bleeding Hollow"
+		},
+		{
+			"value": "blood-furnace",
+			"label": "Blood Furnace"
+		},
+		{
+			"value": "bloodhoof",
+			"label": "Bloodhoof"
+		},
+		{
+			"value": "bloodscalp",
+			"label": "Bloodscalp"
+		},
+		{
+			"value": "bonechewer",
+			"label": "Bonechewer"
+		},
+		{
+			"value": "borean-tundra",
+			"label": "Borean Tundra"
+		},
+		{
+			"value": "boulderfist",
+			"label": "Boulderfist"
+		},
+		{
+			"value": "bronzebeard",
+			"label": "Bronzebeard"
+		},
+		{
+			"value": "burning-blade",
+			"label": "Burning Blade"
+		},
+		{
+			"value": "burning-legion",
+			"label": "Burning Legion"
+		},
+		{
+			"value": "caelestrasz",
+			"label": "Caelestrasz"
+		},
+		{
+			"value": "cairne",
+			"label": "Cairne"
+		},
+		{
+			"value": "cenarion-circle",
+			"label": "Cenarion Circle"
+		},
+		{
+			"value": "cenarius",
+			"label": "Cenarius"
+		},
+		{
+			"value": "chogall",
+			"label": "Cho'gall"
+		},
+		{
+			"value": "chromaggus",
+			"label": "Chromaggus"
+		},
+		{
+			"value": "coilfang",
+			"label": "Coilfang"
+		},
+		{
+			"value": "crushridge",
+			"label": "Crushridge"
+		},
+		{
+			"value": "daggerspine",
+			"label": "Daggerspine"
+		},
+		{
+			"value": "dalaran",
+			"label": "Dalaran"
+		},
+		{
+			"value": "dalvengyr",
+			"label": "Dalvengyr"
+		},
+		{
+			"value": "dark-iron",
+			"label": "Dark Iron"
+		},
+		{
+			"value": "darkspear",
+			"label": "Darkspear"
+		},
+		{
+			"value": "darrowmere",
+			"label": "Darrowmere"
+		},
+		{
+			"value": "dathremar",
+			"label": "Dath'Remar"
+		},
+		{
+			"value": "dawnbringer",
+			"label": "Dawnbringer"
+		},
+		{
+			"value": "deathwing",
+			"label": "Deathwing"
+		},
+		{
+			"value": "demon-soul",
+			"label": "Demon Soul"
+		},
+		{
+			"value": "dentarg",
+			"label": "Dentarg"
+		},
+		{
+			"value": "destromath",
+			"label": "Destromath"
+		},
+		{
+			"value": "dethecus",
+			"label": "Dethecus"
+		},
+		{
+			"value": "detheroc",
+			"label": "Detheroc"
+		},
+		{
+			"value": "doomhammer",
+			"label": "Doomhammer"
+		},
+		{
+			"value": "draenor",
+			"label": "Draenor"
+		},
+		{
+			"value": "dragonblight",
+			"label": "Dragonblight"
+		},
+		{
+			"value": "dragonmaw",
+			"label": "Dragonmaw"
+		},
+		{
+			"value": "draktharon",
+			"label": "Drak'Tharon"
+		},
+		{
 			"value": "drakthul",
 			"label": "Drak'thul"
+		},
+		{
+			"value": "draka",
+			"label": "Draka"
+		},
+		{
+			"value": "drakkari",
+			"label": "Drakkari"
+		},
+		{
+			"value": "dreadmaul",
+			"label": "Dreadmaul"
+		},
+		{
+			"value": "drenden",
+			"label": "Drenden"
+		},
+		{
+			"value": "dunemaul",
+			"label": "Dunemaul"
+		},
+		{
+			"value": "durotan",
+			"label": "Durotan"
+		},
+		{
+			"value": "duskwood",
+			"label": "Duskwood"
+		},
+		{
+			"value": "earthen-ring",
+			"label": "Earthen Ring"
+		},
+		{
+			"value": "echo-isles",
+			"label": "Echo Isles"
+		},
+		{
+			"value": "eitrigg",
+			"label": "Eitrigg"
+		},
+		{
+			"value": "eldrethalas",
+			"label": "Eldre'Thalas"
+		},
+		{
+			"value": "elune",
+			"label": "Elune"
+		},
+		{
+			"value": "emerald-dream",
+			"label": "Emerald Dream"
+		},
+		{
+			"value": "eonar",
+			"label": "Eonar"
+		},
+		{
+			"value": "eredar",
+			"label": "Eredar"
+		},
+		{
+			"value": "executus",
+			"label": "Executus"
+		},
+		{
+			"value": "exodar",
+			"label": "Exodar"
+		},
+		{
+			"value": "farstriders",
+			"label": "Farstriders"
+		},
+		{
+			"value": "feathermoon",
+			"label": "Feathermoon"
+		},
+		{
+			"value": "fenris",
+			"label": "Fenris"
+		},
+		{
+			"value": "firetree",
+			"label": "Firetree"
+		},
+		{
+			"value": "fizzcrank",
+			"label": "Fizzcrank"
+		},
+		{
+			"value": "frostmane",
+			"label": "Frostmane"
+		},
+		{
+			"value": "frostmourne",
+			"label": "Frostmourne"
+		},
+		{
+			"value": "frostwolf",
+			"label": "Frostwolf"
+		},
+		{
+			"value": "galakrond",
+			"label": "Galakrond"
+		},
+		{
+			"value": "gallywix",
+			"label": "Gallywix"
 		},
 		{
 			"value": "garithos",
 			"label": "Garithos"
 		},
 		{
+			"value": "garona",
+			"label": "Garona"
+		},
+		{
+			"value": "garrosh",
+			"label": "Garrosh"
+		},
+		{
+			"value": "ghostlands",
+			"label": "Ghostlands"
+		},
+		{
+			"value": "gilneas",
+			"label": "Gilneas"
+		},
+		{
+			"value": "gnomeregan",
+			"label": "Gnomeregan"
+		},
+		{
+			"value": "goldrinn",
+			"label": "Goldrinn"
+		},
+		{
+			"value": "gorefiend",
+			"label": "Gorefiend"
+		},
+		{
+			"value": "gorgonnash",
+			"label": "Gorgonnash"
+		},
+		{
+			"value": "greymane",
+			"label": "Greymane"
+		},
+		{
+			"value": "grizzly-hills",
+			"label": "Grizzly Hills"
+		},
+		{
+			"value": "guldan",
+			"label": "Gul'dan"
+		},
+		{
+			"value": "gundrak",
+			"label": "Gundrak"
+		},
+		{
+			"value": "gurubashi",
+			"label": "Gurubashi"
+		},
+		{
 			"value": "hakkar",
 			"label": "Hakkar"
+		},
+		{
+			"value": "haomarush",
+			"label": "Haomarush"
+		},
+		{
+			"value": "hellscream",
+			"label": "Hellscream"
+		},
+		{
+			"value": "hydraxis",
+			"label": "Hydraxis"
+		},
+		{
+			"value": "hyjal",
+			"label": "Hyjal"
+		},
+		{
+			"value": "icecrown",
+			"label": "Icecrown"
+		},
+		{
+			"value": "illidan",
+			"label": "Illidan"
+		},
+		{
+			"value": "jaedenar",
+			"label": "Jaedenar"
+		},
+		{
+			"value": "jubeithos",
+			"label": "Jubei'Thos"
+		},
+		{
+			"value": "kaelthas",
+			"label": "Kael'thas"
+		},
+		{
+			"value": "kalecgos",
+			"label": "Kalecgos"
+		},
+		{
+			"value": "kargath",
+			"label": "Kargath"
+		},
+		{
+			"value": "kelthuzad",
+			"label": "Kel'Thuzad"
+		},
+		{
+			"value": "khadgar",
+			"label": "Khadgar"
 		},
 		{
 			"value": "khaz-modan",
 			"label": "Khaz Modan"
 		},
 		{
-			"value": "mugthol",
-			"label": "Mug'thol"
+			"value": "khazgoroth",
+			"label": "Khaz'goroth"
+		},
+		{
+			"value": "kiljaeden",
+			"label": "Kil'jaeden"
+		},
+		{
+			"value": "kilrogg",
+			"label": "Kilrogg"
+		},
+		{
+			"value": "kirin-tor",
+			"label": "Kirin Tor"
+		},
+		{
+			"value": "korgath",
+			"label": "Korgath"
+		},
+		{
+			"value": "korialstrasz",
+			"label": "Korialstrasz"
 		},
 		{
 			"value": "kul-tiras",
 			"label": "Kul Tiras"
 		},
 		{
+			"value": "laughing-skull",
+			"label": "Laughing Skull"
+		},
+		{
+			"value": "lethon",
+			"label": "Lethon"
+		},
+		{
+			"value": "lightbringer",
+			"label": "Lightbringer"
+		},
+		{
+			"value": "lightnings-blade",
+			"label": "Lightning's Blade"
+		},
+		{
+			"value": "lightninghoof",
+			"label": "Lightninghoof"
+		},
+		{
+			"value": "llane",
+			"label": "Llane"
+		},
+		{
+			"value": "lothar",
+			"label": "Lothar"
+		},
+		{
+			"value": "madoran",
+			"label": "Madoran"
+		},
+		{
+			"value": "maelstrom",
+			"label": "Maelstrom"
+		},
+		{
+			"value": "magtheridon",
+			"label": "Magtheridon"
+		},
+		{
+			"value": "maiev",
+			"label": "Maiev"
+		},
+		{
+			"value": "malganis",
+			"label": "Mal'Ganis"
+		},
+		{
+			"value": "malfurion",
+			"label": "Malfurion"
+		},
+		{
 			"value": "malorne",
 			"label": "Malorne"
 		},
 		{
-			"value": "echo-isles",
-			"label": "Echo Isles"
+			"value": "malygos",
+			"label": "Malygos"
+		},
+		{
+			"value": "mannoroth",
+			"label": "Mannoroth"
+		},
+		{
+			"value": "medivh",
+			"label": "Medivh"
+		},
+		{
+			"value": "misha",
+			"label": "Misha"
+		},
+		{
+			"value": "mok-nathal",
+			"label": "Mok'Nathal"
+		},
+		{
+			"value": "moon-guard",
+			"label": "Moon Guard"
+		},
+		{
+			"value": "moonrunner",
+			"label": "Moonrunner"
+		},
+		{
+			"value": "mugthol",
+			"label": "Mug'thol"
+		},
+		{
+			"value": "muradin",
+			"label": "Muradin"
+		},
+		{
+			"value": "nagrand",
+			"label": "Nagrand"
+		},
+		{
+			"value": "nathrezim",
+			"label": "Nathrezim"
+		},
+		{
+			"value": "nazgrel",
+			"label": "Nazgrel"
+		},
+		{
+			"value": "nazjatar",
+			"label": "Nazjatar"
+		},
+		{
+			"value": "nemesis",
+			"label": "Nemesis"
+		},
+		{
+			"value": "nerzhul",
+			"label": "Ner'zhul"
+		},
+		{
+			"value": "nesingwary",
+			"label": "Nesingwary"
+		},
+		{
+			"value": "nordrassil",
+			"label": "Nordrassil"
+		},
+		{
+			"value": "norgannon",
+			"label": "Norgannon"
+		},
+		{
+			"value": "onyxia",
+			"label": "Onyxia"
+		},
+		{
+			"value": "perenolde",
+			"label": "Perenolde"
+		},
+		{
+			"value": "proudmoore",
+			"label": "Proudmoore"
+		},
+		{
+			"value": "quel-dorei",
+			"label": "Quel'dorei"
+		},
+		{
+			"value": "quelthalas",
+			"label": "Quel'Thalas"
+		},
+		{
+			"value": "ragnaros",
+			"label": "Ragnaros"
+		},
+		{
+			"value": "ravencrest",
+			"label": "Ravencrest"
+		},
+		{
+			"value": "ravenholdt",
+			"label": "Ravenholdt"
+		},
+		{
+			"value": "rexxar",
+			"label": "Rexxar"
+		},
+		{
+			"value": "rivendare",
+			"label": "Rivendare"
+		},
+		{
+			"value": "runetotem",
+			"label": "Runetotem"
+		},
+		{
+			"value": "sargeras",
+			"label": "Sargeras"
+		},
+		{
+			"value": "saurfang",
+			"label": "Saurfang"
+		},
+		{
+			"value": "scarlet-crusade",
+			"label": "Scarlet Crusade"
+		},
+		{
+			"value": "scilla",
+			"label": "Scilla"
+		},
+		{
+			"value": "senjin",
+			"label": "Sen'jin"
+		},
+		{
+			"value": "sentinels",
+			"label": "Sentinels"
+		},
+		{
+			"value": "shadow-council",
+			"label": "Shadow Council"
+		},
+		{
+			"value": "shadowmoon",
+			"label": "Shadowmoon"
+		},
+		{
+			"value": "shadowsong",
+			"label": "Shadowsong"
+		},
+		{
+			"value": "shandris",
+			"label": "Shandris"
+		},
+		{
+			"value": "shattered-halls",
+			"label": "Shattered Halls"
+		},
+		{
+			"value": "shattered-hand",
+			"label": "Shattered Hand"
+		},
+		{
+			"value": "shuhalo",
+			"label": "Shu'halo"
+		},
+		{
+			"value": "silver-hand",
+			"label": "Silver Hand"
+		},
+		{
+			"value": "silvermoon",
+			"label": "Silvermoon"
+		},
+		{
+			"value": "sisters-of-elune",
+			"label": "Sisters of Elune"
+		},
+		{
+			"value": "skullcrusher",
+			"label": "Skullcrusher"
+		},
+		{
+			"value": "skywall",
+			"label": "Skywall"
+		},
+		{
+			"value": "smolderthorn",
+			"label": "Smolderthorn"
+		},
+		{
+			"value": "spinebreaker",
+			"label": "Spinebreaker"
+		},
+		{
+			"value": "spirestone",
+			"label": "Spirestone"
+		},
+		{
+			"value": "staghelm",
+			"label": "Staghelm"
+		},
+		{
+			"value": "steamwheedle-cartel",
+			"label": "Steamwheedle Cartel"
+		},
+		{
+			"value": "stonemaul",
+			"label": "Stonemaul"
+		},
+		{
+			"value": "stormrage",
+			"label": "Stormrage"
+		},
+		{
+			"value": "stormreaver",
+			"label": "Stormreaver"
+		},
+		{
+			"value": "stormscale",
+			"label": "Stormscale"
+		},
+		{
+			"value": "suramar",
+			"label": "Suramar"
+		},
+		{
+			"value": "tanaris",
+			"label": "Tanaris"
+		},
+		{
+			"value": "terenas",
+			"label": "Terenas"
+		},
+		{
+			"value": "terokkar",
+			"label": "Terokkar"
+		},
+		{
+			"value": "thaurissan",
+			"label": "Thaurissan"
+		},
+		{
+			"value": "the-forgotten-coast",
+			"label": "The Forgotten Coast"
+		},
+		{
+			"value": "the-scryers",
+			"label": "The Scryers"
+		},
+		{
+			"value": "the-underbog",
+			"label": "The Underbog"
+		},
+		{
+			"value": "the-venture-co",
+			"label": "The Venture Co"
+		},
+		{
+			"value": "thorium-brotherhood",
+			"label": "Thorium Brotherhood"
+		},
+		{
+			"value": "thrall",
+			"label": "Thrall"
+		},
+		{
+			"value": "thunderhorn",
+			"label": "Thunderhorn"
+		},
+		{
+			"value": "thunderlord",
+			"label": "Thunderlord"
+		},
+		{
+			"value": "tichondrius",
+			"label": "Tichondrius"
+		},
+		{
+			"value": "tol-barad",
+			"label": "Tol Barad"
+		},
+		{
+			"value": "tortheldrin",
+			"label": "Tortheldrin"
+		},
+		{
+			"value": "trollbane",
+			"label": "Trollbane"
+		},
+		{
+			"value": "turalyon",
+			"label": "Turalyon"
+		},
+		{
+			"value": "twisting-nether",
+			"label": "Twisting Nether"
+		},
+		{
+			"value": "uldaman",
+			"label": "Uldaman"
+		},
+		{
+			"value": "uldum",
+			"label": "Uldum"
+		},
+		{
+			"value": "undermine",
+			"label": "Undermine"
+		},
+		{
+			"value": "ursin",
+			"label": "Ursin"
+		},
+		{
+			"value": "uther",
+			"label": "Uther"
+		},
+		{
+			"value": "vashj",
+			"label": "Vashj"
+		},
+		{
+			"value": "veknilash",
+			"label": "Vek'nilash"
+		},
+		{
+			"value": "velen",
+			"label": "Velen"
+		},
+		{
+			"value": "warsong",
+			"label": "Warsong"
+		},
+		{
+			"value": "whisperwind",
+			"label": "Whisperwind"
+		},
+		{
+			"value": "wildhammer",
+			"label": "Wildhammer"
+		},
+		{
+			"value": "windrunner",
+			"label": "Windrunner"
+		},
+		{
+			"value": "winterhoof",
+			"label": "Winterhoof"
+		},
+		{
+			"value": "wyrmrest-accord",
+			"label": "Wyrmrest Accord"
+		},
+		{
+			"value": "ysera",
+			"label": "Ysera"
+		},
+		{
+			"value": "ysondre",
+			"label": "Ysondre"
+		},
+		{
+			"value": "zangarmarsh",
+			"label": "Zangarmarsh"
 		},
 		{
 			"value": "zuljin",
@@ -595,528 +983,36 @@
 		{
 			"value": "zuluhed",
 			"label": "Zuluhed"
-		},
+		}
+	],
+	"eu": [
 		{
-			"value": "steamwheedle-cartel",
-			"label": "Steamwheedle Cartel"
-		},
-		{
-			"value": "norgannon",
-			"label": "Norgannon"
-		},
-		{
-			"value": "thrall",
-			"label": "Thrall"
-		},
-		{
-			"value": "maelstrom",
-			"label": "Maelstrom"
-		},
-		{
-			"value": "twisting-nether",
-			"label": "Twisting Nether"
-		},
-		{
-			"value": "kalecgos",
-			"label": "Kalecgos"
-		},
-		{
-			"value": "ursin",
-			"label": "Ursin"
-		},
-		{
-			"value": "dark-iron",
-			"label": "Dark Iron"
-		},
-		{
-			"value": "wildhammer",
-			"label": "Wildhammer"
-		},
-		{
-			"value": "wyrmrest-accord",
-			"label": "Wyrmrest Accord"
-		},
-		{
-			"value": "farstriders",
-			"label": "Farstriders"
-		},
-		{
-			"value": "borean-tundra",
-			"label": "Borean Tundra"
-		},
-		{
-			"value": "quel-dorei",
-			"label": "Quel'dorei"
-		},
-		{
-			"value": "garrosh",
-			"label": "Garrosh"
-		},
-		{
-			"value": "mok-nathal",
-			"label": "Mok'Nathal"
-		},
-		{
-			"value": "nesingwary",
-			"label": "Nesingwary"
-		},
-		{
-			"value": "drenden",
-			"label": "Drenden"
-		},
-		{
-			"value": "azshara",
-			"label": "Azshara"
-		},
-		{
-			"value": "agamaggan",
-			"label": "Agamaggan"
-		},
-		{
-			"value": "lightninghoof",
-			"label": "Lightninghoof"
-		},
-		{
-			"value": "baelgun",
-			"label": "Baelgun"
-		},
-		{
-			"value": "anetheron",
-			"label": "Anetheron"
-		},
-		{
-			"value": "turalyon",
-			"label": "Turalyon"
-		},
-		{
-			"value": "haomarush",
-			"label": "Haomarush"
-		},
-		{
-			"value": "ysondre",
-			"label": "Ysondre"
-		},
-		{
-			"value": "ysera",
-			"label": "Ysera"
-		},
-		{
-			"value": "andorhal",
-			"label": "Andorhal"
-		},
-		{
-			"value": "executus",
-			"label": "Executus"
-		},
-		{
-			"value": "black-dragonflight",
-			"label": "Black Dragonflight"
-		},
-		{
-			"value": "altar-of-storms",
-			"label": "Altar of Storms"
-		},
-		{
-			"value": "uldaman",
-			"label": "Uldaman"
+			"value": "aegwynn",
+			"label": "Aegwynn"
 		},
 		{
 			"value": "aerie-peak",
 			"label": "Aerie Peak"
 		},
 		{
-			"value": "onyxia",
-			"label": "Onyxia"
+			"value": "agamaggan",
+			"label": "Agamaggan"
 		},
 		{
-			"value": "gnomeregan",
-			"label": "Gnomeregan"
+			"value": "aggra-português",
+			"label": "Aggra (Português)"
 		},
 		{
-			"value": "the-venture-co",
-			"label": "The Venture Co"
+			"value": "aggramar",
+			"label": "Aggramar"
 		},
 		{
-			"value": "sentinels",
-			"label": "Sentinels"
+			"value": "ahnqiraj",
+			"label": "Ahn'Qiraj"
 		},
 		{
-			"value": "jaedenar",
-			"label": "Jaedenar"
-		},
-		{
-			"value": "tanaris",
-			"label": "Tanaris"
-		},
-		{
-			"value": "alterac-mountains",
-			"label": "Alterac Mountains"
-		},
-		{
-			"value": "undermine",
-			"label": "Undermine"
-		},
-		{
-			"value": "tichondrius",
-			"label": "Tichondrius"
-		},
-		{
-			"value": "bladefist",
-			"label": "Bladefist"
-		},
-		{
-			"value": "the-scryers",
-			"label": "The Scryers"
-		},
-		{
-			"value": "burning-blade",
-			"label": "Burning Blade"
-		},
-		{
-			"value": "suramar",
-			"label": "Suramar"
-		},
-		{
-			"value": "tortheldrin",
-			"label": "Tortheldrin"
-		},
-		{
-			"value": "nerzhul",
-			"label": "Ner'zhul"
-		},
-		{
-			"value": "alleria",
-			"label": "Alleria"
-		},
-		{
-			"value": "deathwing",
-			"label": "Deathwing"
-		},
-		{
-			"value": "arthas",
-			"label": "Arthas"
-		},
-		{
-			"value": "draka",
-			"label": "Draka"
-		},
-		{
-			"value": "velen",
-			"label": "Velen"
-		},
-		{
-			"value": "frostwolf",
-			"label": "Frostwolf"
-		},
-		{
-			"value": "misha",
-			"label": "Misha"
-		},
-		{
-			"value": "moonrunner",
-			"label": "Moonrunner"
-		},
-		{
-			"value": "ghostlands",
-			"label": "Ghostlands"
-		},
-		{
-			"value": "eredar",
-			"label": "Eredar"
-		},
-		{
-			"value": "korgath",
-			"label": "Korgath"
-		},
-		{
-			"value": "detheroc",
-			"label": "Detheroc"
-		},
-		{
-			"value": "ravenholdt",
-			"label": "Ravenholdt"
-		},
-		{
-			"value": "gallywix",
-			"label": "Gallywix"
-		},
-		{
-			"value": "crushridge",
-			"label": "Crushridge"
-		},
-		{
-			"value": "daggerspine",
-			"label": "Daggerspine"
-		},
-		{
-			"value": "stormscale",
-			"label": "Stormscale"
-		},
-		{
-			"value": "boulderfist",
-			"label": "Boulderfist"
-		},
-		{
-			"value": "stonemaul",
-			"label": "Stonemaul"
-		},
-		{
-			"value": "greymane",
-			"label": "Greymane"
-		},
-		{
-			"value": "kiljaeden",
-			"label": "Kil'jaeden"
-		},
-		{
-			"value": "perenolde",
-			"label": "Perenolde"
-		},
-		{
-			"value": "shadowsong",
-			"label": "Shadowsong"
-		},
-		{
-			"value": "malganis",
-			"label": "Mal'Ganis"
-		},
-		{
-			"value": "darkspear",
-			"label": "Darkspear"
-		},
-		{
-			"value": "bronzebeard",
-			"label": "Bronzebeard"
-		},
-		{
-			"value": "gilneas",
-			"label": "Gilneas"
-		},
-		{
-			"value": "chromaggus",
-			"label": "Chromaggus"
-		},
-		{
-			"value": "antonidas",
-			"label": "Antonidas"
-		},
-		{
-			"value": "warsong",
-			"label": "Warsong"
-		},
-		{
-			"value": "quelthalas",
-			"label": "Quel'Thalas"
-		},
-		{
-			"value": "dalvengyr",
-			"label": "Dalvengyr"
-		},
-		{
-			"value": "scilla",
-			"label": "Scilla"
-		},
-		{
-			"value": "anvilmar",
-			"label": "Anvilmar"
-		},
-		{
-			"value": "goldrinn",
-			"label": "Goldrinn"
-		},
-		{
-			"value": "nemesis",
-			"label": "Nemesis"
-		},
-		{
-			"value": "azralon",
-			"label": "Azralon"
-		},
-		{
-			"value": "tol-barad",
-			"label": "Tol Barad"
-		},
-		{
-			"value": "dreadmaul",
-			"label": "Dreadmaul"
-		},
-		{
-			"value": "caelestrasz",
-			"label": "Caelestrasz"
-		},
-		{
-			"value": "nagrand",
-			"label": "Nagrand"
-		},
-		{
-			"value": "amanthul",
-			"label": "Aman'Thul"
-		},
-		{
-			"value": "barthilas",
-			"label": "Barthilas"
-		},
-		{
-			"value": "thaurissan",
-			"label": "Thaurissan"
-		},
-		{
-			"value": "dathremar",
-			"label": "Dath'Remar"
-		},
-		{
-			"value": "frostmourne",
-			"label": "Frostmourne"
-		},
-		{
-			"value": "khazgoroth",
-			"label": "Khaz'goroth"
-		},
-		{
-			"value": "jubeithos",
-			"label": "Jubei'Thos"
-		},
-		{
-			"value": "gundrak",
-			"label": "Gundrak"
-		},
-		{
-			"value": "saurfang",
-			"label": "Saurfang"
-		}
-	],
-	"eu": [
-		{
-			"value": "khadgar",
-			"label": "Khadgar"
-		},
-		{
-			"value": "chromaggus",
-			"label": "Chromaggus"
-		},
-		{
-			"value": "dentarg",
-			"label": "Dentarg"
-		},
-		{
-			"value": "la-croisade-écarlate",
-			"label": "La Croisade écarlate"
-		},
-		{
-			"value": "runetotem",
-			"label": "Runetotem"
-		},
-		{
-			"value": "shadowsong",
-			"label": "Shadowsong"
-		},
-		{
-			"value": "silvermoon",
-			"label": "Silvermoon"
-		},
-		{
-			"value": "sunstrider",
-			"label": "Sunstrider"
-		},
-		{
-			"value": "executus",
-			"label": "Executus"
-		},
-		{
-			"value": "mazrigos",
-			"label": "Mazrigos"
-		},
-		{
-			"value": "karazhan",
-			"label": "Karazhan"
-		},
-		{
-			"value": "auchindoun",
-			"label": "Auchindoun"
-		},
-		{
-			"value": "shattered-halls",
-			"label": "Shattered Halls"
-		},
-		{
-			"value": "gordunni",
-			"label": "Gordunni"
-		},
-		{
-			"value": "soulflayer",
-			"label": "Soulflayer"
-		},
-		{
-			"value": "deathguard",
-			"label": "Deathguard"
-		},
-		{
-			"value": "sporeggar",
-			"label": "Sporeggar"
-		},
-		{
-			"value": "nethersturm",
-			"label": "Nethersturm"
-		},
-		{
-			"value": "shattrath",
-			"label": "Shattrath"
-		},
-		{
-			"value": "deepholm",
-			"label": "Deepholm"
-		},
-		{
-			"value": "echsenkessel",
-			"label": "Echsenkessel"
-		},
-		{
-			"value": "blutkessel",
-			"label": "Blutkessel"
-		},
-		{
-			"value": "galakrond",
-			"label": "Galakrond"
-		},
-		{
-			"value": "razuvious",
-			"label": "Razuvious"
-		},
-		{
-			"value": "deathweaver",
-			"label": "Deathweaver"
-		},
-		{
-			"value": "terenas",
-			"label": "Terenas"
-		},
-		{
-			"value": "thunderhorn",
-			"label": "Thunderhorn"
-		},
-		{
-			"value": "turalyon",
-			"label": "Turalyon"
-		},
-		{
-			"value": "ravencrest",
-			"label": "Ravencrest"
-		},
-		{
-			"value": "shattered-hand",
-			"label": "Shattered Hand"
-		},
-		{
-			"value": "spinebreaker",
-			"label": "Spinebreaker"
-		},
-		{
-			"value": "stormscale",
-			"label": "Stormscale"
-		},
-		{
-			"value": "earthen-ring",
-			"label": "Earthen Ring"
+			"value": "alakir",
+			"label": "Al'Akir"
 		},
 		{
 			"value": "alexstrasza",
@@ -1127,536 +1023,264 @@
 			"label": "Alleria"
 		},
 		{
-			"value": "antonidas",
-			"label": "Antonidas"
-		},
-		{
-			"value": "blackhand",
-			"label": "Blackhand"
-		},
-		{
-			"value": "gilneas",
-			"label": "Gilneas"
-		},
-		{
-			"value": "kargath",
-			"label": "Kargath"
-		},
-		{
-			"value": "khazgoroth",
-			"label": "Khaz'goroth"
-		},
-		{
-			"value": "madmortem",
-			"label": "Madmortem"
-		},
-		{
-			"value": "zuluhed",
-			"label": "Zuluhed"
-		},
-		{
-			"value": "nozdormu",
-			"label": "Nozdormu"
-		},
-		{
-			"value": "perenolde",
-			"label": "Perenolde"
-		},
-		{
-			"value": "aegwynn",
-			"label": "Aegwynn"
-		},
-		{
-			"value": "dun-morogh",
-			"label": "Dun Morogh"
-		},
-		{
-			"value": "thrall",
-			"label": "Thrall"
-		},
-		{
-			"value": "theradras",
-			"label": "Theradras"
-		},
-		{
-			"value": "genjuros",
-			"label": "Genjuros"
-		},
-		{
-			"value": "balnazzar",
-			"label": "Balnazzar"
-		},
-		{
-			"value": "wrathbringer",
-			"label": "Wrathbringer"
-		},
-		{
-			"value": "talnivarr",
-			"label": "Talnivarr"
-		},
-		{
-			"value": "emeriss",
-			"label": "Emeriss"
-		},
-		{
-			"value": "drakthul",
-			"label": "Drak'thul"
-		},
-		{
-			"value": "ahnqiraj",
-			"label": "Ahn'Qiraj"
-		},
-		{
-			"value": "ysera",
-			"label": "Ysera"
-		},
-		{
-			"value": "malygos",
-			"label": "Malygos"
-		},
-		{
-			"value": "nazjatar",
-			"label": "Nazjatar"
-		},
-		{
-			"value": "tichondrius",
-			"label": "Tichondrius"
-		},
-		{
-			"value": "steamwheedle-cartel",
-			"label": "Steamwheedle Cartel"
-		},
-		{
-			"value": "die-ewige-wacht",
-			"label": "Die ewige Wacht"
-		},
-		{
-			"value": "die-todeskrallen",
-			"label": "Die Todeskrallen"
-		},
-		{
-			"value": "die-arguswacht",
-			"label": "Die Arguswacht"
-		},
-		{
-			"value": "uldaman",
-			"label": "Uldaman"
-		},
-		{
-			"value": "confrérie-du-thorium",
-			"label": "Confrérie du Thorium"
-		},
-		{
-			"value": "dragonblight",
-			"label": "Dragonblight"
-		},
-		{
-			"value": "tarren-mill",
-			"label": "Tarren Mill"
-		},
-		{
-			"value": "cthun",
-			"label": "C'Thun"
-		},
-		{
 			"value": "alonsus",
 			"label": "Alonsus"
 		},
 		{
-			"value": "blades-edge",
-			"label": "Blade's Edge"
+			"value": "amanthul",
+			"label": "Aman'Thul"
 		},
 		{
-			"value": "doomhammer",
-			"label": "Doomhammer"
+			"value": "ambossar",
+			"label": "Ambossar"
 		},
 		{
-			"value": "twilights-hammer",
-			"label": "Twilight's Hammer"
+			"value": "anachronos",
+			"label": "Anachronos"
 		},
 		{
-			"value": "daggerspine",
-			"label": "Daggerspine"
+			"value": "antonidas",
+			"label": "Antonidas"
 		},
 		{
-			"value": "sargeras",
-			"label": "Sargeras"
-		},
-		{
-			"value": "emerald-dream",
-			"label": "Emerald Dream"
-		},
-		{
-			"value": "quelthalas",
-			"label": "Quel'Thalas"
-		},
-		{
-			"value": "bloodscalp",
-			"label": "Bloodscalp"
-		},
-		{
-			"value": "burning-blade",
-			"label": "Burning Blade"
-		},
-		{
-			"value": "crushridge",
-			"label": "Crushridge"
-		},
-		{
-			"value": "dragonmaw",
-			"label": "Dragonmaw"
-		},
-		{
-			"value": "dunemaul",
-			"label": "Dunemaul"
-		},
-		{
-			"value": "dethecus",
-			"label": "Dethecus"
-		},
-		{
-			"value": "durotan",
-			"label": "Durotan"
-		},
-		{
-			"value": "aggramar",
-			"label": "Aggramar"
-		},
-		{
-			"value": "arathor",
-			"label": "Arathor"
-		},
-		{
-			"value": "azjol-nerub",
-			"label": "Azjol-Nerub"
-		},
-		{
-			"value": "draenor",
-			"label": "Draenor"
-		},
-		{
-			"value": "voljin",
-			"label": "Vol'jin"
+			"value": "anubarak",
+			"label": "Anub'arak"
 		},
 		{
 			"value": "arak-arahm",
 			"label": "Arak-arahm"
 		},
 		{
-			"value": "zenedar",
-			"label": "Zenedar"
+			"value": "arathi",
+			"label": "Arathi"
 		},
 		{
-			"value": "agamaggan",
-			"label": "Agamaggan"
-		},
-		{
-			"value": "bladefist",
-			"label": "Bladefist"
-		},
-		{
-			"value": "culte-de-la-rive-noire",
-			"label": "Culte de la Rive noire"
-		},
-		{
-			"value": "argent-dawn",
-			"label": "Argent Dawn"
-		},
-		{
-			"value": "onyxia",
-			"label": "Onyxia"
-		},
-		{
-			"value": "nefarian",
-			"label": "Nefarian"
-		},
-		{
-			"value": "das-syndikat",
-			"label": "Das Syndikat"
-		},
-		{
-			"value": "laughing-skull",
-			"label": "Laughing Skull"
-		},
-		{
-			"value": "neptulon",
-			"label": "Neptulon"
-		},
-		{
-			"value": "twisting-nether",
-			"label": "Twisting Nether"
-		},
-		{
-			"value": "the-maelstrom",
-			"label": "The Maelstrom"
-		},
-		{
-			"value": "bloodfeather",
-			"label": "Bloodfeather"
-		},
-		{
-			"value": "frostwhisper",
-			"label": "Frostwhisper"
-		},
-		{
-			"value": "korgall",
-			"label": "Kor'gall"
-		},
-		{
-			"value": "defias-brotherhood",
-			"label": "Defias Brotherhood"
-		},
-		{
-			"value": "rashgarroth",
-			"label": "Rashgarroth"
-		},
-		{
-			"value": "les-sentinelles",
-			"label": "Les Sentinelles"
-		},
-		{
-			"value": "suramar",
-			"label": "Suramar"
-		},
-		{
-			"value": "garrosh",
-			"label": "Garrosh"
-		},
-		{
-			"value": "arygos",
-			"label": "Arygos"
-		},
-		{
-			"value": "teldrassil",
-			"label": "Teldrassil"
-		},
-		{
-			"value": "lordaeron",
-			"label": "Lordaeron"
-		},
-		{
-			"value": "aggra-português",
-			"label": "Aggra (Português)"
-		},
-		{
-			"value": "terokkar",
-			"label": "Terokkar"
-		},
-		{
-			"value": "baelgun",
-			"label": "Baelgun"
-		},
-		{
-			"value": "chogall",
-			"label": "Cho'gall"
-		},
-		{
-			"value": "nordrassil",
-			"label": "Nordrassil"
-		},
-		{
-			"value": "sylvanas",
-			"label": "Sylvanas"
-		},
-		{
-			"value": "drekthar",
-			"label": "Drek'Thar"
-		},
-		{
-			"value": "ghostlands",
-			"label": "Ghostlands"
-		},
-		{
-			"value": "the-shatar",
-			"label": "The Sha'tar"
-		},
-		{
-			"value": "chants-éternels",
-			"label": "Chants éternels"
-		},
-		{
-			"value": "marécage-de-zangar",
-			"label": "Marécage de Zangar"
-		},
-		{
-			"value": "naxxramas",
-			"label": "Naxxramas"
-		},
-		{
-			"value": "arthas",
-			"label": "Arthas"
-		},
-		{
-			"value": "azshara",
-			"label": "Azshara"
-		},
-		{
-			"value": "blackmoore",
-			"label": "Blackmoore"
-		},
-		{
-			"value": "destromath",
-			"label": "Destromath"
-		},
-		{
-			"value": "eredar",
-			"label": "Eredar"
-		},
-		{
-			"value": "frostwolf",
-			"label": "Frostwolf"
-		},
-		{
-			"value": "kiljaeden",
-			"label": "Kil'jaeden"
-		},
-		{
-			"value": "malganis",
-			"label": "Mal'Ganis"
-		},
-		{
-			"value": "zirkel-des-cenarius",
-			"label": "Zirkel des Cenarius"
-		},
-		{
-			"value": "vashj",
-			"label": "Vashj"
-		},
-		{
-			"value": "hyjal",
-			"label": "Hyjal"
-		},
-		{
-			"value": "ulduar",
-			"label": "Ulduar"
-		},
-		{
-			"value": "howling-fjord",
-			"label": "Howling Fjord"
-		},
-		{
-			"value": "alakir",
-			"label": "Al'Akir"
-		},
-		{
-			"value": "stormreaver",
-			"label": "Stormreaver"
-		},
-		{
-			"value": "magtheridon",
-			"label": "Magtheridon"
-		},
-		{
-			"value": "lightnings-blade",
-			"label": "Lightning's Blade"
-		},
-		{
-			"value": "kirin-tor",
-			"label": "Kirin Tor"
+			"value": "arathor",
+			"label": "Arathor"
 		},
 		{
 			"value": "archimonde",
 			"label": "Archimonde"
 		},
 		{
-			"value": "elune",
-			"label": "Elune"
+			"value": "area-52",
+			"label": "Area 52"
 		},
 		{
-			"value": "chamber-of-aspects",
-			"label": "Chamber of Aspects"
+			"value": "argent-dawn",
+			"label": "Argent Dawn"
 		},
 		{
-			"value": "ravenholdt",
-			"label": "Ravenholdt"
+			"value": "arthas",
+			"label": "Arthas"
 		},
 		{
-			"value": "pozzo-delleternità",
-			"label": "Pozzo dell'Eternità"
+			"value": "arygos",
+			"label": "Arygos"
 		},
 		{
-			"value": "eonar",
-			"label": "Eonar"
+			"value": "ashenvale",
+			"label": "Ashenvale"
 		},
 		{
-			"value": "veknilash",
-			"label": "Vek'nilash"
+			"value": "aszune",
+			"label": "Aszune"
 		},
 		{
-			"value": "frostmane",
-			"label": "Frostmane"
+			"value": "auchindoun",
+			"label": "Auchindoun"
 		},
 		{
-			"value": "bloodhoof",
-			"label": "Bloodhoof"
+			"value": "azjol-nerub",
+			"label": "Azjol-Nerub"
 		},
 		{
-			"value": "kaelthas",
-			"label": "Kael'thas"
+			"value": "azshara",
+			"label": "Azshara"
 		},
 		{
-			"value": "haomarush",
-			"label": "Haomarush"
+			"value": "azuregos",
+			"label": "Azuregos"
 		},
 		{
-			"value": "khaz-modan",
-			"label": "Khaz Modan"
+			"value": "azuremyst",
+			"label": "Azuremyst"
 		},
 		{
-			"value": "varimathras",
-			"label": "Varimathras"
+			"value": "baelgun",
+			"label": "Baelgun"
 		},
 		{
-			"value": "hakkar",
-			"label": "Hakkar"
+			"value": "balnazzar",
+			"label": "Balnazzar"
+		},
+		{
+			"value": "blackhand",
+			"label": "Blackhand"
+		},
+		{
+			"value": "blackmoore",
+			"label": "Blackmoore"
 		},
 		{
 			"value": "blackrock",
 			"label": "Blackrock"
 		},
 		{
-			"value": "kelthuzad",
-			"label": "Kel'Thuzad"
+			"value": "blackscar",
+			"label": "Blackscar"
 		},
 		{
-			"value": "mannoroth",
-			"label": "Mannoroth"
+			"value": "blades-edge",
+			"label": "Blade's Edge"
 		},
 		{
-			"value": "proudmoore",
-			"label": "Proudmoore"
+			"value": "bladefist",
+			"label": "Bladefist"
 		},
 		{
-			"value": "garona",
-			"label": "Garona"
+			"value": "bloodfeather",
+			"label": "Bloodfeather"
 		},
 		{
-			"value": "darkmoon-faire",
-			"label": "Darkmoon Faire"
+			"value": "bloodhoof",
+			"label": "Bloodhoof"
 		},
 		{
-			"value": "veklor",
-			"label": "Vek'lor"
+			"value": "bloodscalp",
+			"label": "Bloodscalp"
 		},
 		{
-			"value": "mugthol",
-			"label": "Mug'thol"
+			"value": "blutkessel",
+			"label": "Blutkessel"
 		},
 		{
-			"value": "taerar",
-			"label": "Taerar"
+			"value": "booty-bay",
+			"label": "Booty Bay"
+		},
+		{
+			"value": "borean-tundra",
+			"label": "Borean Tundra"
+		},
+		{
+			"value": "boulderfist",
+			"label": "Boulderfist"
+		},
+		{
+			"value": "bronze-dragonflight",
+			"label": "Bronze Dragonflight"
+		},
+		{
+			"value": "bronzebeard",
+			"label": "Bronzebeard"
+		},
+		{
+			"value": "burning-blade",
+			"label": "Burning Blade"
+		},
+		{
+			"value": "burning-legion",
+			"label": "Burning Legion"
+		},
+		{
+			"value": "burning-steppes",
+			"label": "Burning Steppes"
+		},
+		{
+			"value": "cthun",
+			"label": "C'Thun"
+		},
+		{
+			"value": "chamber-of-aspects",
+			"label": "Chamber of Aspects"
+		},
+		{
+			"value": "chants-éternels",
+			"label": "Chants éternels"
+		},
+		{
+			"value": "chogall",
+			"label": "Cho'gall"
+		},
+		{
+			"value": "chromaggus",
+			"label": "Chromaggus"
+		},
+		{
+			"value": "colinas-pardas",
+			"label": "Colinas Pardas"
+		},
+		{
+			"value": "confrérie-du-thorium",
+			"label": "Confrérie du Thorium"
+		},
+		{
+			"value": "conseil-des-ombres",
+			"label": "Conseil des Ombres"
+		},
+		{
+			"value": "crushridge",
+			"label": "Crushridge"
+		},
+		{
+			"value": "culte-de-la-rive-noire",
+			"label": "Culte de la Rive noire"
+		},
+		{
+			"value": "daggerspine",
+			"label": "Daggerspine"
+		},
+		{
+			"value": "dalaran",
+			"label": "Dalaran"
 		},
 		{
 			"value": "dalvengyr",
 			"label": "Dalvengyr"
 		},
 		{
-			"value": "rajaxx",
-			"label": "Rajaxx"
+			"value": "darkmoon-faire",
+			"label": "Darkmoon Faire"
 		},
 		{
-			"value": "malorne",
-			"label": "Malorne"
+			"value": "darksorrow",
+			"label": "Darksorrow"
+		},
+		{
+			"value": "darkspear",
+			"label": "Darkspear"
+		},
+		{
+			"value": "das-konsortium",
+			"label": "Das Konsortium"
+		},
+		{
+			"value": "das-syndikat",
+			"label": "Das Syndikat"
+		},
+		{
+			"value": "deathguard",
+			"label": "Deathguard"
+		},
+		{
+			"value": "deathweaver",
+			"label": "Deathweaver"
+		},
+		{
+			"value": "deathwing",
+			"label": "Deathwing"
+		},
+		{
+			"value": "deepholm",
+			"label": "Deepholm"
+		},
+		{
+			"value": "defias-brotherhood",
+			"label": "Defias Brotherhood"
+		},
+		{
+			"value": "dentarg",
+			"label": "Dentarg"
 		},
 		{
 			"value": "der-abyssische-rat",
@@ -1667,438 +1291,786 @@
 			"label": "Der Mithrilorden"
 		},
 		{
-			"value": "ambossar",
-			"label": "Ambossar"
+			"value": "der-rat-von-dalaran",
+			"label": "Der Rat von Dalaran"
 		},
 		{
-			"value": "krasus",
-			"label": "Krasus"
+			"value": "destromath",
+			"label": "Destromath"
 		},
 		{
-			"value": "arathi",
-			"label": "Arathi"
-		},
-		{
-			"value": "ysondre",
-			"label": "Ysondre"
-		},
-		{
-			"value": "eldrethalas",
-			"label": "Eldre'Thalas"
-		},
-		{
-			"value": "kilrogg",
-			"label": "Kilrogg"
-		},
-		{
-			"value": "wildhammer",
-			"label": "Wildhammer"
-		},
-		{
-			"value": "saurfang",
-			"label": "Saurfang"
-		},
-		{
-			"value": "nemesis",
-			"label": "Nemesis"
-		},
-		{
-			"value": "fordragon",
-			"label": "Fordragon"
-		},
-		{
-			"value": "borean-tundra",
-			"label": "Borean Tundra"
-		},
-		{
-			"value": "les-clairvoyants",
-			"label": "Les Clairvoyants"
-		},
-		{
-			"value": "skullcrusher",
-			"label": "Skullcrusher"
-		},
-		{
-			"value": "lothar",
-			"label": "Lothar"
-		},
-		{
-			"value": "sinstralis",
-			"label": "Sinstralis"
-		},
-		{
-			"value": "terrordar",
-			"label": "Terrordar"
-		},
-		{
-			"value": "scarshield-legion",
-			"label": "Scarshield Legion"
-		},
-		{
-			"value": "kul-tiras",
-			"label": "Kul Tiras"
-		},
-		{
-			"value": "stormrage",
-			"label": "Stormrage"
-		},
-		{
-			"value": "nerzhul",
-			"label": "Ner'zhul"
-		},
-		{
-			"value": "dun-modr",
-			"label": "Dun Modr"
-		},
-		{
-			"value": "zuljin",
-			"label": "Zul'jin"
-		},
-		{
-			"value": "uldum",
-			"label": "Uldum"
-		},
-		{
-			"value": "sanguino",
-			"label": "Sanguino"
-		},
-		{
-			"value": "shendralar",
-			"label": "Shen'dralar"
-		},
-		{
-			"value": "tyrande",
-			"label": "Tyrande"
-		},
-		{
-			"value": "exodar",
-			"label": "Exodar"
-		},
-		{
-			"value": "los-errantes",
-			"label": "Los Errantes"
-		},
-		{
-			"value": "lightbringer",
-			"label": "Lightbringer"
-		},
-		{
-			"value": "darkspear",
-			"label": "Darkspear"
-		},
-		{
-			"value": "burning-steppes",
-			"label": "Burning Steppes"
-		},
-		{
-			"value": "bronze-dragonflight",
-			"label": "Bronze Dragonflight"
-		},
-		{
-			"value": "anachronos",
-			"label": "Anachronos"
-		},
-		{
-			"value": "colinas-pardas",
-			"label": "Colinas Pardas"
-		},
-		{
-			"value": "ungoro",
-			"label": "Un'Goro"
-		},
-		{
-			"value": "illidan",
-			"label": "Illidan"
-		},
-		{
-			"value": "rexxar",
-			"label": "Rexxar"
-		},
-		{
-			"value": "festung-der-stürme",
-			"label": "Festung der Stürme"
-		},
-		{
-			"value": "guldan",
-			"label": "Gul'dan"
-		},
-		{
-			"value": "aszune",
-			"label": "Aszune"
-		},
-		{
-			"value": "aerie-peak",
-			"label": "Aerie Peak"
-		},
-		{
-			"value": "xavius",
-			"label": "Xavius"
-		},
-		{
-			"value": "throkferoth",
-			"label": "Throk'Feroth"
-		},
-		{
-			"value": "minahonda",
-			"label": "Minahonda"
-		},
-		{
-			"value": "tirion",
-			"label": "Tirion"
-		},
-		{
-			"value": "senjin",
-			"label": "Sen'jin"
-		},
-		{
-			"value": "trollbane",
-			"label": "Trollbane"
-		},
-		{
-			"value": "amanthul",
-			"label": "Aman'Thul"
-		},
-		{
-			"value": "bronzebeard",
-			"label": "Bronzebeard"
+			"value": "dethecus",
+			"label": "Dethecus"
 		},
 		{
 			"value": "die-aldor",
 			"label": "Die Aldor"
 		},
 		{
-			"value": "temple-noir",
-			"label": "Temple Noir"
+			"value": "die-arguswacht",
+			"label": "Die Arguswacht"
 		},
 		{
-			"value": "eversong",
-			"label": "Eversong"
-		},
-		{
-			"value": "thermaplugg",
-			"label": "Thermaplugg"
-		},
-		{
-			"value": "grom",
-			"label": "Grom"
-		},
-		{
-			"value": "goldrinn",
-			"label": "Goldrinn"
-		},
-		{
-			"value": "blackscar",
-			"label": "Blackscar"
-		},
-		{
-			"value": "forscherliga",
-			"label": "Forscherliga"
-		},
-		{
-			"value": "eitrigg",
-			"label": "Eitrigg"
-		},
-		{
-			"value": "todeswache",
-			"label": "Todeswache"
-		},
-		{
-			"value": "dalaran",
-			"label": "Dalaran"
-		},
-		{
-			"value": "frostmourne",
-			"label": "Frostmourne"
-		},
-		{
-			"value": "malfurion",
-			"label": "Malfurion"
-		},
-		{
-			"value": "kragjin",
-			"label": "Krag'jin"
-		},
-		{
-			"value": "gorgonnash",
-			"label": "Gorgonnash"
-		},
-		{
-			"value": "burning-legion",
-			"label": "Burning Legion"
-		},
-		{
-			"value": "azuremyst",
-			"label": "Azuremyst"
-		},
-		{
-			"value": "anubarak",
-			"label": "Anub'arak"
-		},
-		{
-			"value": "nerathor",
-			"label": "Nera'thor"
-		},
-		{
-			"value": "kult-der-verdammten",
-			"label": "Kult der Verdammten"
-		},
-		{
-			"value": "der-rat-von-dalaran",
-			"label": "Der Rat von Dalaran"
-		},
-		{
-			"value": "hellscream",
-			"label": "Hellscream"
-		},
-		{
-			"value": "ragnaros",
-			"label": "Ragnaros"
-		},
-		{
-			"value": "darksorrow",
-			"label": "Darksorrow"
-		},
-		{
-			"value": "the-venture-co",
-			"label": "The Venture Co"
-		},
-		{
-			"value": "grim-batol",
-			"label": "Grim Batol"
-		},
-		{
-			"value": "jaedenar",
-			"label": "Jaedenar"
-		},
-		{
-			"value": "kazzak",
-			"label": "Kazzak"
-		},
-		{
-			"value": "moonglade",
-			"label": "Moonglade"
-		},
-		{
-			"value": "conseil-des-ombres",
-			"label": "Conseil des Ombres"
-		},
-		{
-			"value": "nathrezim",
-			"label": "Nathrezim"
-		},
-		{
-			"value": "das-konsortium",
-			"label": "Das Konsortium"
-		},
-		{
-			"value": "boulderfist",
-			"label": "Boulderfist"
-		},
-		{
-			"value": "deathwing",
-			"label": "Deathwing"
-		},
-		{
-			"value": "area-52",
-			"label": "Area 52"
+			"value": "die-ewige-wacht",
+			"label": "Die ewige Wacht"
 		},
 		{
 			"value": "die-nachtwache",
 			"label": "Die Nachtwache"
 		},
 		{
-			"value": "booty-bay",
-			"label": "Booty Bay"
+			"value": "die-silberne-hand",
+			"label": "Die Silberne Hand"
 		},
 		{
-			"value": "lich-king",
-			"label": "Lich King"
+			"value": "die-todeskrallen",
+			"label": "Die Todeskrallen"
 		},
 		{
-			"value": "hellfire",
-			"label": "Hellfire"
+			"value": "doomhammer",
+			"label": "Doomhammer"
 		},
 		{
-			"value": "outland",
-			"label": "Outland"
+			"value": "draenor",
+			"label": "Draenor"
+		},
+		{
+			"value": "dragonblight",
+			"label": "Dragonblight"
+		},
+		{
+			"value": "dragonmaw",
+			"label": "Dragonmaw"
+		},
+		{
+			"value": "drakthul",
+			"label": "Drak'thul"
+		},
+		{
+			"value": "drekthar",
+			"label": "Drek'Thar"
+		},
+		{
+			"value": "dun-modr",
+			"label": "Dun Modr"
+		},
+		{
+			"value": "dun-morogh",
+			"label": "Dun Morogh"
+		},
+		{
+			"value": "dunemaul",
+			"label": "Dunemaul"
+		},
+		{
+			"value": "durotan",
+			"label": "Durotan"
+		},
+		{
+			"value": "earthen-ring",
+			"label": "Earthen Ring"
+		},
+		{
+			"value": "echsenkessel",
+			"label": "Echsenkessel"
+		},
+		{
+			"value": "eitrigg",
+			"label": "Eitrigg"
+		},
+		{
+			"value": "eldrethalas",
+			"label": "Eldre'Thalas"
+		},
+		{
+			"value": "elune",
+			"label": "Elune"
+		},
+		{
+			"value": "emerald-dream",
+			"label": "Emerald Dream"
+		},
+		{
+			"value": "emeriss",
+			"label": "Emeriss"
+		},
+		{
+			"value": "eonar",
+			"label": "Eonar"
+		},
+		{
+			"value": "eredar",
+			"label": "Eredar"
+		},
+		{
+			"value": "eversong",
+			"label": "Eversong"
+		},
+		{
+			"value": "executus",
+			"label": "Executus"
+		},
+		{
+			"value": "exodar",
+			"label": "Exodar"
+		},
+		{
+			"value": "festung-der-stürme",
+			"label": "Festung der Stürme"
+		},
+		{
+			"value": "fordragon",
+			"label": "Fordragon"
+		},
+		{
+			"value": "forscherliga",
+			"label": "Forscherliga"
+		},
+		{
+			"value": "frostmane",
+			"label": "Frostmane"
+		},
+		{
+			"value": "frostmourne",
+			"label": "Frostmourne"
+		},
+		{
+			"value": "frostwhisper",
+			"label": "Frostwhisper"
+		},
+		{
+			"value": "frostwolf",
+			"label": "Frostwolf"
+		},
+		{
+			"value": "galakrond",
+			"label": "Galakrond"
+		},
+		{
+			"value": "garona",
+			"label": "Garona"
+		},
+		{
+			"value": "garrosh",
+			"label": "Garrosh"
+		},
+		{
+			"value": "genjuros",
+			"label": "Genjuros"
+		},
+		{
+			"value": "ghostlands",
+			"label": "Ghostlands"
+		},
+		{
+			"value": "gilneas",
+			"label": "Gilneas"
+		},
+		{
+			"value": "goldrinn",
+			"label": "Goldrinn"
+		},
+		{
+			"value": "gordunni",
+			"label": "Gordunni"
+		},
+		{
+			"value": "gorgonnash",
+			"label": "Gorgonnash"
 		},
 		{
 			"value": "greymane",
 			"label": "Greymane"
 		},
 		{
+			"value": "grim-batol",
+			"label": "Grim Batol"
+		},
+		{
+			"value": "grom",
+			"label": "Grom"
+		},
+		{
+			"value": "guldan",
+			"label": "Gul'dan"
+		},
+		{
+			"value": "hakkar",
+			"label": "Hakkar"
+		},
+		{
+			"value": "haomarush",
+			"label": "Haomarush"
+		},
+		{
+			"value": "hellfire",
+			"label": "Hellfire"
+		},
+		{
+			"value": "hellscream",
+			"label": "Hellscream"
+		},
+		{
+			"value": "howling-fjord",
+			"label": "Howling Fjord"
+		},
+		{
+			"value": "hyjal",
+			"label": "Hyjal"
+		},
+		{
+			"value": "illidan",
+			"label": "Illidan"
+		},
+		{
+			"value": "jaedenar",
+			"label": "Jaedenar"
+		},
+		{
+			"value": "kaelthas",
+			"label": "Kael'thas"
+		},
+		{
+			"value": "karazhan",
+			"label": "Karazhan"
+		},
+		{
+			"value": "kargath",
+			"label": "Kargath"
+		},
+		{
+			"value": "kazzak",
+			"label": "Kazzak"
+		},
+		{
+			"value": "kelthuzad",
+			"label": "Kel'Thuzad"
+		},
+		{
+			"value": "khadgar",
+			"label": "Khadgar"
+		},
+		{
+			"value": "khaz-modan",
+			"label": "Khaz Modan"
+		},
+		{
+			"value": "khazgoroth",
+			"label": "Khaz'goroth"
+		},
+		{
+			"value": "kiljaeden",
+			"label": "Kil'jaeden"
+		},
+		{
+			"value": "kilrogg",
+			"label": "Kilrogg"
+		},
+		{
+			"value": "kirin-tor",
+			"label": "Kirin Tor"
+		},
+		{
+			"value": "korgall",
+			"label": "Kor'gall"
+		},
+		{
+			"value": "kragjin",
+			"label": "Krag'jin"
+		},
+		{
+			"value": "krasus",
+			"label": "Krasus"
+		},
+		{
+			"value": "kul-tiras",
+			"label": "Kul Tiras"
+		},
+		{
+			"value": "kult-der-verdammten",
+			"label": "Kult der Verdammten"
+		},
+		{
+			"value": "la-croisade-écarlate",
+			"label": "La Croisade écarlate"
+		},
+		{
+			"value": "laughing-skull",
+			"label": "Laughing Skull"
+		},
+		{
+			"value": "les-clairvoyants",
+			"label": "Les Clairvoyants"
+		},
+		{
+			"value": "les-sentinelles",
+			"label": "Les Sentinelles"
+		},
+		{
+			"value": "lich-king",
+			"label": "Lich King"
+		},
+		{
+			"value": "lightbringer",
+			"label": "Lightbringer"
+		},
+		{
+			"value": "lightnings-blade",
+			"label": "Lightning's Blade"
+		},
+		{
+			"value": "lordaeron",
+			"label": "Lordaeron"
+		},
+		{
+			"value": "los-errantes",
+			"label": "Los Errantes"
+		},
+		{
+			"value": "lothar",
+			"label": "Lothar"
+		},
+		{
+			"value": "madmortem",
+			"label": "Madmortem"
+		},
+		{
+			"value": "magtheridon",
+			"label": "Magtheridon"
+		},
+		{
+			"value": "malganis",
+			"label": "Mal'Ganis"
+		},
+		{
+			"value": "malfurion",
+			"label": "Malfurion"
+		},
+		{
+			"value": "malorne",
+			"label": "Malorne"
+		},
+		{
+			"value": "malygos",
+			"label": "Malygos"
+		},
+		{
+			"value": "mannoroth",
+			"label": "Mannoroth"
+		},
+		{
+			"value": "marécage-de-zangar",
+			"label": "Marécage de Zangar"
+		},
+		{
+			"value": "mazrigos",
+			"label": "Mazrigos"
+		},
+		{
 			"value": "medivh",
 			"label": "Medivh"
 		},
 		{
-			"value": "die-silberne-hand",
-			"label": "Die Silberne Hand"
+			"value": "minahonda",
+			"label": "Minahonda"
+		},
+		{
+			"value": "moonglade",
+			"label": "Moonglade"
+		},
+		{
+			"value": "mugthol",
+			"label": "Mug'thol"
 		},
 		{
 			"value": "nagrand",
 			"label": "Nagrand"
 		},
 		{
-			"value": "azuregos",
-			"label": "Azuregos"
+			"value": "nathrezim",
+			"label": "Nathrezim"
 		},
 		{
-			"value": "ashenvale",
-			"label": "Ashenvale"
+			"value": "naxxramas",
+			"label": "Naxxramas"
+		},
+		{
+			"value": "nazjatar",
+			"label": "Nazjatar"
+		},
+		{
+			"value": "nefarian",
+			"label": "Nefarian"
+		},
+		{
+			"value": "nemesis",
+			"label": "Nemesis"
+		},
+		{
+			"value": "neptulon",
+			"label": "Neptulon"
+		},
+		{
+			"value": "nerzhul",
+			"label": "Ner'zhul"
+		},
+		{
+			"value": "nerathor",
+			"label": "Nera'thor"
+		},
+		{
+			"value": "nethersturm",
+			"label": "Nethersturm"
+		},
+		{
+			"value": "nordrassil",
+			"label": "Nordrassil"
 		},
 		{
 			"value": "norgannon",
 			"label": "Norgannon"
-		}
-	],
-	"tw": [
-		{
-			"value": "bleeding-hollow",
-			"label": "Bleeding Hollow"
 		},
 		{
-			"value": "icecrown",
-			"label": "Icecrown"
+			"value": "nozdormu",
+			"label": "Nozdormu"
 		},
 		{
-			"value": "chillwind-point",
-			"label": "Chillwind Point"
+			"value": "onyxia",
+			"label": "Onyxia"
 		},
 		{
-			"value": "world-tree",
-			"label": "World Tree"
+			"value": "outland",
+			"label": "Outland"
 		},
 		{
-			"value": "shadowmoon",
-			"label": "Shadowmoon"
+			"value": "perenolde",
+			"label": "Perenolde"
 		},
 		{
-			"value": "spirestone",
-			"label": "Spirestone"
+			"value": "pozzo-delleternità",
+			"label": "Pozzo dell'Eternità"
+		},
+		{
+			"value": "proudmoore",
+			"label": "Proudmoore"
+		},
+		{
+			"value": "quelthalas",
+			"label": "Quel'Thalas"
+		},
+		{
+			"value": "ragnaros",
+			"label": "Ragnaros"
+		},
+		{
+			"value": "rajaxx",
+			"label": "Rajaxx"
+		},
+		{
+			"value": "rashgarroth",
+			"label": "Rashgarroth"
+		},
+		{
+			"value": "ravencrest",
+			"label": "Ravencrest"
+		},
+		{
+			"value": "ravenholdt",
+			"label": "Ravenholdt"
+		},
+		{
+			"value": "razuvious",
+			"label": "Razuvious"
+		},
+		{
+			"value": "rexxar",
+			"label": "Rexxar"
+		},
+		{
+			"value": "runetotem",
+			"label": "Runetotem"
+		},
+		{
+			"value": "sanguino",
+			"label": "Sanguino"
+		},
+		{
+			"value": "sargeras",
+			"label": "Sargeras"
+		},
+		{
+			"value": "saurfang",
+			"label": "Saurfang"
+		},
+		{
+			"value": "scarshield-legion",
+			"label": "Scarshield Legion"
+		},
+		{
+			"value": "senjin",
+			"label": "Sen'jin"
+		},
+		{
+			"value": "shadowsong",
+			"label": "Shadowsong"
+		},
+		{
+			"value": "shattered-halls",
+			"label": "Shattered Halls"
+		},
+		{
+			"value": "shattered-hand",
+			"label": "Shattered Hand"
+		},
+		{
+			"value": "shattrath",
+			"label": "Shattrath"
+		},
+		{
+			"value": "shendralar",
+			"label": "Shen'dralar"
+		},
+		{
+			"value": "silvermoon",
+			"label": "Silvermoon"
+		},
+		{
+			"value": "sinstralis",
+			"label": "Sinstralis"
+		},
+		{
+			"value": "skullcrusher",
+			"label": "Skullcrusher"
+		},
+		{
+			"value": "soulflayer",
+			"label": "Soulflayer"
+		},
+		{
+			"value": "spinebreaker",
+			"label": "Spinebreaker"
+		},
+		{
+			"value": "sporeggar",
+			"label": "Sporeggar"
+		},
+		{
+			"value": "steamwheedle-cartel",
+			"label": "Steamwheedle Cartel"
+		},
+		{
+			"value": "stormrage",
+			"label": "Stormrage"
+		},
+		{
+			"value": "stormreaver",
+			"label": "Stormreaver"
 		},
 		{
 			"value": "stormscale",
 			"label": "Stormscale"
 		},
 		{
-			"value": "arygos",
-			"label": "Arygos"
+			"value": "sunstrider",
+			"label": "Sunstrider"
+		},
+		{
+			"value": "suramar",
+			"label": "Suramar"
+		},
+		{
+			"value": "sylvanas",
+			"label": "Sylvanas"
+		},
+		{
+			"value": "taerar",
+			"label": "Taerar"
+		},
+		{
+			"value": "talnivarr",
+			"label": "Talnivarr"
+		},
+		{
+			"value": "tarren-mill",
+			"label": "Tarren Mill"
+		},
+		{
+			"value": "teldrassil",
+			"label": "Teldrassil"
+		},
+		{
+			"value": "temple-noir",
+			"label": "Temple Noir"
+		},
+		{
+			"value": "terenas",
+			"label": "Terenas"
+		},
+		{
+			"value": "terokkar",
+			"label": "Terokkar"
+		},
+		{
+			"value": "terrordar",
+			"label": "Terrordar"
+		},
+		{
+			"value": "the-maelstrom",
+			"label": "The Maelstrom"
+		},
+		{
+			"value": "the-shatar",
+			"label": "The Sha'tar"
+		},
+		{
+			"value": "the-venture-co",
+			"label": "The Venture Co"
+		},
+		{
+			"value": "theradras",
+			"label": "Theradras"
+		},
+		{
+			"value": "thermaplugg",
+			"label": "Thermaplugg"
+		},
+		{
+			"value": "thrall",
+			"label": "Thrall"
+		},
+		{
+			"value": "throkferoth",
+			"label": "Throk'Feroth"
+		},
+		{
+			"value": "thunderhorn",
+			"label": "Thunderhorn"
+		},
+		{
+			"value": "tichondrius",
+			"label": "Tichondrius"
+		},
+		{
+			"value": "tirion",
+			"label": "Tirion"
+		},
+		{
+			"value": "todeswache",
+			"label": "Todeswache"
+		},
+		{
+			"value": "trollbane",
+			"label": "Trollbane"
+		},
+		{
+			"value": "turalyon",
+			"label": "Turalyon"
+		},
+		{
+			"value": "twilights-hammer",
+			"label": "Twilight's Hammer"
+		},
+		{
+			"value": "twisting-nether",
+			"label": "Twisting Nether"
+		},
+		{
+			"value": "tyrande",
+			"label": "Tyrande"
+		},
+		{
+			"value": "uldaman",
+			"label": "Uldaman"
+		},
+		{
+			"value": "ulduar",
+			"label": "Ulduar"
+		},
+		{
+			"value": "uldum",
+			"label": "Uldum"
+		},
+		{
+			"value": "ungoro",
+			"label": "Un'Goro"
+		},
+		{
+			"value": "varimathras",
+			"label": "Varimathras"
+		},
+		{
+			"value": "vashj",
+			"label": "Vashj"
+		},
+		{
+			"value": "veklor",
+			"label": "Vek'lor"
+		},
+		{
+			"value": "veknilash",
+			"label": "Vek'nilash"
+		},
+		{
+			"value": "voljin",
+			"label": "Vol'jin"
+		},
+		{
+			"value": "wildhammer",
+			"label": "Wildhammer"
 		},
 		{
 			"value": "wrathbringer",
 			"label": "Wrathbringer"
 		},
 		{
+			"value": "xavius",
+			"label": "Xavius"
+		},
+		{
+			"value": "ysera",
+			"label": "Ysera"
+		},
+		{
+			"value": "ysondre",
+			"label": "Ysondre"
+		},
+		{
+			"value": "zenedar",
+			"label": "Zenedar"
+		},
+		{
+			"value": "zirkel-des-cenarius",
+			"label": "Zirkel des Cenarius"
+		},
+		{
+			"value": "zuljin",
+			"label": "Zul'jin"
+		},
+		{
+			"value": "zuluhed",
+			"label": "Zuluhed"
+		}
+	],
+	"tw": [
+		{
 			"value": "arthas",
 			"label": "Arthas"
 		},
 		{
-			"value": "zealot-blade",
-			"label": "Zealot Blade"
+			"value": "arygos",
+			"label": "Arygos"
 		},
 		{
-			"value": "lights-hope",
-			"label": "Light's Hope"
+			"value": "bleeding-hollow",
+			"label": "Bleeding Hollow"
+		},
+		{
+			"value": "chillwind-point",
+			"label": "Chillwind Point"
+		},
+		{
+			"value": "crystalpine-stinger",
+			"label": "Crystalpine Stinger"
 		},
 		{
 			"value": "demon-fall-canyon",
@@ -2109,10 +2081,6 @@
 			"label": "Dragonmaw"
 		},
 		{
-			"value": "sundown-marsh",
-			"label": "Sundown Marsh"
-		},
-		{
 			"value": "frostmane",
 			"label": "Frostmane"
 		},
@@ -2121,47 +2089,83 @@
 			"label": "Hellscream"
 		},
 		{
-			"value": "skywall",
-			"label": "Skywall"
-		},
-		{
-			"value": "menethil",
-			"label": "Menethil"
-		},
-		{
-			"value": "whisperwind",
-			"label": "Whisperwind"
-		},
-		{
-			"value": "nightsong",
-			"label": "Nightsong"
-		},
-		{
-			"value": "crystalpine-stinger",
-			"label": "Crystalpine Stinger"
-		},
-		{
-			"value": "silverwing-hold",
-			"label": "Silverwing Hold"
-		},
-		{
-			"value": "queldorei",
-			"label": "Quel'dorei"
-		},
-		{
-			"value": "order-of-the-cloud-serpent",
-			"label": "Order of the Cloud Serpent"
+			"value": "icecrown",
+			"label": "Icecrown"
 		},
 		{
 			"value": "krol-blade",
 			"label": "Krol Blade"
 		},
 		{
+			"value": "lights-hope",
+			"label": "Light's Hope"
+		},
+		{
+			"value": "menethil",
+			"label": "Menethil"
+		},
+		{
+			"value": "nightsong",
+			"label": "Nightsong"
+		},
+		{
 			"value": "old-blanchy",
 			"label": "Old Blanchy"
+		},
+		{
+			"value": "order-of-the-cloud-serpent",
+			"label": "Order of the Cloud Serpent"
+		},
+		{
+			"value": "queldorei",
+			"label": "Quel'dorei"
+		},
+		{
+			"value": "shadowmoon",
+			"label": "Shadowmoon"
+		},
+		{
+			"value": "silverwing-hold",
+			"label": "Silverwing Hold"
+		},
+		{
+			"value": "skywall",
+			"label": "Skywall"
+		},
+		{
+			"value": "spirestone",
+			"label": "Spirestone"
+		},
+		{
+			"value": "stormscale",
+			"label": "Stormscale"
+		},
+		{
+			"value": "sundown-marsh",
+			"label": "Sundown Marsh"
+		},
+		{
+			"value": "whisperwind",
+			"label": "Whisperwind"
+		},
+		{
+			"value": "world-tree",
+			"label": "World Tree"
+		},
+		{
+			"value": "wrathbringer",
+			"label": "Wrathbringer"
+		},
+		{
+			"value": "zealot-blade",
+			"label": "Zealot Blade"
 		}
 	],
 	"kr": [
+		{
+			"value": "alexstrasza",
+			"label": "Alexstrasza"
+		},
 		{
 			"value": "azshara",
 			"label": "Azshara"
@@ -2171,68 +2175,64 @@
 			"label": "Burning Legion"
 		},
 		{
-			"value": "guldan",
-			"label": "Gul'dan"
-		},
-		{
-			"value": "malfurion",
-			"label": "Malfurion"
+			"value": "cenarius",
+			"label": "Cenarius"
 		},
 		{
 			"value": "dalaran",
 			"label": "Dalaran"
 		},
 		{
-			"value": "durotan",
-			"label": "Durotan"
+			"value": "deathwing",
+			"label": "Deathwing"
 		},
 		{
-			"value": "norgannon",
-			"label": "Norgannon"
+			"value": "durotan",
+			"label": "Durotan"
 		},
 		{
 			"value": "garona",
 			"label": "Garona"
 		},
 		{
-			"value": "windrunner",
-			"label": "Windrunner"
+			"value": "guldan",
+			"label": "Gul'dan"
 		},
 		{
 			"value": "hellscream",
 			"label": "Hellscream"
 		},
 		{
-			"value": "alexstrasza",
-			"label": "Alexstrasza"
+			"value": "hyjal",
+			"label": "Hyjal"
+		},
+		{
+			"value": "malfurion",
+			"label": "Malfurion"
+		},
+		{
+			"value": "norgannon",
+			"label": "Norgannon"
 		},
 		{
 			"value": "rexxar",
 			"label": "Rexxar"
 		},
 		{
-			"value": "hyjal",
-			"label": "Hyjal"
-		},
-		{
-			"value": "deathwing",
-			"label": "Deathwing"
-		},
-		{
-			"value": "cenarius",
-			"label": "Cenarius"
-		},
-		{
 			"value": "stormrage",
 			"label": "Stormrage"
 		},
 		{
-			"value": "zuljin",
-			"label": "Zul'jin"
-		},
-		{
 			"value": "wildhammer",
 			"label": "Wildhammer"
+		},
+		{
+			"value": "windrunner",
+			"label": "Windrunner"
+		},
+		{
+			"value": "zuljin",
+			"label": "Zul'jin"
 		}
 	]
 }

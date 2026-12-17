@@ -17,6 +17,7 @@
 		TableRow
 	} from '$lib/components/ui/table';
 	import { Badge } from '$lib/components/ui/badge';
+	import { plural } from '$lib/ui/plural';
 
 	interface Props {
 		logs?: BrowsedLog[];
@@ -29,6 +30,16 @@
 		cardClass?: string;
 		titleClass?: string;
 		bare?: boolean;
+		/** False until a search has run, so the empty message is not shown before one. */
+		searched?: boolean;
+		/** Set when the last search failed, so it is not reported as "no logs found". */
+		error?: string;
+		/**
+		 * What an answered search with no logs says. The default suits the
+		 * search form above it; a list with no filters of its own (the log
+		 * page's similar comps) has nothing to broaden and says so plainly.
+		 */
+		emptyText?: string;
 		onpageChange?: (detail: { page: number }) => void;
 		onanalyzeLog?: (log: BrowsedLog) => void;
 	}
@@ -39,14 +50,26 @@
 		totalLogs = 0,
 		currentPage = 1,
 		itemsPerPage = 10,
-		title = `Found Logs (${totalLogs})`,
+		title,
 		description,
 		cardClass = 'mt-6',
 		titleClass = '',
 		bare = false,
+		searched = true,
+		error = '',
+		emptyText = 'No logs found matching your criteria. Try broadening your search.',
 		onpageChange,
 		onanalyzeLog
 	}: Props = $props();
+
+	// The count only means something once a search has answered: before the
+	// first search, while one runs or after one fails it would read as
+	// "found nothing" and contradict the prompt or error underneath.
+	let heading = $derived(
+		title ?? (searched && !loading && !error ? `Found logs (${totalLogs})` : 'Search results')
+	);
+	let totalPages = $derived(Math.ceil(totalLogs / itemsPerPage));
+	let countLabel = $derived(`${plural(totalLogs, 'log')} in total`);
 
 	function formatDuration(seconds: number): string {
 		const minutes = Math.floor(seconds / 60);
@@ -55,7 +78,7 @@
 	}
 
 	function handlePageChange(newPage: number) {
-		if (newPage > 0 && newPage <= Math.ceil(totalLogs / itemsPerPage)) {
+		if (newPage > 0 && newPage <= totalPages) {
 			onpageChange?.({ page: newPage });
 		}
 	}
@@ -67,19 +90,22 @@
 
 {#snippet ResultsContent()}
 	{#if loading}
-		<p class="py-4 text-center">Loading results...</p>
+		<p class="py-4 text-center" role="status">Loading results…</p>
+	{:else if error}
+		<p class="text-destructive py-4 text-center" role="alert">{error}</p>
 	{:else if logs.length > 0}
 		<Table>
 			<TableHeader>
 				<TableRow>
 					<TableHead>Boss</TableHead>
 					<TableHead>Duration</TableHead>
-					<TableHead>Healer Comp</TableHead>
+					<TableHead>Healer comp</TableHead>
 					<TableHead class="text-right">Actions</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody>
 				{#each logs as log (log.log_code + log.fight_id)}
+					{@const pull = `${log.boss_name} pull (${formatDuration(log.duration_seconds)})`}
 					<TableRow>
 						<TableCell>{log.boss_name}</TableCell>
 						<TableCell>{formatDuration(log.duration_seconds)}</TableCell>
@@ -89,10 +115,23 @@
 							{/each}
 						</TableCell>
 						<TableCell class="space-x-2 text-right">
-							<Button variant="outline" size="sm" onclick={() => analyzeLog(log)}>Analyze</Button>
-							<a href={log.log_url} target="_blank" rel="noopener noreferrer">
-								<Button variant="link" size="sm">View on WCL</Button>
-							</a>
+							<Button
+								variant="outline"
+								size="sm"
+								aria-label={`Analyse ${pull} here`}
+								onclick={() => analyzeLog(log)}>Analyse</Button
+							>
+							{#if log.log_url}
+								<Button
+									href={log.log_url}
+									target="_blank"
+									rel="noopener noreferrer"
+									variant="link"
+									size="sm"
+									aria-label={`Open ${pull} on Warcraft Logs (opens in a new tab)`}
+									>Warcraft Logs</Button
+								>
+							{/if}
 						</TableCell>
 					</TableRow>
 				{/each}
@@ -103,43 +142,43 @@
 				<Button onclick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 1}
 					>Previous</Button
 				>
-				<span>Page {currentPage} of {Math.ceil(totalLogs / itemsPerPage)}</span>
+				<span>Page {currentPage} of {totalPages}</span>
 				<Button
 					onclick={() => handlePageChange(currentPage + 1)}
 					disabled={currentPage * itemsPerPage >= totalLogs}>Next</Button
 				>
 			</div>
 		{/if}
-	{:else if !description}
+	{:else if searched}
+		<p class="text-muted-foreground py-4 text-center">{emptyText}</p>
+	{:else}
 		<p class="text-muted-foreground py-4 text-center">
-			No logs found matching your criteria. Try broadening your search.
+			Pick a boss, a pull length or healers above, then search.
 		</p>
 	{/if}
 {/snippet}
 
 {#if bare}
-	{#if description}
-		<div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-			<div>
-				<h3 class={titleClass || 'text-xl font-semibold'}>{title}</h3>
+	<div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+		<div>
+			<h3 class={titleClass || 'text-xl font-semibold'}>{heading}</h3>
+			{#if description}
 				<p class="text-muted-foreground text-sm">{description}</p>
-			</div>
-			<p class="text-muted-foreground text-sm">{totalLogs} total logs</p>
+			{/if}
 		</div>
-	{/if}
-	<div class={description ? 'mt-4' : ''}>
+		{#if !loading && !error}
+			<p class="text-muted-foreground text-sm">{countLabel}</p>
+		{/if}
+	</div>
+	<div class="mt-4">
 		{@render ResultsContent()}
 	</div>
 {:else}
 	<Card class={cardClass}>
 		<CardHeader>
-			<CardTitle class={titleClass}>{title}</CardTitle>
+			<CardTitle class={titleClass}>{heading}</CardTitle>
 			{#if description}
 				<CardDescription>{description}</CardDescription>
-			{:else if logs.length === 0 && !loading}
-				<CardDescription
-					>No logs found matching your criteria. Try broadening your search.</CardDescription
-				>
 			{/if}
 		</CardHeader>
 		<CardContent>

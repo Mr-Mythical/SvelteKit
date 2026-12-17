@@ -31,6 +31,10 @@ export function configureWowheadTooltips(options: Record<string, unknown>): void
 /**
  * Load Wowhead's tooltip script once. Putting it in svelte:head runs it on SSR
  * parse and again on hydrate, which creates two stacked tooltip copies.
+ *
+ * A script that fails to load (a network blip, a CDN timeout) is removed and
+ * the flag cleared, so the next call tries again instead of waiting for the
+ * rest of the visit on a 'load' that never comes.
  */
 export function loadWowheadTooltipsScript(): void {
 	if (typeof window === 'undefined') return;
@@ -43,24 +47,29 @@ export function loadWowheadTooltipsScript(): void {
 		return;
 	}
 
+	const watch = (script: HTMLScriptElement) => {
+		script.addEventListener('load', () => {
+			wowheadWindow.__mrMythicalWowheadScript = 'loaded';
+		});
+		script.addEventListener('error', () => {
+			script.remove();
+			delete wowheadWindow.__mrMythicalWowheadScript;
+		});
+	};
+
 	const existing = wowheadWindow.document.querySelector<HTMLScriptElement>(
 		`script[src="${WOWHEAD_SCRIPT_SRC}"]`
 	);
 	if (existing) {
 		if (wowheadWindow.WH) wowheadWindow.__mrMythicalWowheadScript = 'loaded';
-		else
-			existing.addEventListener('load', () => {
-				wowheadWindow.__mrMythicalWowheadScript = 'loaded';
-			});
+		else watch(existing);
 		return;
 	}
 
 	const script = wowheadWindow.document.createElement('script');
 	script.src = WOWHEAD_SCRIPT_SRC;
 	script.async = true;
-	script.addEventListener('load', () => {
-		wowheadWindow.__mrMythicalWowheadScript = 'loaded';
-	});
+	watch(script);
 	wowheadWindow.document.head.appendChild(script);
 }
 

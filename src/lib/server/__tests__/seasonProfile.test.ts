@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	clearSeasonCache,
 	currentSeason,
-	currentSeasonId,
 	lookupSeasonProfile,
 	parseSeasonProfile,
 	siteDungeonName
@@ -105,10 +104,33 @@ describe('season lookups', () => {
 			startsAt: new Date(1_790_000_000_000)
 		});
 		expect(get).toHaveBeenCalledWith('/data/wow/mythic-keystone/season/17');
-		expect(await currentSeasonId('eu', get, 30 * 60 * 1000)).toBe(17);
+		expect((await currentSeason('eu', get, 30 * 60 * 1000))?.id).toBe(17);
 		expect(get).toHaveBeenCalledTimes(2);
-		expect(await currentSeasonId('eu', get, 61 * 60 * 1000)).toBe(17);
+		expect((await currentSeason('eu', get, 61 * 60 * 1000))?.id).toBe(17);
 		expect(get).toHaveBeenCalledTimes(4);
+	});
+
+	it('reads the season once for callers that ask together', async () => {
+		const get = vi.fn(async (path: string) =>
+			path.endsWith('/index') ? { current_season: { id: 17 } } : { start_timestamp: 1 }
+		);
+		const seasons = await Promise.all(Array.from({ length: 5 }, () => currentSeason('eu', get, 0)));
+		expect(seasons.every((s) => s?.id === 17)).toBe(true);
+		expect(get).toHaveBeenCalledTimes(2);
+	});
+
+	it('shares a failed read with the callers waiting on it, then tries again', async () => {
+		const failing = vi.fn(async () => {
+			throw new Error('503');
+		});
+		const tries = await Promise.allSettled([
+			currentSeason('kr', failing, 0),
+			currentSeason('kr', failing, 0)
+		]);
+		expect(tries.map((t) => t.status)).toEqual(['rejected', 'rejected']);
+		expect(failing).toHaveBeenCalledTimes(1);
+		await expect(currentSeason('kr', failing, 0)).rejects.toThrow('503');
+		expect(failing).toHaveBeenCalledTimes(2);
 	});
 
 	it('leaves the start unknown when the season can’t be read', async () => {

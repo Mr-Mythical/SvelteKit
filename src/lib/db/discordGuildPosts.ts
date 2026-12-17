@@ -32,44 +32,64 @@ function toPost(row: typeof discordGuildPosts.$inferSelect): GuildPost {
 }
 
 /**
+ * Lock key for adding a server's weekly posts, the first half of a two-key
+ * advisory lock (the second is the Discord server). Score goals use 1 and
+ * saved teams 2.
+ */
+const GUILD_POST_LOCK = 3;
+
+/**
  * Post `key`'s leaderboard to a channel, replacing the guild the channel had.
  * The first post comes after the next reset: the current week counts as
- * posted.
+ * posted. The count and the write share one transaction, which holds a lock
+ * for the Discord server, so two channels added at once cannot both take the
+ * server's last place. A channel that already has a post can always change
+ * its guild: that adds no post.
  */
 export function setGuildPost(
 	post: { channelId: string; discordGuildId: string; key: GuildKey; createdBy: string },
 	weekStart: Date,
 	now: Date = new Date()
 ): Promise<'saved' | 'limit-reached'> {
-	return dbOperation('setGuildPost', async () => {
-		const db = getUserDb();
-		const [others] = await db
-			.select({ n: count() })
-			.from(discordGuildPosts)
-			.where(
-				and(
-					eq(discordGuildPosts.discordGuildId, post.discordGuildId),
-					ne(discordGuildPosts.channelId, post.channelId)
-				)
+	return dbOperation('setGuildPost', () =>
+		getUserDb().transaction(async (tx) => {
+			await tx.execute(
+				sql`select pg_advisory_xact_lock(${GUILD_POST_LOCK}::int, hashtext(${post.discordGuildId}))`
 			);
-		if ((others?.n ?? 0) >= MAX_POSTS_PER_SERVER) return 'limit-reached';
+			const [existing] = await tx
+				.select({ channelId: discordGuildPosts.channelId })
+				.from(discordGuildPosts)
+				.where(eq(discordGuildPosts.channelId, post.channelId));
+			if (!existing) {
+				const [others] = await tx
+					.select({ n: count() })
+					.from(discordGuildPosts)
+					.where(
+						and(
+							eq(discordGuildPosts.discordGuildId, post.discordGuildId),
+							ne(discordGuildPosts.channelId, post.channelId)
+						)
+					);
+				if ((others?.n ?? 0) >= MAX_POSTS_PER_SERVER) return 'limit-reached' as const;
+			}
 
-		const values = {
-			discordGuildId: post.discordGuildId,
-			region: post.key.region,
-			guildRealm: post.key.realm,
-			guildSlug: post.key.slug,
-			createdBy: post.createdBy,
-			createdAt: now,
-			lastPostedWeek: weekStart,
-			lastError: null
-		};
-		await db
-			.insert(discordGuildPosts)
-			.values({ channelId: post.channelId, ...values })
-			.onConflictDoUpdate({ target: discordGuildPosts.channelId, set: values });
-		return 'saved';
-	});
+			const values = {
+				discordGuildId: post.discordGuildId,
+				region: post.key.region,
+				guildRealm: post.key.realm,
+				guildSlug: post.key.slug,
+				createdBy: post.createdBy,
+				createdAt: now,
+				lastPostedWeek: weekStart,
+				lastError: null
+			};
+			await tx
+				.insert(discordGuildPosts)
+				.values({ channelId: post.channelId, ...values })
+				.onConflictDoUpdate({ target: discordGuildPosts.channelId, set: values });
+			return 'saved' as const;
+		})
+	);
 }
 
 /** Stop a channel's weekly post. Returns what it posted, or null if nothing. */
@@ -134,6 +154,31 @@ export function dueGuildPosts(
 			.orderBy(asc(discordGuildPosts.createdAt))
 			.limit(limit);
 		return rows.map(toPost);
+	});
+}
+
+/**
+ * Claim this week's post for a channel before posting it: true only for the
+ * call that moved the channel's week forward. Two weekly runs that overlap
+ * can both read the same channel as due, and only one of them should post.
+ * The claim clears last week's error; `markGuildPost` records this week's.
+ */
+export function claimGuildPost(channelId: string, weekStart: Date): Promise<boolean> {
+	return dbOperation('claimGuildPost', async () => {
+		const rows = await getUserDb()
+			.update(discordGuildPosts)
+			.set({ lastPostedWeek: weekStart, lastError: null })
+			.where(
+				and(
+					eq(discordGuildPosts.channelId, channelId),
+					or(
+						isNull(discordGuildPosts.lastPostedWeek),
+						lt(discordGuildPosts.lastPostedWeek, weekStart)
+					)
+				)
+			)
+			.returning({ channelId: discordGuildPosts.channelId });
+		return rows.length > 0;
 	});
 }
 

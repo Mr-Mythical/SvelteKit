@@ -3,7 +3,7 @@ import { apiError, apiOk } from '$lib/server/apiResponses';
 import { requireSession } from '$lib/server/requireSession';
 import { parseJsonBody } from '$lib/server/requestBody';
 import { handleApiError } from '$lib/server/logger';
-import { MAIN_PREFERENCE } from '$lib/server/dashboard';
+import { MAIN_PREFERENCE } from '$lib/account/preferences';
 import { memberKey, parseMemberKey } from '$lib/calculations/teamPlan';
 import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { setUserPreference } from '$lib/db/users';

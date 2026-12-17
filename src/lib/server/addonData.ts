@@ -7,10 +7,14 @@
  * addons' data files. The shape is the addon data contract (version 1) in the
  * Leaderboard-server README; change both together.
  *
- * Everything here is already public on the site: title cutoffs on /week,
- * profiles and gradients on character pages and the Gradient Grinder
- * leaderboard. The same rules apply: private profiles and
- * hidden pages are left out.
+ * Not all of it is shown on the site. Title cutoffs are on /week, and
+ * gradients on character pages and the Gradient Grinder leaderboard, but each
+ * profile here also lists every scored character on the account (region,
+ * realm, name and score), which no page of the site lists together. That lets
+ * the addons show a player's gradient on any of their characters. The site's
+ * rules still apply: private profiles and hidden pages are left out. Copies
+ * already written into players' addon files stay as they are until the next
+ * export replaces them, so the privacy page has to say the export exists.
  */
 import { RAIDERIO_SEASON } from '$lib/data/season';
 import { TITLE_REGIONS, type TitleRegion } from '$lib/calculations/titleCutoff';
@@ -123,7 +127,9 @@ export function profileForAddon(profile: RankedProfile): AddonProfile {
  * Build the export. A part whose source fails is sent empty, logged and
  * listed in `failed`, so the leaderboard server leaves that file as it is and
  * the addons keep what they have for it. Titles count as failed when any
- * region's lookup throws, since they share one file.
+ * region's lookup throws or comes back empty, since they share one file: the
+ * title source answers null when Raider.IO failed and no earlier copy is
+ * kept, and an empty titles file would wipe the addons' title data.
  */
 export async function buildAddonData(
 	sources: AddonDataSources,
@@ -136,7 +142,12 @@ export async function buildAddonData(
 		TITLE_REGIONS.map(async (region) => {
 			try {
 				const title = await sources.regionTitle(region, now);
-				if (title) titles[region] = titleForAddon(title);
+				if (title) {
+					titles[region] = titleForAddon(title);
+				} else {
+					titlesFailed = true;
+					sources.log(`no title for ${region}`);
+				}
 			} catch (error) {
 				titlesFailed = true;
 				sources.log(`title for ${region} failed`, error);

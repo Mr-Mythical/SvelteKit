@@ -8,7 +8,7 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 - **Raid analytics** (`/raid`) — boss-by-boss log browsing, top-player leaderboards, healer-comp filtering, death hotspots, damage/healing/cast charts.
 - **Score goals** — signed-in players save a target score per character; the calculator shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
 - **Usage counters** — anonymous daily totals of page views, outbound clicks and key actions (`analytics_daily`, `/api/usage`, `$lib/analytics`). No visitor identifiers are stored. A link to another part of the site is counted when it carries `data-track-label="<destination>"` (`next_step`). A visit through a link copied in an addon (`?src=addon`, `?src=grinder`) is counted as an `arrival`, and the tag is then taken out of the address bar; a new source has to be added to `ARRIVAL_SOURCES`. Run `npm run usage:report [days]` to print them.
-- **Character pages** (`/character/<region>/<realm>/<name>`, lookup at `/character`) — score, the next keys to run, top farm picks (the gearing model, in the browser), missing enchants and gems, and weekly score history. Score and best runs come from Battle.net's Mythic+ season profile, which also records when each best run was timed and the spec it was timed as. The page's public data is stored in `character_snapshots` and served for 30 minutes before the next API call; the Refresh button works after 5 minutes. Weekly scores go to `character_score_weeks` (see [Weekly gains](#weekly-gains)). Also shows raid progress (one extra Battle.net call) and the tier set count. Signed-in visitors can set a score goal and toggle Discord reminders from the page; owners (character on their stored Battle.net roster) see their alts, crest and Great Vault plans (inputs stay in the browser), and can hide the page (`character_hidden`). Link previews use a generated share image (`/character/<region>/<realm>/<name>/card.png`, 1200×630 PNG) drawn in plain JS with no WebAssembly and no font parsing at runtime: glyph outlines for Roboto and League Spartan are prepared ahead of time in `src/lib/server/og/fonts/` (regenerate with `npm run card:fonts`). It is drawn from the stored copy only, so preview bots never trigger Battle.net calls; names with characters outside Latin, Cyrillic and Greek fall back to the site logo. The ranks under the score (region, spec and realm) and this week's keys for the Great Vault come from one Raider.IO request, since Battle.net has no ranks and lists only the best run per dungeon; the ranks link to the character's Raider.IO page. The spec rank is for the spec most of the score was timed as. A character whose player signed in also carries one line with the gradient of that player's whole account and its main character (see Public profiles below). Requires migrations `0009` and `0010`; "Played with" needs the player collection below (`0011`).
+- **Character pages** (`/character/<region>/<realm>/<name>`, lookup at `/character`) — score, the next keys to run, top farm picks (the gearing model, in the browser), missing enchants and gems, and weekly score history. Score and best runs come from Battle.net's Mythic+ season profile, which also records when each best run was timed and the spec it was timed as. The page's public data is stored in `character_snapshots` and served for two hours (`FRESH_FOR_MS`; crawlers follow the rules under Crawlers below) before the next Battle.net call; an older copy is shown at once while the page fetches a new one. The Refresh button works after 5 minutes. Weekly scores go to `character_score_weeks` (see [Weekly gains](#weekly-gains)). Also shows raid progress (one extra Battle.net call) and the tier set count. Signed-in visitors can set a score goal and toggle Discord reminders from the page; owners (character on their stored Battle.net roster) see their alts, crest and Great Vault plans (inputs stay in the browser), and can hide the page (`character_hidden`). Link previews use a generated share image (`/character/<region>/<realm>/<name>/card.png`, 1200×630 PNG) drawn in plain JS with no WebAssembly and no font parsing at runtime: glyph outlines for Roboto and League Spartan are prepared ahead of time in `src/lib/server/og/fonts/` (regenerate with `npm run card:fonts`). It is drawn from the stored copy only, so preview bots never trigger Battle.net calls; names with characters outside Latin, Cyrillic and Greek fall back to the site logo. The ranks under the score (region, spec and realm) and this week's keys for the Great Vault come from one Raider.IO request, since Battle.net has no ranks and lists only the best run per dungeon; the ranks link to the character's Raider.IO page. The spec rank is for the spec most of the score was timed as. A character whose player signed in also carries one line with the gradient of that player's whole account and its main character (see Public profiles below). Requires migrations `0009` and `0010`; "Played with" needs the player collection below (`0011`).
 - **Signed-in home page** (`/`) — the main character's week: score and the gain since the reset, keys this week and Great Vault slots with the reset countdown, the next three keys toward the character's goal (else the next Keystone achievement or the title cutoff, whichever is nearer), the distance to the season title, and the best key for the saved team the main is in (else the latest team). The main is picked in a switcher and stored in `user_profiles.preferences.mainCharacter` (`/api/account/main`); without one it is the highest score on the account. Loaded by `$lib/server/dashboard` and streamed, so the page never waits on Battle.net.
 - **This week in Mythic+** (`/week`) — the next reset in every region, this week's affixes, the season title cutoff (top 0.1%) with its history chart, this week's change and a projection, signed-in players' distance to it per character, and the 20 highest keys timed in the region since the reset (from the player collection's leaderboards, over-time runs and hidden characters left out). The region comes from `?region=`, else the visitor's country as Cloudflare reports it. Raider.IO's season cutoffs, affixes and season dates are cached in memory (`$lib/server/raiderioSeason`; the last good copy is kept when Raider.IO fails). The projection is a straight-line fit through the last 14 days of the cutoff, carried to the announced season end, else 4 weeks ahead. Character pages show the same distance to the title.
 - **Team planner** (`/team`, also embedded on the calculator page) — up to five characters; dungeons ranked by total score gained across the group, at the group's suggested level or one you pick, shareable by link (`/api/team-plan`). Signed-in players can save a team under a short link, `/t/<code>`, that stays the same all season (`saved_teams`, `/api/teams`, up to 20 teams per account). The owner can change, rename or delete it; other signed-in visitors can save a copy. A saved team keeps the level only if someone picked one; otherwise it is suggested again from current runs each time. The Discord `/team` command posts a saved team's best key. Requires migration `0012`.
@@ -68,6 +68,16 @@ Most of the database's disk IO went to a few statements. They are written so tha
 
 Apply `drizzle/user/0015_drop_unneeded_indexes.sql` (three indexes the site does not need; its header says why for each and has a query to check them on the live database), `drizzle/user/0017_sitemap_list.sql` and `drizzle/user/0018_sitemap_list_character_index.sql` (after 0017: finds a character on the list for a crawler's request). `drizzle/user/0019_gradient_leaderboard.sql` adds the stored Gradient Grinder leaderboard. The site works before and after each of them.
 
+`drizzle/user/0020_unused_indexes_and_tokens.sql` drops six indexes no query uses (its header has a query to check them first), empties the Battle.net token columns of `user_profiles` that the site no longer reads or writes, and stops with an error if the database's `lower()` does not lowercase accented letters as JavaScript does (the Gradient Grinder leaderboard depends on that). The site works before and after it.
+
+`drizzle/user/0021_raid_constraint_names.sql` changes nothing in the database: it only brings drizzle-kit's snapshot in line with the names the raid tables already have (its header says why). Apply it like the others so the migration history stays complete.
+
+`src/lib/db/__tests__/sql.integration.test.ts` runs the database modules' SQL against a real Postgres when `TEST_DATABASE_URL` is set: a server where the tests may create and drop a database, never production. It creates a database, applies every migration in `drizzle/user`, and drops it again. CI runs it against a throwaway Postgres 16.
+
+```bash
+TEST_DATABASE_URL=postgres://postgres@localhost/postgres TZ=America/New_York npx vitest run src/lib/db
+```
+
 Before adding an index, check the plan of the query it is for with `explain (analyze, buffers)` on data of a realistic size: every index on `known_characters` and `guild_members` is written on most updates of those tables. To see what the live database spends its IO on, read `pg_stat_statements` twice, some hours or a day apart, and compare:
 
 ```sql
@@ -86,26 +96,47 @@ limit 25;
 - **`src/lib/db/`** — schemas, connection factory, shared data access.
 - **`src/lib/data/`** — feature-scoped data access (e.g. `myWowRoster`).
 - **`src/lib/server/`** — server-only helpers (logger, API responses, WCL client, score sources).
-- **Cloudflare's cache** (`platform.caches.default`) — what it hands back has read-only headers, and `src/hooks.server.ts` sets the security headers on every response. A route that returns a kept response reads it with `keptResponse` from `$lib/server/edgeCache`, which hands out a copy that can still be changed; the hook also copies a response that refuses its headers.
-- **`src/lib/utils/clientLog.ts`** — client-side logging seam (`logClientError`, `notifyClientError`).
+- **Cloudflare's cache** (`platform.caches.default`) — what it hands back has read-only headers, and `src/hooks.server.ts` sets the security headers on every response from the server function; static files (`static/` and `/_app`) take theirs, and the `/gearing/*` Cache-Control, from the `_headers` file in the project root. A route that returns a kept response reads it with `keptResponse` from `$lib/server/edgeCache`, which hands out a copy that can still be changed; the hook also copies a response that refuses its headers.
+- **`src/lib/clientLog.ts`** — client-side logging seam (`logClientError`).
 
 ## Local dev
 
 ```bash
 npm install
 npm run dev          # start the dev server
-npm run check        # svelte-check + tsc
+npm run check        # svelte-kit sync + svelte-check (type check)
+npm run lint         # Prettier
+npm run lint:js      # ESLint
 npm run test         # vitest
 npm run build        # production build
 ```
 
-Set `DATABASE_USER_URL`, `AUTH_BATTLENET_ID`, `AUTH_BATTLENET_SECRET`, and `AUTH_SECRET` in `.env` for local dev. The `DISCORD_*` and `PATREON_*` variables are optional; without them the bot endpoints return 503 and Patreon connect is hidden.
+Set these in `.env` (git-ignored) for local dev:
 
-`npm run dev` runs without Cloudflare's runtime: `platform` is undefined there, so nothing is kept in Cloudflare's cache. To try what depends on it, such as the share images, run the production build in Cloudflare's local runtime, with the variables from `.env` passed as bindings:
+| Variable                                       | What needs it                                                                                       |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE_USER_URL`                            | Everything that reads or writes the database.                                                       |
+| `AUTH_BATTLENET_ID`, `AUTH_BATTLENET_SECRET`   | Battle.net sign-in.                                                                                 |
+| `AUTH_SECRET`                                  | Auth.js sessions.                                                                                   |
+| `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET` | Battle.net API calls: character and guild pages, search, the calculator's character import, scores. |
+| `WCL_CLIENT_ID`, `WCL_CLIENT_SECRET`           | Warcraft Logs: every raid log tool.                                                                 |
+
+These are optional:
+
+| Variable                                                                                   | Without it                                                                                |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `AUTH_BATTLENET_ISSUER`                                                                    | Sign-in uses the EU Battle.net issuer.                                                    |
+| `DISCORD_PUBLIC_KEY`, `DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_CRON_SECRET` | The Discord bot and its scheduled messages answer 503 (see [Discord bot](#discord-bot)).  |
+| `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET`, `PATREON_CAMPAIGN_ID`                        | `/support` says connecting Patreon is not available yet.                                  |
+| `COLLECTOR_SECRET`                                                                         | The player collection endpoints answer 503 (see [Player collection](#player-collection)). |
+| `ADDON_DATA_SECRET`                                                                        | `/api/addon-data` answers 503.                                                            |
+| `CHARACTER_SITEMAP_MAX`                                                                    | The character sitemap lists 5,000 characters (`0` turns it off).                          |
+
+`npm run dev` emulates Cloudflare's `platform` through wrangler, but the emulated cache keeps nothing, so nothing is served from Cloudflare's cache there. To try what depends on it, such as the share images, run the production build in Cloudflare's local runtime. Copy the variables into `.dev.vars` (git-ignored, same `NAME=value` lines as `.env`), which wrangler reads, so no secret goes on the command line or into shell history:
 
 ```bash
 npm run build
-npx wrangler pages dev build --binding DATABASE_USER_URL=<url> --binding AUTH_SECRET=<secret>
+npx wrangler pages dev build
 ```
 
 ## Discord bot
@@ -135,7 +166,7 @@ Setup:
 4. In the portal, set **Interactions Endpoint URL** to `https://mrmythical.com/api/discord/interactions`. Discord verifies it on save.
 5. Run `npm run discord:register` to publish the commands (re-run when `src/lib/server/discord/commands.json` changes).
 
-Weekly message: `POST /api/discord/weekly?region=<us|eu|kr|tw>` with `Authorization: Bearer $DISCORD_CRON_SECRET` DMs each linked user with an unreached goal in that region, at most once per week. It only sends in the first 24 hours after the region's reset (US Tuesday 15:00 UTC, EU Wednesday 04:00 UTC, KR/TW Wednesday 23:00 UTC), so it can be called every hour; the [scheduled jobs](#scheduled-jobs) workflow does that. From another scheduler, call it after each reset and repeat while the response has `"remaining": true`, since each call handles a small batch:
+Weekly message: `POST /api/discord/weekly?region=<us|eu|kr|tw>` with `Authorization: Bearer $DISCORD_CRON_SECRET` DMs each linked user with an unreached goal in that region, at most once per week. It only sends in the first 24 hours after the region's reset (US Tuesday 15:00 UTC, EU Wednesday 04:00 UTC, KR/TW Wednesday 23:00 UTC), so it can be called every hour; the [scheduled jobs](#scheduled-jobs) workflow does that. From another scheduler, call it after each reset and repeat while the response has `"remaining": true`, since each call handles a small batch: at most 10 users (`&limit=` up to 10), and it stops before about 40 subrequests, counting Battle.net retries. A user whose goals would not fit is left for the next call (`"remaining": true`). A user is marked before the DM is sent, so a call cut off part-way can't send it twice. A Discord rate limit or outage leaves the user due for a later call within the 24 hours; so does a user whose goals can't be read (a database error, or Battle.net failing for every goal), who gets no message, so that a later call sends real numbers. A Discord rate limit, or two such failures in a row, answers `"remaining": false` with `"retryLater": true`: wait for the next scheduled call. The response also has `"postponed"`, the number of users left due after a brief failure.
 
 ```bash
 while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
@@ -144,7 +175,7 @@ while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
 
 Discord only delivers the DM to users who share a server with the bot and allow DMs from it.
 
-Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with the same secret posts last week's biggest gains and the top scores to every channel set up with `/guild-post set`, once per week per channel. A channel's post waits until every max-level member of its guild has been looked up since the reset, since that first lookup closes last week's score, or until 12 hours after the reset, whichever comes first. Call it every hour after each reset, after the guild refresh job below, and repeat while `"remaining": true` (10 channels per call; `&limit=` up to 20). A channel the bot can't post in is skipped and its error is stored in `discord_guild_posts.last_error`.
+Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with the same secret posts last week's biggest gains and the top scores to every channel set up with `/guild-post set`, once per week per channel. A channel's post waits until every max-level member of its guild has been looked up since the reset, since that first lookup closes last week's score, or until 12 hours after the reset, whichever comes first. Call it every hour after each reset, after the guild refresh job below, and repeat while `"remaining": true` (10 channels per call; `&limit=` up to 20). A channel the bot can no longer post in (Discord answers 403 or 404: the bot was removed or lost its permissions, or the channel is gone) has its weekly post removed and counted in `"removed"`; it does not come back on its own, and a server admin has to run `/guild-post set` again. The same happens when the guild is no longer stored. Any other refusal skips the channel for the week, with its error in `discord_guild_posts.last_error`. After a rate limit or outage the channel gets one more try on the next scheduled call (`last_error` is `retry_http_<status>` meanwhile, and the response has `"retryLater": true`); a second failure skips it for the week.
 
 ## Player collection
 
@@ -158,17 +189,18 @@ Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with th
 Schedule two jobs per region (the [scheduled jobs](#scheduled-jobs) workflow runs both every 3 hours). Repeat leaderboard batches while `remaining` is true. For scores, repeat only while `status` is `pending`. A `stalled` batch still has due scores, but should wait for a later run instead of immediately retrying. A character Battle.net did not answer for (a rate limit or an outage) goes back in the queue an hour later, behind the rest, so a few characters that keep failing cannot hold up a region.
 
 ```bash
-# Leaderboards: up to 16 dungeon leaderboards per call. A finished crawl restarts
+# Leaderboards: up to 2 dungeon leaderboards per call. A finished crawl restarts
 # after 12 hours or at the weekly reset, so running this every few hours is enough.
 while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
-	"https://mrmythical.com/api/collect/leaderboards?region=eu&boards=16" | grep -q '"remaining":true'; do sleep 2; done
+	"https://mrmythical.com/api/collect/leaderboards?region=eu&boards=2" | grep -q '"remaining":true'; do sleep 2; done
 
-# Scores: Blizzard Mythic+ score for collected characters with none or one older than 3 days.
+# Scores: Blizzard Mythic+ score for collected characters with none or one older than 3 days
+# (`limit` at most 12 per call).
 while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/scores?region=eu&limit=5" | grep -q '"status":"pending"'; do sleep 2; done
 ```
 
-A call reads dungeon leaderboards one at a time and stores its place after each one, so a call that is cut off loses at most the leaderboard it was on. It reads up to `boards` of them (at most 40, which keeps it under the Workers free plan's 50 subrequests) and starts none after 15 seconds; with the slowest leaderboards that keeps a call within the runner's 45 seconds. Each leaderboard is one Blizzard request, and each realm one more for its list of dungeons. Leaderboards differ a lot in size: a US realm's is about 50 KB, but Korea and Taiwan have five or six connected realms whose leaderboards hold 500 runs each, about 1 MB, so a whole realm there does not fit in one call. The older `realms=N` parameter still works and means `boards=8N`. Blizzard allows 36,000 requests an hour per client. Runs older than 8 weeks are pruned when a crawl starts. Hidden characters are left out of "Played with" and the sitemap.
+A call reads dungeon leaderboards one at a time and stores its place after each one, so a call that is cut off loses at most the leaderboard it was on. It reads up to `boards` of them (at most 2, so a call stays within the free plan's 10 ms of CPU; with retries that is at most 19 subrequests) and starts none after 15 seconds; with the slowest leaderboards that keeps a call within the runner's 45 seconds. Each leaderboard is one Blizzard request and each realm one more for its list of dungeons; a call also reads the token and the current period, and the realm index when a crawl starts, and each of these is tried up to 2 more times when Blizzard asks for a retry. Leaderboards differ a lot in size: a US realm's is about 50 KB, but Korea and Taiwan have five or six connected realms whose leaderboards hold 500 runs each, about 1 MB, so a whole realm there does not fit in one call. The older `realms=N` parameter still works and means `boards=8N`, so it is capped at 2 leaderboards too. Blizzard allows 36,000 requests an hour per client. Runs older than 8 weeks are pruned when a crawl starts. Hidden characters are left out of "Played with" and the sitemap.
 
 ## Guild pages
 
@@ -183,7 +215,7 @@ while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/guilds?region=eu" | grep -q '"remaining":true'; do sleep 2; done
 ```
 
-It covers guilds a person viewed in the last 14 days (a crawler's visit does not count) and guilds posted to Discord, oldest roster first. Rosters are fetched again after a day (after an hour when Battle.net fails); members are looked up again after 4 hours and after every weekly reset, and a failed lookup is tried again after 30 minutes. Each call spends at most 30 Battle.net requests (`&budget=` up to 40, for the Workers free plan's 50 subrequests). Guild pages are listed in `/sitemaps/guilds.xml` (up to 5000).
+It covers guilds a person viewed in the last 14 days (a crawler's visit does not count) and guilds posted to Discord, oldest roster first. Rosters are fetched again after a day (after an hour when Battle.net fails); members are looked up again after 4 hours and after every weekly reset, and a failed lookup is tried again after 30 minutes. Each call spends at most 30 Battle.net requests (`&budget=` up to 40, for the Workers free plan's 50 subrequests). Guild pages are listed in `/sitemaps/guilds.xml`, an index of files of 2000 (up to 5000 guilds).
 
 ## Weekly gains
 
@@ -213,7 +245,7 @@ The Mr. Mythical addons cannot go online, so what they show from the site reache
 
 ## Scheduled jobs
 
-`.github/workflows/scheduled-jobs.yml` calls the site's jobs every hour from GitHub Actions: the guild refresh for every region, then the weekly Discord messages, and every 3 hours the player collection. The runner gives each phase its own wall-clock budget: 14 minutes for guilds, 4 for Discord, and 29 for players. It rotates through the regional queues with one request at a time. The Actions summary distinguishes drained queues, budget or call-cap deferrals, and errors or stalls. Deferrals are logged without failing the run, and so is a call the phase deadline cuts off. A timeout, a dropped connection or a 5xx is tried again on the queue's next turn; three in a row end the queue. Those, other HTTP errors, partial results and stalled or unverified score responses fail the run after the other queues get their turn.
+`.github/workflows/scheduled-jobs.yml` calls the site's jobs every hour from GitHub Actions: the guild refresh for every region, then the weekly Discord messages, and every 3 hours the player collection. The runner gives each phase its own wall-clock budget: 14 minutes for guilds, 4 for Discord, and 29 for players. It rotates through the regional queues with one request at a time, with a pause of a second after each call. A queue that is still pending after 300 calls is deferred, except the leaderboard queues: at 2 leaderboards a call a US or EU crawl takes about 350 calls, which have to fit in the four player runs before the crawl restarts after 12 hours, so those wait only 200 ms after a call that left work and stop at 1,000 calls. The Actions summary distinguishes drained queues, budget or call-cap deferrals, and errors or stalls. Deferrals are logged without failing the run, and so is a call the phase deadline cuts off. A timeout, a dropped connection or a 5xx is tried again on the queue's next turn; three in a row end the queue. Those, other HTTP errors, partial results and stalled or unverified score responses fail the run after the other queues get their turn.
 
 1. Add the repository secrets `COLLECTOR_SECRET` and `DISCORD_CRON_SECRET` (Settings → Secrets and variables → Actions) with the same values as in Cloudflare. A phase whose secret is missing is skipped.
 2. Optional: the repository variable `SITE_URL` (default `https://mrmythical.com`).

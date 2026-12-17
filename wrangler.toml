@@ -2,7 +2,7 @@ name = "my-project"
 compatibility_date = "2025-01-14"
 compatibility_flags = ["nodejs_compat"]
 
-# Required for Cloudflare Pages - must match the adapter config
+# adapter-cloudflare writes the build here (the adapter has no output directory option of its own)
 pages_build_output_dir = "build"
 
 # Run the server function near the database (Frankfurt) when that is faster

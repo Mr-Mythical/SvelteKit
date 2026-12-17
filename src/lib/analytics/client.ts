@@ -13,13 +13,13 @@ import {
 	MAX_EVENTS_PER_BATCH,
 	arrivalSource,
 	withoutArrivalParam,
-	type UsageEventName
+	type ClientUsageEventName
 } from './events';
 
 const ENDPOINT = '/api/usage';
 const FLUSH_DELAY_MS = 5000;
 
-let queue: { event: UsageEventName; path: string; label: string }[] = [];
+const queue: { event: ClientUsageEventName; path: string; label: string }[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let initialized = false;
 
@@ -42,7 +42,10 @@ function flush() {
 				method: 'POST',
 				body,
 				headers: { 'Content-Type': 'application/json' },
-				keepalive: true
+				keepalive: true,
+				// The counters need no cookies. sendBeacon cannot leave them out,
+				// but /api/usage never reads them.
+				credentials: 'omit'
 			}).catch(() => {});
 		}
 	} catch {
@@ -52,7 +55,7 @@ function flush() {
 }
 
 /** Count one event against the current page. Safe to call anywhere; no-op on the server. */
-export function track(event: UsageEventName, label = ''): void {
+export function track(event: ClientUsageEventName, label = ''): void {
 	if (!browser || optedOut()) return;
 	queue.push({ event, path: window.location.pathname, label });
 	if (queue.length >= MAX_EVENTS_PER_BATCH) flush();
@@ -60,6 +63,9 @@ export function track(event: UsageEventName, label = ''): void {
 }
 
 function onDocumentClick(e: MouseEvent) {
+	// auxclick fires for every button but the main one. Only the middle button
+	// (open in a new tab) follows the link; a right-click opens a menu.
+	if (e.type === 'auxclick' && e.button !== 1) return;
 	const anchor = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
 	if (!anchor) return;
 	let url: URL;

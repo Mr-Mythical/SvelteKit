@@ -4,28 +4,41 @@
 // normalized data objects and *do not* import any Svelte stores or UI helpers
 // (toast / popup state). Callers in the component layer wire the result into
 // stores or UI feedback as appropriate.
-import { dungeonCount } from '$lib/types/dungeons';
+import { dungeonCount, dungeons, type Run } from '$lib/types/dungeons';
 
-export interface DungeonRun {
-	dungeon: string;
-	short_name: string;
-	mythic_level: number;
-	par_time_ms: number;
-	num_keystone_upgrades: number;
-	score: number;
+/** One row of the calculator: the same shape as the calculator's own `Run`. */
+export type DungeonRun = Run;
+
+/**
+ * Battle.net lists only the dungeons a character has run. The other rows get
+ * the season dungeons that are missing, unplayed and one-star like a fresh
+ * table, so each row can be planned and is kept in share links.
+ */
+function withMissingDungeons(runs: DungeonRun[]): DungeonRun[] {
+	const used = new Set(runs.map((run) => run.dungeon));
+	const missing = dungeons.filter((d) => !used.has(d.value));
+	const rows = [...runs];
+	for (const dungeon of missing) {
+		if (rows.length >= dungeonCount) break;
+		rows.push({
+			dungeon: dungeon.value,
+			short_name: dungeon.short_name,
+			mythic_level: 0,
+			par_time_ms: 0,
+			num_keystone_upgrades: 1,
+			score: 0
+		});
+	}
+	return rows;
 }
 
-export const EMPTY_DUNGEON_RUN: DungeonRun = {
-	dungeon: '',
-	short_name: '',
-	mythic_level: 0,
-	par_time_ms: 0,
-	num_keystone_upgrades: 0,
-	score: 0
-};
-
-export function emptyDungeonRuns(): DungeonRun[] {
-	return Array.from({ length: dungeonCount }, () => ({ ...EMPTY_DUNGEON_RUN }));
+/** The JSON body, or undefined when it is not JSON (a proxy's error page, a cut-off body). */
+async function jsonBody<T>(response: Response): Promise<T | undefined> {
+	try {
+		return (await response.json()) as T;
+	} catch {
+		return undefined;
+	}
 }
 
 export type FetchRunsResult =
@@ -39,7 +52,8 @@ export type FetchRunsResult =
  * Returns a discriminated union — the caller decides whether to toast or
  * update a store. Pure (other than the fetch itself) and store-free.
  *
- * @throws Never — network failures are surfaced as `{ kind: 'error', status: 0 }`.
+ * @throws Never — network failures are surfaced as `{ kind: 'error', status: 0 }`,
+ * and a body that is not JSON as `{ kind: 'error' }` with the response status.
  */
 export async function fetchRuns(
 	region: string,
@@ -62,7 +76,8 @@ export async function fetchRuns(
 		return { kind: 'error', status: response.status };
 	}
 
-	const data = (await response.json()) as { runs?: DungeonRun[] };
+	const data = await jsonBody<{ runs?: DungeonRun[] } | null>(response);
+	if (!data) return { kind: 'error', status: response.status };
 	if (!data.runs?.length) return { kind: 'empty' };
 
 	const mappedRuns: DungeonRun[] = data.runs.slice(0, dungeonCount).map((run) => ({
@@ -74,11 +89,7 @@ export async function fetchRuns(
 		score: run.score ?? 0
 	}));
 
-	while (mappedRuns.length < dungeonCount) {
-		mappedRuns.push({ ...EMPTY_DUNGEON_RUN });
-	}
-
-	return { kind: 'ok', runs: mappedRuns };
+	return { kind: 'ok', runs: withMissingDungeons(mappedRuns) };
 }
 
 export type FetchWowSummaryResult<T = unknown> =
@@ -89,7 +100,8 @@ export type FetchWowSummaryResult<T = unknown> =
  * Fetch Blizzard WoW character summary from `/api/blizzard`. Returns the
  * raw summary payload on success; callers decide whether to update a store.
  *
- * @throws Never — non-OK responses are surfaced as `{ kind: 'error' }`.
+ * @throws Never — network failures, non-OK responses and a body that is not
+ *         JSON are surfaced as `{ kind: 'error' }`.
  */
 export async function fetchWowSummary<T = unknown>(
 	region: string,
@@ -109,6 +121,7 @@ export async function fetchWowSummary<T = unknown>(
 		return { kind: 'error', status: response.status };
 	}
 
-	const summary = (await response.json()) as T;
+	const summary = await jsonBody<T>(response);
+	if (summary === undefined) return { kind: 'error', status: response.status };
 	return { kind: 'ok', summary };
 }

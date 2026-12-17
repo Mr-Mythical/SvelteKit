@@ -33,20 +33,23 @@ const profile: RankedProfile = {
 	main: {
 		region: 'eu',
 		realm: 'tarren-mill',
-		keyName: 'braunerr',
-		name: 'Braunerr',
+		keyName: 'velkari',
+		name: 'Velkari',
 		className: 'Mage'
 	},
 	characters: [
 		{ region: 'eu', realm: 'tarren-mill', name: 'alt', score: 2100 },
-		{ region: 'eu', realm: 'tarren-mill', name: 'braunerr', score: 3125 }
+		{ region: 'eu', realm: 'tarren-mill', name: 'velkari', score: 3125 }
 	],
 	gradient: 0.72131234
 };
 
 function sources(overrides: Partial<AddonDataSources> = {}): AddonDataSources {
 	return {
-		regionTitle: vi.fn(async (region) => (region === 'eu' ? euTitle : null)),
+		regionTitle: vi.fn(async (region) => ({
+			...euTitle,
+			cutoffs: { ...euTitle.cutoffs, region }
+		})),
 		scoreTiers: vi.fn(
 			async () =>
 				[
@@ -65,7 +68,7 @@ describe('buildAddonData', () => {
 		const src = sources();
 		const data = await buildAddonData(src, now);
 		expect(data).toMatchObject({ version: 1, generatedAt: now.toISOString() });
-		expect(Object.keys(data.titles)).toEqual(['eu']);
+		expect(Object.keys(data.titles).sort()).toEqual(['eu', 'kr', 'tw', 'us']);
 		expect(data.titles.eu).toEqual({
 			cutoff: 3521.4,
 			players: 1200,
@@ -85,10 +88,10 @@ describe('buildAddonData', () => {
 		expect(data).not.toHaveProperty('supporters');
 		expect(data.profiles).toEqual([
 			{
-				main: { region: 'eu', realm: 'tarren-mill', name: 'Braunerr', className: 'Mage' },
+				main: { region: 'eu', realm: 'tarren-mill', name: 'Velkari', className: 'Mage' },
 				gradient: 0.721312,
 				characters: [
-					{ region: 'eu', realm: 'tarren-mill', name: 'braunerr', score: 3125 },
+					{ region: 'eu', realm: 'tarren-mill', name: 'velkari', score: 3125 },
 					{ region: 'eu', realm: 'tarren-mill', name: 'alt', score: 2100 }
 				]
 			}
@@ -102,14 +105,32 @@ describe('buildAddonData', () => {
 		const src = sources({
 			regionTitle: vi.fn(async (region) => {
 				if (region === 'us') throw new Error('rio down');
-				return region === 'eu' ? euTitle : null;
+				return euTitle;
 			})
 		});
 		const data = await buildAddonData(src, now);
-		expect(Object.keys(data.titles)).toEqual(['eu']);
+		expect(Object.keys(data.titles)).not.toContain('us');
 		expect(data.profiles).toHaveLength(1);
 		expect(data.failed).toEqual(['titles']);
 		expect(src.log).toHaveBeenCalledTimes(1);
+	});
+
+	it('counts a region with no title as failed, so the addons keep their titles', async () => {
+		// Raider.IO down on a new worker: the source answers null, it does not throw.
+		const src = sources({
+			regionTitle: vi.fn(async (region) => (region === 'eu' ? euTitle : null))
+		});
+		const data = await buildAddonData(src, now);
+		expect(data.failed).toEqual(['titles']);
+		expect(data.profiles).toHaveLength(1);
+		expect(src.log).toHaveBeenCalledWith('no title for us');
+	});
+
+	it('marks titles failed, not empty, when no region has one', async () => {
+		const src = sources({ regionTitle: vi.fn(async () => null) });
+		const data = await buildAddonData(src, now);
+		expect(data.titles).toEqual({});
+		expect(data.failed).toEqual(['titles']);
 	});
 
 	it('leaves profiles out without score colours', async () => {

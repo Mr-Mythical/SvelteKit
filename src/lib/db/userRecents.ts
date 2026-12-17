@@ -3,11 +3,10 @@ import { getUserDb } from './userDb';
 import { userRecents } from './userSchema';
 import { dbOperation } from './_helpers';
 
+/** How many recents of each type an account keeps. */
 const RECENT_RETENTION_BY_TYPE: Record<string, number> = {
 	report: 6,
 	character: 6,
-	guild: 6,
-	dungeon_run: 6,
 	current_state: 1
 };
 
@@ -43,11 +42,8 @@ async function trimUserRecentsByType(userId: string, type: string): Promise<void
 		);
 }
 
-// =============================================================================
-// Discriminated union for entityData payloads. Each `type` carries a known shape
-// so callers don't have to cast through `any` at the boundary.
-// =============================================================================
-
+// The shapes of `entityData` for each type the site stores. The routes that
+// read and write a type use its shape; this module stores whatever it is given.
 export interface CharacterRecentData {
 	characterName: string;
 	realm: string;
@@ -62,31 +58,10 @@ export interface ReportRecentData {
 	owner?: string;
 }
 
-export interface GuildRecentData {
-	name: string;
-	realm: string;
-	region: string;
-}
-
-export interface DungeonRunRecentData {
-	reportCode: string;
-	dungeonName: string;
-	keystoneLevel: number;
-}
-
 export interface CurrentStateRecentData {
 	urlParams: string;
 	timestamp: number;
 }
-
-export type RecentEntityData =
-	| { type: 'character'; data: CharacterRecentData }
-	| { type: 'report'; data: ReportRecentData }
-	| { type: 'guild'; data: GuildRecentData }
-	| { type: 'dungeon_run'; data: DungeonRunRecentData }
-	| { type: 'current_state'; data: CurrentStateRecentData };
-
-export type RecentEntityType = RecentEntityData['type'];
 
 export interface RecentItem<T = unknown> {
 	id: number;
@@ -161,22 +136,5 @@ export function getUserRecents<T = unknown>(
 			.limit(limit);
 
 		return recents as unknown as RecentItem<T>[];
-	});
-}
-
-export function deleteUserRecent(userId: string, recentId: number): Promise<void> {
-	return dbOperation('deleteUserRecent', async () => {
-		await getUserDb()
-			.delete(userRecents)
-			.where(and(eq(userRecents.id, recentId), eq(userRecents.userId, userId)));
-	});
-}
-
-export function clearUserRecents(userId: string, type?: string): Promise<void> {
-	return dbOperation('clearUserRecents', async () => {
-		const whereConditions = type
-			? and(eq(userRecents.userId, userId), eq(userRecents.type, type))
-			: eq(userRecents.userId, userId);
-		await getUserDb().delete(userRecents).where(whereConditions);
 	});
 }

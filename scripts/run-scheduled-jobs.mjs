@@ -7,10 +7,21 @@ const REGIONS = ['us', 'eu', 'kr', 'tw'];
 const MINUTE = 60_000;
 // Keep a three-minute margin below the workflow's 50-minute job limit.
 const PHASE_BUDGETS = { guilds: 14 * MINUTE, discord: 4 * MINUTE, players: 29 * MINUTE };
-const PLAYER_SCHEDULE = '23 */3 * * *';
+// Must equal one of the `cron:` lines in .github/workflows/scheduled-jobs.yml
+// exactly: a scheduled run gets its cron string back and compares it with this.
+// run-scheduled-jobs.test.mjs reads the workflow to check they agree.
+export const PLAYER_SCHEDULE = '23 */3 * * *';
 // A call cut off on the way (a timeout, a dropped connection, a 5xx) is tried
 // again on the queue's next turn; only this many in a row ends the queue.
 const MAX_TRANSIENT_IN_A_ROW = 3;
+// The leaderboard route reads at most 2 leaderboards a call (the free plan's
+// 10 ms of CPU), so a US or EU crawl of about 700 leaderboards takes about 350
+// calls. It has to finish within the 12 hours before the crawl starts over,
+// which is four player runs: those queues pause less after a call that left
+// work, and only a much higher call cap stops them, so the phase budget is
+// what ends them.
+const LEADERBOARD_PAUSE_MS = 200;
+const LEADERBOARD_CALL_CAP = 1000;
 const COUNTERS = [
 	'guilds',
 	'rosters',
@@ -25,7 +36,9 @@ const COUNTERS = [
 	'runs',
 	'characters',
 	'checked',
-	'found'
+	'found',
+	// The guild collector deletes expired sign-in sessions once per run.
+	'sessionsDeleted'
 ];
 
 function buildPhases(env) {
@@ -49,7 +62,7 @@ function buildPhases(env) {
 			name: 'players',
 			secret: env.COLLECTOR_SECRET,
 			paths: REGIONS.flatMap((region) => [
-				`/api/collect/leaderboards?region=${region}&boards=16`,
+				`/api/collect/leaderboards?region=${region}&boards=2`,
 				`/api/collect/scores?region=${region}&limit=5`
 			])
 		});
@@ -68,6 +81,15 @@ function classify(path, body) {
 		return 'invalid score response';
 	}
 	return body.remaining ? 'pending' : 'drained';
+}
+
+function isLeaderboardQueue(path) {
+	return path.startsWith('/api/collect/leaderboards?');
+}
+
+/** How long to wait after a call before the next queue's turn. */
+export function pauseAfter(path, outcome, { pauseMs, leaderboardPauseMs }) {
+	return isLeaderboardQueue(path) && outcome === 'pending' ? leaderboardPauseMs : pauseMs;
 }
 
 function isTransient(outcome) {
@@ -113,7 +135,9 @@ export async function runScheduledJobs(env, options = {}) {
 		budgets = PHASE_BUDGETS,
 		requestTimeoutMs = 45_000,
 		pauseMs = 1000,
-		callCap = 300
+		leaderboardPauseMs = LEADERBOARD_PAUSE_MS,
+		callCap = 300,
+		leaderboardCallCap = LEADERBOARD_CALL_CAP
 	} = options;
 	const origin = new URL(env.SITE ?? 'https://mrmythical.com');
 	const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
@@ -168,9 +192,11 @@ export async function runScheduledJobs(env, options = {}) {
 				}
 				const retry = isTransient(outcome) && queue.status === 'pending' ? ' (will retry)' : '';
 				log(`${queue.path}: batch ${queue.calls}: ${outcome}${retry}${totals(body)}`);
-				if (outcome === 'pending' && queue.calls >= callCap) queue.status = 'deferred (call cap)';
+				const cap = isLeaderboardQueue(queue.path) ? leaderboardCallCap : callCap;
+				if (outcome === 'pending' && queue.calls >= cap) queue.status = 'deferred (call cap)';
 				if (queues.some((entry) => entry.status === 'pending') && performance.now() < deadline) {
-					await sleep(Math.min(pauseMs, Math.max(0, deadline - performance.now())));
+					const waitMs = pauseAfter(queue.path, outcome, { pauseMs, leaderboardPauseMs });
+					await sleep(Math.min(waitMs, Math.max(0, deadline - performance.now())));
 				}
 			}
 		}
@@ -198,10 +224,29 @@ export async function runScheduledJobs(env, options = {}) {
 	return final;
 }
 
+/** Missing secrets only matter on GitHub, where a run is meant to do all its work. */
+const GITHUB_RUNS = new Set(['schedule', 'workflow_dispatch']);
+
+/**
+ * Sorts the results into deferrals (expected under a backlog) and failures
+ * (anything that should turn the run red). On a scheduled or hand-started
+ * GitHub run a phase skipped for a missing secret is a failure: otherwise a
+ * deleted or renamed secret gives green runs that do no work at all.
+ */
+export function summarizeResults(results, eventName) {
+	const strict = GITHUB_RUNS.has(eventName ?? '');
+	const deferred = results.filter((x) => x.status.startsWith('deferred'));
+	const failures = results.filter(
+		(x) =>
+			!/^(?:drained$|deferred|skipped)/.test(x.status) ||
+			(strict && x.status === 'skipped (secret missing)')
+	);
+	return { deferred, failures };
+}
+
 async function main() {
 	const results = await runScheduledJobs(process.env);
-	const deferred = results.filter((x) => x.status.startsWith('deferred'));
-	const failures = results.filter((x) => !/^(?:drained$|deferred|skipped)/.test(x.status));
+	const { deferred, failures } = summarizeResults(results, process.env.GITHUB_EVENT_NAME);
 	for (const { name, path, status, calls } of [...deferred, ...failures]) {
 		console.log(`::warning::${name}: ${path ?? ''} ${status} after ${calls ?? 0} calls`);
 	}
@@ -220,8 +265,14 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-	main().catch(() => {
-		console.error('Scheduled jobs runner failed; check the SITE configuration and runner.');
+	main().catch((error) => {
+		// Only the error's name and message: no response body or secret reaches here,
+		// since fetch errors are caught in requestBatch and the secret is only a header.
+		const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+		const hint = /scheduled-jobs SITE|Invalid URL/.test(detail)
+			? ' Check the SITE_URL repository variable.'
+			: '';
+		console.error(`Scheduled jobs runner failed: ${detail}.${hint}`);
 		process.exitCode = 1;
 	});
 }

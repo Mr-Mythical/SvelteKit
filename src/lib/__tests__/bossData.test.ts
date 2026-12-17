@@ -77,18 +77,38 @@ describe('raid boss catalog', () => {
 		}
 	});
 
-	it('uses Wowhead tooltips for named Season 2 abilities in both guides', () => {
+	// Checks full spell names, and the short forms the guides have used before
+	// ("Injection" for Bloodvenom Injection). A new short form is not caught:
+	// write the marker or the full name instead.
+	it('never leaves the full name of a linked Season 2 ability as plain text', () => {
+		const shortForms = /\b(?:Presence, Surge|Slam and Injection|Injection left|Crosswinds)\b/;
 		for (const boss of walkthroughBosses()) {
 			for (const { difficulty, guide } of listedBossGuides(boss)) {
 				const prose = guideProse(guide);
 				const spells = spellsFromText(prose);
 				expect(spells.length, `${boss.slug} ${difficulty}`).toBeGreaterThanOrEqual(8);
 				const leftover = prose.replace(/\[\[\d+:[^\]]+\]\]/g, '');
+				expect(leftover, `${boss.slug} ${difficulty} short form`).not.toMatch(shortForms);
 				for (const { name } of [...spells].sort((a, b) => b.name.length - a.name.length)) {
 					expect(leftover.includes(name), `${boss.slug} ${difficulty} leftover ${name}`).toBe(
 						false
 					);
 				}
+			}
+		}
+	});
+
+	it('lists each Season 2 ability under the same id and name the guide text links', () => {
+		for (const boss of currentSeasonBosses()) {
+			const linked = new Map<number, string>();
+			for (const { guide } of listedBossGuides(boss)) {
+				for (const { id, name } of spellsFromText(JSON.stringify(guide))) linked.set(id, name);
+			}
+			expect(boss.abilities.length, boss.slug).toBeGreaterThan(0);
+			for (const ability of boss.abilities) {
+				expect(linked.get(ability.id), `${boss.slug} ${ability.name} (${ability.id})`).toBe(
+					ability.name
+				);
 			}
 		}
 	});
@@ -119,7 +139,7 @@ describe('raid boss catalog', () => {
 		}
 	});
 
-	it("publishes a live Ula'tek walkthrough instead of the PTR stub", () => {
+	it("publishes an Ula'tek walkthrough instead of the PTR stub", () => {
 		const boss = currentSeasonBosses().find((entry) => entry.slug === 'ulatek');
 		expect(boss).toBeDefined();
 		expect(hasSplitGuides(boss!), 'ulatek').toBe(true);
@@ -179,8 +199,8 @@ describe('raid boss catalog', () => {
 		expect(mythic?.inFeed).toBe(false);
 		const ulatekHeroic = SITE_ROUTES.find((route) => route.path === '/raid/boss/ulatek');
 		const ulatekMythic = SITE_ROUTES.find((route) => route.path === '/raid/boss/ulatek/mythic');
-		expect(ulatekHeroic?.lastmod).toBe('2026-09-06');
-		expect(ulatekMythic?.lastmod).toBe('2026-09-06');
+		expect(ulatekHeroic?.lastmod).toBe('2026-12-16');
+		expect(ulatekMythic?.lastmod).toBe('2026-12-16');
 		expect(ulatekHeroic?.description).toMatch(/Venomous Heart/);
 		expect(ulatekMythic?.description).toMatch(/Hardened/);
 		expect(ulatekHeroic?.description).not.toMatch(/PTR/);

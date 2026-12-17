@@ -19,15 +19,8 @@
 	let isSigningIn = $state(false);
 	const signedIn = $derived(Boolean(page.data.session?.user));
 
-	// Returning from Battle.net: show the spinner until the session arrives.
-	$effect(() => {
-		const params = new URLSearchParams(window.location.search);
-		if (params.has('code') || params.has('state')) isSigningIn = true;
-		if (signedIn && isSigningIn) isSigningIn = false;
-	});
-
 	async function handleSignIn() {
-		track('sign_in_click', 'header');
+		track('sign_in_click', mobile ? 'mobile_menu' : 'header');
 		isSigningIn = true;
 		try {
 			// Redirects to Battle.net, so this only returns if the redirect failed.
@@ -39,15 +32,21 @@
 	}
 </script>
 
+<!-- Coming back with the browser's Back button restores the page as it was,
+     spinner and all; the redirect is over by then, so the button works again. -->
+<svelte:window
+	onpageshow={(event) => {
+		if (event.persisted) isSigningIn = false;
+	}}
+/>
+
 {#if !signedIn}
 	<Button
 		variant="default"
 		size="sm"
 		onclick={handleSignIn}
 		disabled={isSigningIn}
-		class={mobile
-			? 'w-full justify-center'
-			: 'flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-70'}
+		class={mobile ? 'w-full justify-center' : 'flex items-center gap-2 disabled:opacity-70'}
 	>
 		{#if isSigningIn}
 			<Loader2 class="h-4 w-4 animate-spin" />

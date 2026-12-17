@@ -4,12 +4,14 @@
  * players reached each Keystone achievement. Pure helpers: parse the response,
  * work out the recent pace and a projection, and how far a score is from it.
  */
+import { REGIONS, isRegion, type Region } from './regions';
+import { list, num, obj, round1 } from './util';
 
-export const TITLE_REGIONS = ['us', 'eu', 'kr', 'tw'] as const;
-export type TitleRegion = (typeof TITLE_REGIONS)[number];
+export const TITLE_REGIONS = REGIONS;
+export type TitleRegion = Region;
 
 export function isTitleRegion(value: string): value is TitleRegion {
-	return (TITLE_REGIONS as readonly string[]).includes(value);
+	return isRegion(value);
 }
 
 export interface CutoffPoint {
@@ -44,24 +46,6 @@ export interface SeasonCutoffs {
 	history: CutoffPoint[];
 	/** Highest first. */
 	milestones: Milestone[];
-}
-
-type Obj = Record<string, unknown>;
-
-function obj(value: unknown): Obj | null {
-	return value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : null;
-}
-
-function list(value: unknown): unknown[] {
-	return Array.isArray(value) ? value : [];
-}
-
-function num(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 /** Response keys of the Keystone achievements, highest first. */
@@ -201,20 +185,34 @@ export function cutoffTrend(
 
 export interface TitleStanding {
 	cutoff: number;
-	/** Score still needed for today's cutoff; 0 when already in range. */
+	/**
+	 * Score still needed for today's cutoff, rounded up to a tenth so it is
+	 * never 0 while the score is below it; 0 when already in range.
+	 */
 	gap: number;
 	inRange: boolean;
-	/** Score needed for the projected cutoff; null without a projection. */
+	/** Score needed for the projected cutoff, rounded up the same way; null without a projection. */
 	projectedGap: number | null;
 }
 
+/**
+ * How far `score` is below `target`, rounded up to a tenth: 0 only when the
+ * score has reached it. Scores carry more decimals than the cutoff, so
+ * rounding to the nearest tenth could say 0 for a score 0.04 short.
+ */
+export function gapTo(target: number, score: number): number {
+	if (score >= target) return 0;
+	// toFixed first so float noise (2.0000000001 tenths) does not round up a step.
+	const tenths = Math.ceil(Number(((target - score) * 10).toFixed(6)));
+	return Math.max(1, tenths) / 10;
+}
+
 export function titleStanding(score: number, trend: CutoffTrend): TitleStanding {
-	const gap = Math.max(0, round1(trend.current - score));
 	return {
 		cutoff: trend.current,
-		gap,
+		gap: gapTo(trend.current, score),
 		inRange: score >= trend.current,
-		projectedGap: trend.projected === null ? null : Math.max(0, round1(trend.projected - score))
+		projectedGap: trend.projected === null ? null : gapTo(trend.projected, score)
 	};
 }
 
@@ -235,8 +233,12 @@ export function titleOutlook(score: number, trend: CutoffTrend): TitleOutlook {
 	};
 }
 
-/** Used when Raider.IO is unavailable. Midnight Season 2 values. */
-const FALLBACK_MILESTONES: Pick<Milestone, 'name' | 'score'>[] = [
+/**
+ * The Keystone achievements and their scores, highest first. Used when
+ * Raider.IO is unavailable, and by the Gradient Grinder for the scores a new
+ * character is measured at. Midnight Season 2 values.
+ */
+export const KEYSTONE_ACHIEVEMENTS: readonly Pick<Milestone, 'name' | 'score'>[] = [
 	{ name: 'Keystone Myth', score: 3600 },
 	{ name: 'Keystone Legend', score: 3000 },
 	{ name: 'Keystone Hero', score: 2500 },
@@ -257,7 +259,7 @@ export function nextTarget(
 	cutoffs: SeasonCutoffs | null,
 	trend: CutoffTrend | null
 ): { label: string; score: number } | null {
-	const milestones = cutoffs?.milestones.length ? cutoffs.milestones : FALLBACK_MILESTONES;
+	const milestones = cutoffs?.milestones.length ? cutoffs.milestones : KEYSTONE_ACHIEVEMENTS;
 	const targets = milestones.map((m) => ({ label: m.name, score: m.score }));
 	if (cutoffs) {
 		// Early in a season the title cutoff sits below the top achievements.

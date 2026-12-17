@@ -27,6 +27,8 @@ vi.mock('../characterRuns', async (original) => ({
 	lookupCharacterSeason: apis.lookupCharacterSeason
 }));
 vi.mock('../raiderioCharacter', () => ({ fetchRaiderIoExtras: apis.fetchRaiderIoExtras }));
+const logger = vi.hoisted(() => ({ logServerError: vi.fn(), logServerWarn: vi.fn() }));
+vi.mock('../logger', () => logger);
 
 import { characterKeyFrom, CRAWLER_FRESH_FOR_MS, loadCharacterProfile } from '../characterProfile';
 
@@ -81,9 +83,9 @@ describe('characterKeyFrom', () => {
 	});
 
 	it('turns realm names as the game spells them into slugs', () => {
-		expect(characterKeyFrom('eu', 'tarrenmill', 'Braunerr')?.realm).toBe('tarren-mill');
-		expect(characterKeyFrom('eu', 'TarrenMill', 'Braunerr')?.realm).toBe('tarren-mill');
-		expect(characterKeyFrom('eu', 'Tarren Mill', 'Braunerr')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'tarrenmill', 'Velkari')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'TarrenMill', 'Velkari')?.realm).toBe('tarren-mill');
+		expect(characterKeyFrom('eu', 'Tarren Mill', 'Velkari')?.realm).toBe('tarren-mill');
 		expect(characterKeyFrom('eu', 'aggraportugues', 'Ëlf')).toEqual({
 			region: 'eu',
 			realm: 'aggra-português',
@@ -225,6 +227,64 @@ describe('loadCharacterProfile', () => {
 		expect(profile).toMatchObject({ stale: true, data: { score: 2500 } });
 		expect(db.saveCharacterSnapshot).not.toHaveBeenCalled();
 		expect(lookups.saveCharacterLookups).not.toHaveBeenCalled();
+	});
+
+	it('does not store a failed Mythic+ lookup as "no runs" when nothing is stored', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(null);
+		apis.lookupCharacterSeason.mockResolvedValue({ season, result: { status: 'error' } });
+		const profile = await loadCharacterProfile(key, { now });
+		// The page still has the armory, marked: the score is unknown, not zero.
+		expect(profile).toMatchObject({
+			stale: true,
+			data: { armory, hasMythicPlus: false, mythicPlusUnavailable: true }
+		});
+		// Nothing stored, so the next view asks Battle.net again.
+		expect(db.saveCharacterSnapshot).not.toHaveBeenCalled();
+		expect(lookups.saveCharacterLookups).not.toHaveBeenCalled();
+	});
+
+	it('serves what Battle.net returned when the snapshot cannot be stored', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
+		db.saveCharacterSnapshot.mockRejectedValue(new Error('statement timeout'));
+		const profile = await loadCharacterProfile(key, { now });
+		expect(profile).toMatchObject({ stale: false, data: { score: 2600 } });
+		expect(profile?.fetchedAt).toBe(now.toISOString());
+		// The weekly rows are still recorded.
+		expect(lookups.saveCharacterLookups).toHaveBeenCalledTimes(1);
+		expect(logger.logServerError).toHaveBeenCalledWith(
+			'characterProfile',
+			'could not store the snapshot',
+			expect.any(Error)
+		);
+
+		// With nothing stored it is not an error either.
+		db.getCharacterSnapshot.mockResolvedValue(null);
+		expect((await loadCharacterProfile(key, { now }))?.data.score).toBe(2600);
+	});
+
+	it('serves the fresh data when the weeks cannot be read again after a fetch', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(stored(150));
+		db.saveCharacterSnapshot.mockRejectedValue(new Error('statement timeout'));
+		const before = { weekStart: new Date(0), baselineScore: 1, endScore: 1, baselineAt: now };
+		db.getCharacterWeeks
+			.mockResolvedValueOnce([before])
+			.mockRejectedValueOnce(new Error('connection closed'));
+		const profile = await loadCharacterProfile(key, { now });
+		expect(profile).toMatchObject({ stale: false, data: { score: 2600 } });
+		// The weeks read before the fetch stand in.
+		expect(profile?.history).toEqual([{ weekStart: new Date(0).toISOString(), score: 1 }]);
+		expect(logger.logServerError).toHaveBeenCalledWith(
+			'characterProfile',
+			'could not read the weeks again',
+			expect.any(Error)
+		);
+	});
+
+	it('marks a fresh fetch neither stale nor short of Mythic+ data', async () => {
+		db.getCharacterSnapshot.mockResolvedValue(null);
+		const profile = await loadCharacterProfile(key, { now });
+		expect(profile?.stale).toBe(false);
+		expect(profile?.data).not.toHaveProperty('mythicPlusUnavailable');
 	});
 
 	it('keeps Raider.IO’s last ranks and keys when it doesn’t answer', async () => {

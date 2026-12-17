@@ -1,7 +1,7 @@
 import { eq, or, sql } from 'drizzle-orm';
 import { getUserDb } from './userDb';
 import { patreonLinks, userCharacters, userProfiles } from './userSchema';
-import { dbOperation } from './_helpers';
+import { dbOperation, rowsOf } from './_helpers';
 
 /** Key in user_profiles.preferences: false when a supporter hides their badge. */
 export const BADGE_PREFERENCE = 'showSupporterBadge';
@@ -96,20 +96,20 @@ export function listSupporterCharacters(since: Date): Promise<SupporterCharacter
 				and pl.checked_at >= ${since.toISOString()}::timestamp
 				and coalesce(up.preferences ->> ${BADGE_PREFERENCE}, 'true') <> 'false'
 		`);
-		const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as {
+		const rows = rowsOf<{
 			user_id: string;
 			region: string;
 			realm_slug: string;
 			name: string;
 			checked_ms: number;
-		}[];
+		}>(result);
 		return rows.map((row) => ({
 			userId: row.user_id,
 			region: row.region,
 			realm: row.realm_slug,
-			// Lowercased here, like every other character key: the database's
-			// lower() may treat letters outside ASCII differently, and a key that
-			// doesn't match would miss a hidden page.
+			// Lowercased here, like every other character key, so it matches
+			// them exactly whatever the database's lower() does with letters
+			// outside ASCII; a key that didn't match would miss a hidden page.
 			name: row.name.toLowerCase(),
 			checkedAt: new Date(Number(row.checked_ms))
 		}));

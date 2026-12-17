@@ -4,40 +4,53 @@ import { specPerformance } from '$lib/db/schema';
 import { eq, desc, and, type SQL } from 'drizzle-orm';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { handleApiError } from '$lib/server/logger';
+import { parsePositiveId } from '$lib/server/positiveId';
+
+/**
+ * The fight filters, read as /api/top-players and /api/spec-statistics read
+ * them: 'kills_wipes' (kills and wipes) and 'all' are every fight. The
+ * default is kills only, so wipes never rank beside kills unasked.
+ */
+const FIGHT_FILTERS = new Set(['kills_all', 'kills_wipes', 'kills_no_deaths', 'all']);
+const METRICS = new Set(['dps', 'hps']);
 
 export const GET: RequestHandler = async ({ url }) => {
 	try {
-		const encounterId = url.searchParams.get('encounterId');
+		const encounterIdParam = url.searchParams.get('encounterId');
 		const specIcon = url.searchParams.get('specIcon');
-		const difficulty = url.searchParams.get('difficulty');
-		const fightFilter = url.searchParams.get('fightFilter') || 'kills';
+		const difficultyParam = url.searchParams.get('difficulty');
+		const fightFilter = url.searchParams.get('fightFilter') || 'kills_all';
 		const metric = url.searchParams.get('metric') || 'dps';
 
-		if (!encounterId || !specIcon) {
+		if (!encounterIdParam || !specIcon) {
 			return apiError('encounterId and specIcon are required', 400);
 		}
+		// "abc" would reach Postgres as NaN and fail there with a 500.
+		const encounterId = parsePositiveId(encounterIdParam);
+		if (encounterId === null) return apiError('encounterId must be a whole number', 400);
+		const difficulty = difficultyParam ? parsePositiveId(difficultyParam) : null;
+		if (difficultyParam && difficulty === null) {
+			return apiError('difficulty must be a whole number', 400);
+		}
+		if (!FIGHT_FILTERS.has(fightFilter)) return apiError('Invalid fightFilter', 400);
+		if (!METRICS.has(metric)) return apiError('Invalid metric', 400);
 
 		const database = getRaidDb();
 
 		const whereConditions: (SQL | undefined)[] = [
-			eq(specPerformance.encounterId, parseInt(encounterId)),
+			eq(specPerformance.encounterId, encounterId),
 			eq(specPerformance.specIcon, specIcon)
 		];
 
-		if (difficulty) {
-			whereConditions.push(eq(specPerformance.difficulty, parseInt(difficulty)));
+		if (difficulty !== null) {
+			whereConditions.push(eq(specPerformance.difficulty, difficulty));
 		}
 
-		// Handle fight filtering
-		if (fightFilter === 'kills_wipes') {
-			whereConditions.push(eq(specPerformance.isKill, false));
-		} else if (fightFilter === 'kills_no_deaths') {
+		if (fightFilter === 'kills_no_deaths') {
 			whereConditions.push(eq(specPerformance.isKill, true));
 			whereConditions.push(eq(specPerformance.deathCount, 0));
 		} else if (fightFilter === 'kills_all') {
 			whereConditions.push(eq(specPerformance.isKill, true));
-		} else if (fightFilter === 'all') {
-			// No filter for all fights
 		}
 
 		const orderColumn = metric === 'hps' ? specPerformance.hps : specPerformance.dps;

@@ -9,6 +9,14 @@
  * kept for a later request: a Worker may not use a connection that another
  * request opened, which was the "every other request" failure this module
  * once had. No pooling across requests, and short timeouts.
+ *
+ * A request's client is not ended when the response is sent. Work the request
+ * hands to `waitUntil` (a leaderboard build, supporter checks, guild lookups)
+ * and data a page streams in after its first bytes still query on it, and
+ * postgres.js refuses every query once `end()` has been called. The runtime
+ * drops a request's sockets when the request and its `waitUntil` work are
+ * done; until then `idle_timeout` closes a connection that has sat unused for
+ * 5 seconds, and `max_lifetime` any connection after 30.
  */
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
@@ -31,15 +39,16 @@ const REQUEST_CONNECTIONS = 2;
 
 function connect(connectionString: string, connections: number) {
 	const client = postgres(connectionString, {
-		// Disable all caching and state management — see module doc.
+		// A pooler in transaction mode, such as Supabase's, runs each
+		// transaction on whichever server connection is free, so a statement
+		// prepared on one would be unknown on the next.
 		prepare: false,
 		max: connections,
 		idle_timeout: 5,
 		connect_timeout: 10,
-		transform: undefined,
-		types: {},
 		onnotice: () => {},
-		debug: false,
+		// No lookup of the database's array types after connecting: one round
+		// trip less on every new connection, and no query here needs them.
 		fetch_types: false,
 		max_lifetime: 30
 	});
@@ -86,7 +95,8 @@ export function createDrizzlePostgres({ label }: CreateDbOptions) {
 	} catch (error) {
 		logServerError(`db/${label}`, 'database initialization failed', error);
 		throw new Error(
-			`Failed to initialize ${label} database connection: ${error instanceof Error ? error.message : 'Unknown error'}`
+			`Failed to initialize ${label} database connection: ${error instanceof Error ? error.message : 'Unknown error'}`,
+			{ cause: error }
 		);
 	}
 }

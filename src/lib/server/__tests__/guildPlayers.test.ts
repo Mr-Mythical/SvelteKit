@@ -165,17 +165,17 @@ describe('loadGuildPlayers', () => {
 		expect(badges.supporterBadges).not.toHaveBeenCalled();
 	});
 
-	it('reads the scores of a large guild in several statements', async () => {
+	it('reads the scores of a large guild in one call, which splits the statements', async () => {
 		const many = Array.from({ length: 600 }, (_, i) => row(`Alt${i}`));
 		profilesDb.guildPlayerCharacters.mockResolvedValue(many);
 		profilesDb.hiddenAmong.mockResolvedValue(new Set());
-		scoresDb.knownScores.mockImplementation(async (keys: { name: string }[]) => {
-			// At most 800 values in a statement, three for each character.
-			expect(keys.length).toBeLessThanOrEqual(266);
-			return new Map(keys.map((k) => [key(k.name), { score: 2000, className: null }]));
-		});
+		scoresDb.knownScores.mockImplementation(
+			async (keys: { name: string }[]) =>
+				new Map(keys.map((k) => [key(k.name), { score: 2000, className: null }]))
+		);
 		const { players } = await loadGuildPlayers(guild, new Set([key('alt0')]));
-		expect(scoresDb.knownScores).toHaveBeenCalledTimes(3);
+		expect(scoresDb.knownScores).toHaveBeenCalledTimes(1);
+		expect(scoresDb.knownScores.mock.calls[0][0]).toHaveLength(600);
 		expect(players[0].scores).toHaveLength(600);
 	});
 

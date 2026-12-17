@@ -6,11 +6,11 @@
  * failed lookup waits before it is tried again.
  */
 import { and, eq, or } from 'drizzle-orm';
-import { getUserDb } from './userDb';
+import { getUserDb, type UserDb } from './userDb';
 import { knownCharacters } from './userSchema';
-import { dbOperation } from './_helpers';
+import { dbOperation, statementChunks } from './_helpers';
 import { lookupIsDue, type ClaimedMember, type LookupDue } from './guilds';
-import type { CharacterKey, UserDb } from './characterSnapshots';
+import type { CharacterKey } from './characterSnapshots';
 import type { BestRun } from '$lib/calculations/goalPlan';
 
 export interface LookupState {
@@ -40,19 +40,29 @@ export function lookupStates(
 	return dbOperation('lookupStates', async () => {
 		const found = new Map<string, LookupState>();
 		if (keys.length === 0) return found;
-		const rows = await db
-			.select({
-				region: knownCharacters.region,
-				realm: knownCharacters.realm,
-				name: knownCharacters.name,
-				score: knownCharacters.score,
-				className: knownCharacters.className,
-				checkedAt: knownCharacters.runsAt,
-				triedAt: knownCharacters.runsCheckedAt
-			})
-			.from(knownCharacters)
-			.where(or(...keys.map(matches)));
-		for (const { region, realm, name, ...state } of rows) {
+		// An account can have hundreds of characters, and each one adds three
+		// values to the statement. Split the keys so no single statement grows
+		// past the size that works on Cloudflare, as knownScores does.
+		const chunks = statementChunks(
+			keys.map((key) => ({ region: key.region, realm: key.realm, name: key.name }))
+		);
+		const read = await Promise.all(
+			chunks.map((chunk) =>
+				db
+					.select({
+						region: knownCharacters.region,
+						realm: knownCharacters.realm,
+						name: knownCharacters.name,
+						score: knownCharacters.score,
+						className: knownCharacters.className,
+						checkedAt: knownCharacters.runsAt,
+						triedAt: knownCharacters.runsCheckedAt
+					})
+					.from(knownCharacters)
+					.where(or(...chunk.map(matches)))
+			)
+		);
+		for (const { region, realm, name, ...state } of read.flat()) {
 			found.set(lookupKey({ region, realm, name }), state);
 		}
 		return found;

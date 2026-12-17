@@ -7,6 +7,7 @@ import { isCharacterHidden } from '$lib/db/characterSnapshots';
 import { getKnownCharacter } from '$lib/db/playerCollection';
 import { getUserDb } from '$lib/db/userDb';
 import { keptResponse } from '$lib/server/edgeCache';
+import { keptKey } from '$lib/server/keptKey';
 import { canRenderName } from '$lib/server/og/characterCard';
 import {
 	gradientCardFacts,
@@ -18,11 +19,24 @@ import { getScoreTiersWithin } from '$lib/server/raiderioSeason';
 import { realmName } from '$lib/server/siteSearch';
 import { getClassColor } from '$lib/ui/classColors';
 
-const HEADERS = {
-	'Content-Type': 'image/png',
-	// The page links the image with ?v=<the scores>, so another gradient gets another URL.
-	'Cache-Control': 'public, max-age=86400'
-};
+/**
+ * What the visitor gets. 'private' matters: the Cloudflare adapter's worker
+ * stores every GET answer without private, no-cache or no-store in the edge
+ * cache under the request's address, and answers later requests from there
+ * before this route runs. A hidden page or a private profile would then keep
+ * its image for a day. Browsers and link-preview bots may still keep it for a
+ * day: the page links the image with ?v=<the scores>, so another gradient
+ * gets another address.
+ */
+const CLIENT_CACHE = 'private, max-age=86400';
+/** On the copy this route keeps itself: Cloudflare's cache refuses to store private responses. */
+const KEPT_CACHE = 'public, max-age=86400';
+
+function png(body: BodyInit, cacheControl: string): Response {
+	return new Response(body, {
+		headers: { 'Content-Type': 'image/png', 'Cache-Control': cacheControl }
+	});
+}
 
 /** The image is kept for a day, so it is worth a longer wait for the colours than a page gets. */
 const SCORE_COLOURS_WAIT_MS = 1500;
@@ -37,7 +51,9 @@ const SCORE_COLOURS_WAIT_MS = 1500;
  * score or colour scale to draw, it redirects to the character's own share image.
  *
  * A finished image is kept under a key made from what it shows, so a change of
- * a score or of Raider.IO's colours gets a new one.
+ * a score or of Raider.IO's colours gets a new one. The key is signed with the
+ * server's secret (keptKey), so no visitor can ask for the kept copy directly
+ * and skip the hidden and private checks; without a secret nothing is kept.
  */
 export const GET: RequestHandler = async ({ params, url, platform }) => {
 	const key = characterKeyFrom(params.region, params.realm, params.name);
@@ -69,7 +85,7 @@ export const GET: RequestHandler = async ({ params, url, platform }) => {
 			};
 		}
 	}
-	if (!character || !canRenderName(character.name)) redirect(302, fallback);
+	if (!character) redirect(302, fallback);
 
 	// As a visitor sees it: nothing for a private profile.
 	const account = await loadCharacterAccount(key, character.name, { viewerId: null, db });
@@ -88,16 +104,24 @@ export const GET: RequestHandler = async ({ params, url, platform }) => {
 		);
 	if (!facts) redirect(302, fallback);
 
-	const cache = platform?.caches?.default;
-	const kept = `${url.origin}${url.pathname}?k=${gradientCardKey(facts)}`;
-	const cached = await keptResponse(cache, kept);
-	if (cached) return cached;
-
-	const png = await renderGradientCard(facts);
-	const response = new Response(png as BodyInit, { headers: HEADERS });
-	if (cache) {
-		const put = cache.put(kept, response.clone()).catch(() => undefined);
-		platform?.context?.waitUntil(put);
+	// Read only after the hidden and private checks above.
+	const kept = await keptKey(url, 'gradient', gradientCardKey(facts));
+	const cache = kept ? platform?.caches?.default : undefined;
+	const cached = kept ? await keptResponse(cache, kept) : undefined;
+	// The kept copy says 'public'; the visitor's copy must not.
+	if (cached) {
+		cached.headers.set('Cache-Control', CLIENT_CACHE);
+		return cached;
 	}
-	return response;
+
+	// After the cache: checking a name loads the font files, which only a new image needs.
+	if (!canRenderName(character.name)) redirect(302, fallback);
+
+	const image = (await renderGradientCard(facts)) as BodyInit;
+	if (cache && kept) {
+		// Its own copy of the bytes, with the header the cache accepts.
+		const put = cache.put(kept, png(image, KEPT_CACHE)).catch(() => undefined);
+		platform?.ctx?.waitUntil(put);
+	}
+	return png(image, CLIENT_CACHE);
 };

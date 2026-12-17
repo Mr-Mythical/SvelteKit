@@ -31,11 +31,14 @@ export class RaidDifficulty {
 		return null;
 	}
 
+	/**
+	 * Name and id for a name or a WCL id. An id the charts don't cover falls back
+	 * to Mythic for both, so the name and the id always agree.
+	 */
 	static resolve(difficulty: ChartDifficulty | number): { name: ChartDifficulty; id: number } {
-		if (typeof difficulty === 'number') {
-			return { name: this.fromId(difficulty) ?? 'mythic', id: difficulty };
-		}
-		return { name: difficulty, id: WCL_DIFFICULTY[difficulty] };
+		const name =
+			typeof difficulty === 'number' ? (this.fromId(difficulty) ?? 'mythic') : difficulty;
+		return { name, id: WCL_DIFFICULTY[name] };
 	}
 
 	static parse(raw: string | null, fallback: ChartDifficulty = 'mythic'): number {
@@ -49,13 +52,6 @@ export class RaidDifficulty {
 	static query(bossId: number, difficulty: ChartDifficulty | number): string {
 		const difficultyId = typeof difficulty === 'number' ? difficulty : this.id(difficulty);
 		return `bossId=${bossId}&difficulty=${difficultyId}`;
-	}
-
-	static coverageQueries(bossId: number): { difficulty: ChartDifficulty; query: string }[] {
-		return this.covered.map((difficulty) => ({
-			difficulty,
-			query: this.query(bossId, difficulty)
-		}));
 	}
 
 	static label(difficulty: ChartDifficulty): string {

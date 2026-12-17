@@ -7,6 +7,12 @@
  * Honors `prefers-reduced-motion`: reveals instantly without waiting for
  * intersection, and without transition (the caller's CSS should drop
  * transitions under the reduced-motion query).
+ *
+ * This runs only once the page's JavaScript does, so the caller's CSS must
+ * hide an element only while scripts run: put the pre-reveal state under
+ * `:global(html.js)`, a class an inline script in app.html's <head> sets.
+ * Hidden by default, the content would stay invisible for anyone whose
+ * scripts fail to load or are turned off.
  */
 export function reveal(
 	node: HTMLElement,

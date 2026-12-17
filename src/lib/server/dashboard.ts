@@ -5,8 +5,9 @@
  * highest score on the account.
  */
 import type { Dashboard, DashboardCharacter } from '$lib/account/types';
-import { MAIN_PREFERENCE, mainAmong, preferredMain } from '$lib/account/preferences';
+import { mainAmong, preferredMain } from '$lib/account/preferences';
 import { summarizeMain } from '$lib/calculations/dashboard';
+import { realmSlug } from '$lib/realm';
 import { memberKey, parseMemberKey } from '$lib/calculations/teamPlan';
 import { isTitleRegion, type TitleRegion } from '$lib/calculations/titleCutoff';
 import { teamSummary } from '$lib/calculations/savedTeam';
@@ -14,14 +15,12 @@ import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { knownScores, type KnownScore } from '$lib/db/playerCollection';
 import { listSavedTeams } from '$lib/db/savedTeams';
 import { listScoreGoals, type ScoreGoal } from '$lib/db/scoreGoals';
-import { getUserProfile } from '$lib/db/users';
+import { getPreferences } from '$lib/db/publicProfiles';
 import { accountCharacters } from './account';
 import { characterKeyFrom, loadCharacterProfile } from './characterProfile';
-import { realmSlug } from './characterRuns';
 import { getRegionTitle } from './raiderioSeason';
 import { logServerError } from './logger';
 
-export { MAIN_PREFERENCE, preferredMain };
 /** Characters offered in the main switcher. */
 export const SWITCHER_LIMIT = 12;
 
@@ -30,11 +29,11 @@ export const SWITCHER_LIMIT = 12;
  * of its characters are in. Null without characters.
  */
 export async function accountRegion(userId: string): Promise<TitleRegion | null> {
-	const [profile, stored] = await Promise.all([
-		getUserProfile(userId),
+	const [preferences, stored] = await Promise.all([
+		getPreferences(userId),
 		getStoredCharacters(userId)
 	]);
-	const main = parseMemberKey(preferredMain(profile?.preferences) ?? '');
+	const main = parseMemberKey(preferredMain(preferences) ?? '');
 	if (main && isTitleRegion(main.region)) return main.region;
 	const counts = new Map<string, number>();
 	for (const c of stored) counts.set(c.region, (counts.get(c.region) ?? 0) + 1);
@@ -62,9 +61,9 @@ function soft<T>(what: string, fallback: T) {
 }
 
 export async function loadDashboard(userId: string, now: Date = new Date()): Promise<Dashboard> {
-	const [stored, profile, goals, teams] = await Promise.all([
+	const [stored, preferences, goals, teams] = await Promise.all([
 		getStoredCharacters(userId),
-		getUserProfile(userId).catch(soft('profile lookup', null)),
+		getPreferences(userId).catch(soft('preferences lookup', null)),
 		listScoreGoals(userId, now).catch(soft('goal lookup', [] as ScoreGoal[])),
 		listSavedTeams(userId).catch(soft('team lookup', []))
 	]);
@@ -81,7 +80,7 @@ export async function loadDashboard(userId: string, now: Date = new Date()): Pro
 		key: memberKey({ region: c.region, realm: c.realm, name: c.name })
 	}));
 	// The same rule the public profile follows, here with hidden characters too.
-	const main = mainAmong(characters, preferredMain(profile?.preferences));
+	const main = mainAmong(characters, preferredMain(preferences));
 
 	const latestWithMain = main ? teams.find((t) => t.members.includes(main.key)) : undefined;
 	const team = latestWithMain ?? teams[0];
@@ -103,14 +102,18 @@ export async function loadDashboard(userId: string, now: Date = new Date()): Pro
 	]);
 
 	const goal = goalFor(goals, main);
-	const summary = character
+	// When Battle.net's Mythic+ lookup failed and nothing was stored, the score
+	// and runs are unknown, not zero. Treat that like a failed load so the
+	// dashboard points to the character page instead of showing a 0 score.
+	const usable = character && !character.data.mythicPlusUnavailable ? character : null;
+	const summary = usable
 		? summarizeMain({
 				region: main.region,
-				score: character.data.score,
-				runs: character.data.runs,
-				weekRuns: character.data.weekRuns ?? [],
-				hasMythicPlus: character.data.hasMythicPlus,
-				weekGain: character.week?.gain ?? null,
+				score: usable.data.score,
+				runs: usable.data.runs,
+				weekRuns: usable.data.weekRuns ?? [],
+				hasMythicPlus: usable.data.hasMythicPlus,
+				weekGain: usable.week?.gain ?? null,
 				goal,
 				cutoffs: title?.cutoffs ?? null,
 				trend: title?.trend ?? null,
@@ -120,7 +123,7 @@ export async function loadDashboard(userId: string, now: Date = new Date()): Pro
 
 	dashboard.main = {
 		...main,
-		score: character ? character.data.score : main.score,
+		score: usable ? usable.data.score : main.score,
 		summary,
 		stale: character?.stale ?? false
 	};

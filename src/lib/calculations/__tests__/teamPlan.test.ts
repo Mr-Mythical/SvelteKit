@@ -8,6 +8,7 @@ import {
 } from '../teamPlan';
 import { scoreFormula } from '../keystoneCalculations';
 import { dungeons } from '$lib/types/dungeons';
+import realmsData from '$lib/types/realms.json';
 
 function member(name: string, levels: number[]): TeamMember {
 	return {
@@ -90,5 +91,26 @@ describe('member keys', () => {
 		expect(parseMemberKey('eu:dra enor:thrall')).toBeNull();
 		expect(parseMemberKey('eu:draenor:thr4ll')).toBeNull();
 		expect(parseMemberKey('eu:draenor:a')).toBeNull();
+	});
+
+	it('accepts the EU realms whose slugs keep their accents', () => {
+		expect(parseMemberKey('eu:la-croisade-écarlate:thrall')).toEqual({
+			region: 'eu',
+			realm: 'la-croisade-écarlate',
+			name: 'thrall'
+		});
+		expect(parseMemberKey('EU:Festung-der-Stürme:Jaina')?.realm).toBe('festung-der-stürme');
+		// The same accent typed as a separate combining mark.
+		expect(parseMemberKey('eu:chants-e\u0301ternels:thrall')?.realm).toBe('chants-éternels');
+	});
+
+	it('accepts every realm in the realm list', () => {
+		const lists = realmsData as Record<string, { value: string }[]>;
+		for (const [region, realms] of Object.entries(lists)) {
+			for (const realm of realms) {
+				const key = memberKey({ region, realm: realm.value, name: 'thrall' });
+				expect(parseMemberKey(key), key).not.toBeNull();
+			}
+		}
 	});
 });

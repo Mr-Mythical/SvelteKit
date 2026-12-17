@@ -46,6 +46,26 @@ describe('cleaning input', () => {
 		expect(cleanTeamName(42)).toBeNull();
 	});
 
+	it('drops angle brackets, so a name never carries a tag', () => {
+		expect(cleanTeamName('</title><script>alert(1)</script>')).toBe('/titlescriptalert(1)/script');
+		expect(cleanTeamName('Tuesday <3 crew')).toBe('Tuesday 3 crew');
+		expect(cleanTeamName('<>')).toBeNull();
+	});
+
+	it('drops zero-width and bidi characters but keeps joiners', () => {
+		expect(cleanTeamName('\u200b')).toBeNull();
+		expect(cleanTeamName('\u2060\ufeff\u00ad')).toBeNull();
+		expect(cleanTeamName('\u202eabc')).toBe('abc');
+		expect(cleanTeamName('Tues\u200bday \u2067crew\u2069')).toBe('Tuesday crew');
+		// A family emoji is people joined by U+200D; it must stay one emoji.
+		const family = '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}';
+		expect(cleanTeamName(`Crew ${family}`)).toBe(`Crew ${family}`);
+		// Persian needs the zero-width non-joiner.
+		expect(cleanTeamName('\u0645\u06cc\u200c\u0631\u0648\u06cc\u0645')).toBe(
+			'\u0645\u06cc\u200c\u0631\u0648\u06cc\u0645'
+		);
+	});
+
 	it('canonicalises and de-duplicates members, and refuses bad or too many', () => {
 		expect(
 			cleanMembers(['EU:Tarren-Mill:Thrall', 'eu:tarren-mill:thrall', 'us:area-52:jaina'])
@@ -57,6 +77,19 @@ describe('cleaning input', () => {
 		expect(cleanMembers('eu:tarren-mill:thrall')).toBeNull();
 		const six = ['aa', 'bb', 'cc', 'dd', 'ee', 'ff'].map((n) => `eu:tarren-mill:${n}`);
 		expect(cleanMembers(six)).toBeNull();
+	});
+
+	it('accepts members on realms whose slugs keep their accents', () => {
+		expect(cleanMembers(['EU:Chants-Éternels:Thrall'])).toEqual(['eu:chants-éternels:thrall']);
+	});
+
+	it('refuses a list far longer than a team before reading it all', () => {
+		const repeated = Array(5 * 4).fill('eu:tarren-mill:thrall');
+		expect(cleanMembers(repeated)).toEqual(['eu:tarren-mill:thrall']);
+		expect(cleanMembers([...repeated, 'eu:tarren-mill:thrall'])).toBeNull();
+		// Stops at the sixth distinct member even when later entries are junk.
+		const names = ['aa', 'bb', 'cc', 'dd', 'ee', 'ff'].map((n) => `eu:tarren-mill:${n}`);
+		expect(cleanMembers([...names, 'not a key'])).toBeNull();
 	});
 
 	it('keeps null as "suggest a level" and refuses levels out of range', () => {

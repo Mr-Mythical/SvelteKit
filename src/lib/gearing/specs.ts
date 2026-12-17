@@ -1,9 +1,21 @@
 /**
  * Spec profile key helpers for the Gearing Dashboard.
- * Keys match ModelData v6 `spec_keys` / addon MID1_* profiles.
+ * Keys match the model's `spec_keys` and the addon profiles, which are named
+ * `MIDn_<Class>_<Spec>[_<Hero>]` (e.g. `MID2_Mage_Frost_Frostfire`).
  */
 
 const MULTI_WORD_CLASSES = ['Death_Knight', 'Demon_Hunter'] as const;
+
+/** Spec bodies whose key spelling is not the in-game name. */
+const SPEC_LABELS: Record<string, string> = {
+	Survival_PL_DW: 'Survival (Pack Leader, dual wield)'
+};
+
+/** Hero talent trees that profile keys shorten. */
+const HERO_LABELS: Record<string, string> = {
+	Rider: 'Rider of the Apocalypse',
+	San: "San'layn"
+};
 
 function titleCaseWords(raw: string): string {
 	return raw
@@ -21,7 +33,7 @@ export type SpecLabel = {
 	label: string;
 };
 
-/** Turn `MID1_Mage_Frost_Frostfire` into class / spec / hero labels. */
+/** Turn `MID2_Mage_Frost_Frostfire` into class / spec / hero labels. */
 export function formatProfileKey(profileKey: string): SpecLabel {
 	let rest = profileKey.replace(/^MID\d+_/, '');
 	let className = '';
@@ -45,9 +57,10 @@ export function formatProfileKey(profileKey: string): SpecLabel {
 	if (joined === 'Beast_Mastery' || joined.startsWith('Beast_Mastery_')) specTokens = 2;
 	else if (joined === 'Survival_PL_DW' || joined.startsWith('Survival_PL_DW_')) specTokens = 3;
 
-	const specName = titleCaseWords(parts.slice(0, specTokens).join('_'));
-	const heroTalent =
-		parts.length > specTokens ? titleCaseWords(parts.slice(specTokens).join('_')) : null;
+	const specKey = parts.slice(0, specTokens).join('_');
+	const specName = SPEC_LABELS[specKey] ?? titleCaseWords(specKey);
+	const heroKey = parts.slice(specTokens).join('_');
+	const heroTalent = heroKey ? (HERO_LABELS[heroKey] ?? titleCaseWords(heroKey)) : null;
 	const label = heroTalent
 		? `${className} ${specName} (${heroTalent})`
 		: `${className} ${specName}`;
@@ -84,7 +97,14 @@ export function classRelativeSpecLabel(spec: SpecLabel): string {
 	return spec.heroTalent ? `${spec.specName} (${spec.heroTalent})` : spec.specName;
 }
 
-/** Best-effort match of SimC class/spec tokens to a MID1 profile key. */
+/** Class names that take two tokens in a profile key. */
+const MULTI_WORD_CLASS_TOKENS = ['death_knight', 'demon_hunter'];
+
+/**
+ * Best-effort match of class / spec / hero tokens (Battle.net names) to a
+ * profile key. Tokens are compared whole, so "fire" never matches "frost"
+ * through "frostfire". With no hero token the base spec key wins.
+ */
 export function matchSpecKey(
 	specKeys: string[],
 	opts: { classToken?: string; specToken?: string; heroToken?: string }
@@ -93,36 +113,36 @@ export function matchSpecKey(
 	const specNorm = normalizeToken(opts.specToken);
 	const heroNorm = normalizeToken(opts.heroToken);
 	if (!classNorm && !specNorm) return null;
+	const classForms = classNorm ? classTokenForms(classNorm) : [];
+	const specParts = specNorm ? specNorm.split('_').filter(Boolean) : [];
 
-	const scored = specKeys
-		.map((key) => {
-			const bodyRaw = key.replace(/^MID\d+_/, '').toLowerCase();
-			const body = bodyRaw.replace(/['’]/g, '');
-			let score = 0;
-			if (classNorm) {
-				const classForms = classTokenForms(classNorm);
-				if (classForms.some((f) => body.startsWith(f + '_') || body === f)) score += 3;
-				else return { key, score: -1 };
-			}
-			if (specNorm) {
-				if (body.includes('_' + specNorm) || body.endsWith(specNorm)) score += 2;
-				else return { key, score: -1 };
-			}
-			if (heroNorm) {
-				if (body.includes(heroNorm)) score += 1;
-			} else {
-				// Prefer base spec (no hero talent) when hero not specified.
-				const parts = body.split('_');
-				const multi = ['death_knight', 'demon_hunter'];
-				const classParts = multi.find((m) => body.startsWith(m))?.split('_').length ?? 1;
-				const afterClass = parts.length - classParts;
-				if (afterClass === 1) score += 0.5;
-			}
-			return { key, score };
-		})
-		.filter((r) => r.score >= 0)
-		.sort((a, b) => b.score - a.score);
+	const scored: { key: string; score: number; extraTokens: number }[] = [];
+	for (const key of specKeys) {
+		const body = normalizeToken(key.replace(/^MID\d+_/, ''));
+		const tokens = body.split('_').filter(Boolean);
+		const classLen =
+			MULTI_WORD_CLASS_TOKENS.find((m) => body === m || body.startsWith(m + '_'))?.split('_')
+				.length ?? 1;
+		const classPart = tokens.slice(0, classLen).join('_');
+		let rest = tokens.slice(classLen);
+		let score = 0;
 
+		if (classNorm) {
+			if (!classForms.includes(classPart)) continue;
+			score += 3;
+		}
+		if (specParts.length) {
+			if (!specParts.every((part, i) => rest[i] === part)) continue;
+			score += 2;
+			rest = rest.slice(specParts.length);
+		}
+		if (heroNorm && rest.join('') === heroNorm.replace(/_/g, '')) score += 1;
+		scored.push({ key, score, extraTokens: rest.length });
+	}
+
+	// Highest score first; on a tie, the key with the fewest leftover tokens
+	// (the base spec rather than a hero variant).
+	scored.sort((a, b) => b.score - a.score || a.extraTokens - b.extraTokens);
 	return scored[0]?.key ?? null;
 }
 

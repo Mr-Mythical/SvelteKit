@@ -19,7 +19,12 @@ Application code imports schemas only from `src/lib/db/`.
   user/auth track; raid aggregate tables were added in `0005_add_raid_analytics_tables.sql`).
 - `drizzle/*.sql` + `drizzle/meta/` — **historical** raid-only migrations from
   before the merge. Do not apply these to the unified DB.
-- `drizzle/migrations/` — hand-written one-offs executed by deploy scripts.
+- `drizzle/migrations/` — hand-written one-offs, run by hand against the live
+  database (`psql "$DATABASE_USER_URL" -f <file>`). No script, deploy step or
+  `drizzle-kit migrate` runs them, and nothing records whether they ran. The
+  one file there, `drop_global_recents_and_user_favorites.sql`, drops two tables
+  that no migration in `drizzle/user/` creates; it only uses `IF EXISTS`, so
+  running it again is harmless.
 
 ## What used to live here
 

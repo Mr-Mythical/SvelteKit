@@ -38,15 +38,17 @@
 		{#if form?.linked}
 			<h1 class="title">Discord linked.</h1>
 			<p class="body">
-				Run <code>/goals</code> in Discord to see your saved goals. You will get your plan by direct
-				message at each weekly reset; <code>/remind</code> turns that off.
+				Run <code>/goals</code> in Discord to see your saved goals. After each weekly reset the bot
+				sends you a direct message with the next keys for any goal you haven't reached yet, if it
+				shares a server with you and may message you; <code>/remind</code> turns that off.
 			</p>
 			<a class="btn btn-primary" href="/rating-calculator">Set a score goal</a>
 		{:else if data.status === 'ready'}
 			<h1 class="title">Link {data.discordUsername}?</h1>
 			<p class="body">
 				This lets the Mr. Mythical bot show your saved score goals to this Discord account and
-				message it at each weekly reset. Only confirm if you ran <code>/link</code> yourself.
+				message it after weekly resets about goals you haven't reached. Only confirm if you ran
+				<code>/link</code> yourself.
 			</p>
 			{#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
 			<form
@@ -72,6 +74,14 @@
 		{:else if data.status === 'error'}
 			<h1 class="title">Something went wrong.</h1>
 			<p class="body">Reload this page in a moment.</p>
+		{:else if data.status === 'malformed'}
+			<h1 class="title">This link is not complete.</h1>
+			<p class="body">
+				Open the whole link the bot sent you, or run <code>/link</code> again in the
+				<a class="inline-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
+					>Mr. Mythical Discord</a
+				> to get a new one.
+			</p>
 		{:else}
 			<h1 class="title">This link has expired.</h1>
 			<p class="body">

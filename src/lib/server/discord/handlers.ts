@@ -4,6 +4,7 @@
  * requires the first reply within three seconds).
  */
 import { calculateKeystoneBreakdown } from '$lib/calculations/keystoneCalculations';
+import { MAX_TARGET_SCORE, MIN_TARGET_SCORE } from '$lib/calculations/calculatorState';
 import { planKeysForGoal, weekStartFor } from '$lib/calculations/goalPlan';
 import { dungeonCount } from '$lib/types/dungeons';
 import { SITE_ORIGIN } from '$lib/seo';
@@ -13,7 +14,13 @@ import {
 	setReminders,
 	unlinkDiscordUser
 } from '$lib/db/discordLinks';
-import { fetchCharacterRuns, planTargetFor, realmSlug } from '$lib/server/characterRuns';
+import { fetchCharacterRuns, planTargetFor } from '$lib/server/characterRuns';
+import { characterKeyFrom } from '$lib/server/characterProfile';
+import { ownsCharacter } from '$lib/server/characterViewer';
+import { isCharacterHidden, type CharacterKey } from '$lib/db/characterSnapshots';
+import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
+import { canonicalRealmSlug } from '$lib/server/realmSlug';
+import { realmSlug } from '$lib/realm';
 import { guildKeyFrom, guildPath } from '$lib/calculations/guildView';
 import { getGuild } from '$lib/db/guilds';
 import { MAX_POSTS_PER_SERVER, removeGuildPost, setGuildPost } from '$lib/db/discordGuildPosts';
@@ -38,7 +45,8 @@ import {
 	formatScoreBreakdown,
 	formatTeamWeek,
 	formatTitleLine,
-	formatWeek
+	formatWeek,
+	wholeScore
 } from './format';
 
 export interface Interaction {
@@ -77,7 +85,6 @@ export type CommandResult =
 	| { kind: 'deferred'; ephemeral: boolean; run: () => Promise<DiscordMessage> };
 
 const EPHEMERAL = 64;
-const REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
 const NOT_LINKED =
 	'Your Discord account is not linked yet. Run `/link` to connect it to your mrmythical.com account.';
 
@@ -108,16 +115,24 @@ export function canManageServer(permissions: string | undefined): boolean {
 	return (BigInt(permissions) & BigInt(MANAGE_GUILD | ADMINISTRATOR)) !== BigInt(0);
 }
 
+/** The same goal range as the site's score-goals API and character page. */
 function validTarget(value: unknown): value is number {
-	return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5000;
+	return (
+		typeof value === 'number' &&
+		Number.isInteger(value) &&
+		value >= MIN_TARGET_SCORE &&
+		value <= MAX_TARGET_SCORE
+	);
 }
+
+const TARGET_RANGE = `between ${MIN_TARGET_SCORE} and ${MAX_TARGET_SCORE}`;
 
 function scoreCommand(interaction: Interaction): CommandResult {
 	const target = option<number>(interaction, 'target');
 	if (!validTarget(target)) {
 		return {
 			kind: 'message',
-			message: { content: 'Give a target between 1 and 5000.', flags: EPHEMERAL }
+			message: { content: `Give a target ${TARGET_RANGE}.`, flags: EPHEMERAL }
 		};
 	}
 	return {
@@ -128,16 +143,33 @@ function scoreCommand(interaction: Interaction): CommandResult {
 	};
 }
 
-function planCommand(interaction: Interaction): CommandResult {
+/**
+ * Whether a character may be shown to this Discord user: yes unless its owner
+ * hid its page, and then only to the owner (a linked account with the
+ * character on its Battle.net roster). Throws when it can't tell, so the
+ * caller fails closed.
+ */
+async function mayShowCharacter(key: CharacterKey, discordUserId: string | undefined) {
+	if (!(await isCharacterHidden(key))) return true;
+	if (!discordUserId) return false;
+	const link = await getLinkByDiscordUser(discordUserId);
+	if (!link) return false;
+	return ownsCharacter(await getStoredCharacters(link.userId), key);
+}
+
+function planCommand(interaction: Interaction, user: DiscordUser | undefined): CommandResult {
 	const name = cleanText(String(option<string>(interaction, 'character') ?? ''), 24);
 	const realm = cleanText(String(option<string>(interaction, 'realm') ?? ''), 40);
 	const region = String(option<string>(interaction, 'region') ?? '').toLowerCase();
 	const target = option<number>(interaction, 'target');
-	if (!name || !realm || !REGIONS.has(region) || !validTarget(target)) {
+	// The realm as Battle.net spells its slug, from any spelling the site accepts
+	// ("Mal Ganis", "malganis", "Mal'Ganis").
+	const key = isTitleRegion(region) && name && realm ? characterKeyFrom(region, realm, name) : null;
+	if (!key || !validTarget(target)) {
 		return {
 			kind: 'message',
 			message: {
-				content: 'Give a character, realm, region and a target between 1 and 5000.',
+				content: `Give a character, realm, region and a target ${TARGET_RANGE}.`,
 				flags: EPHEMERAL
 			}
 		};
@@ -147,23 +179,33 @@ function planCommand(interaction: Interaction): CommandResult {
 		kind: 'deferred',
 		ephemeral: false,
 		run: async () => {
-			const [character, title] = await Promise.all([
-				fetchCharacterRuns(region, realm, name),
-				getRegionTitle(region as TitleRegion).catch(() => null)
+			const [allowed, character, title] = await Promise.all([
+				mayShowCharacter(key, user?.id).catch((error) => {
+					logServerError('discord', 'hidden check failed', error);
+					return null;
+				}),
+				fetchCharacterRuns(key.region, key.realm, key.name),
+				getRegionTitle(key.region as TitleRegion).catch(() => null)
 			]);
-			if (!character) {
+			if (allowed === null) {
+				return { content: 'Could not look that character up right now. Try again in a minute.' };
+			}
+			// A hidden page reads like a name that isn't found, as everywhere else.
+			if (!character || !allowed) {
 				return {
 					content: `Could not find ${capitalize(name)} on ${realm} (${region.toUpperCase()}). Check the spelling, or try again shortly.`
 				};
 			}
 			const who = `**${cleanText(character.name)}** · ${realm} ${region.toUpperCase()}`;
-			const link = calculatorUrl({ char: name, region, realm: realmSlug(realm) });
+			const link = calculatorUrl({ char: name, region, realm: key.realm });
 			const titleLine = title
 				? `${formatTitleLine(region, titleOutlook(character.score, title.trend))}\n`
 				: '';
+			const shown = wholeScore(character.score);
 			if (character.score >= target) {
+				const reached = shown > target ? `already past ${target}` : 'target reached';
 				return {
-					content: `${who} is at ${character.score.toFixed(0)}, already past ${target}.\n${titleLine}<${link}>`
+					content: `${who} is at ${shown}, ${reached}.\n${titleLine}<${link}>`
 				};
 			}
 			const plan = planKeysForGoal(
@@ -172,7 +214,7 @@ function planCommand(interaction: Interaction): CommandResult {
 			);
 			return {
 				content:
-					`${who}: ${character.score.toFixed(0)} → ${target} (${Math.ceil(target - character.score)} to go)\n` +
+					`${who}: ${shown} → ${target} (${Math.ceil(target - character.score)} to go)\n` +
 					`Keys to time: ${formatPlanSteps(plan)}\n` +
 					titleLine +
 					`Save this as a goal to track it each week: <${link}>`
@@ -250,7 +292,7 @@ function goalsCommand(user: DiscordUser): CommandResult {
 		run: async () => {
 			const link = await getLinkByDiscordUser(user.id);
 			if (!link) return { content: NOT_LINKED };
-			const goals = await buildGoalDigest(link.userId, { compare: 'this-week' });
+			const { goals, total } = await buildGoalDigest(link.userId, { compare: 'this-week' });
 			if (goals.length === 0) {
 				return {
 					content: `You have no score goals yet. Set one on the calculator: <${SITE_ORIGIN}/rating-calculator>`
@@ -260,7 +302,8 @@ function goalsCommand(user: DiscordUser): CommandResult {
 				content: formatGoalDigest(
 					'Your score goals:',
 					goals,
-					`Manage goals: <${SITE_ORIGIN}/rating-calculator>`
+					`Manage goals: <${SITE_ORIGIN}/rating-calculator>`,
+					total - goals.length
 				)
 			};
 		}
@@ -277,7 +320,7 @@ function linkCommand(user: DiscordUser): CommandResult {
 				content:
 					`Open this link and confirm while signed in with Battle.net (valid for 15 minutes):\n` +
 					`<${SITE_ORIGIN}/discord/link?link=${code}>\n` +
-					`Once linked, \`/goals\` shows your saved goals and you get your plan by DM at each weekly reset. \`/remind\` turns that message off.`
+					`Once linked, \`/goals\` shows your saved goals, and after each weekly reset I DM you the next keys for any goal you haven't reached. \`/remind\` turns that message off.`
 			};
 		}
 	};
@@ -343,7 +386,9 @@ function guildPostCommand(interaction: Interaction, user: DiscordUser): CommandR
 	const guildName = cleanText(String(subOption<string>(sub, 'guild') ?? ''), 40);
 	const realm = cleanText(String(subOption<string>(sub, 'realm') ?? ''), 40);
 	const region = String(subOption<string>(sub, 'region') ?? '').toLowerCase();
-	const key = REGIONS.has(region) ? guildKeyFrom(region, realmSlug(realm), guildName) : null;
+	const key = isTitleRegion(region)
+		? guildKeyFrom(region, canonicalRealmSlug(region, realmSlug(realm)), guildName)
+		: null;
 	if (!key) return privateReply('Give the guild name, its realm and its region.');
 
 	return {
@@ -402,8 +447,22 @@ function teamCommand(interaction: Interaction): CommandResult {
 			}
 			const url = `${SITE_ORIGIN}${teamPath(team.code)}`;
 			const characters = team.members.map(parseMemberKey).filter((member) => member !== null);
-			const { members, missing } = await loadTeamMembers(characters);
+			const { members, missing, failed } = await loadTeamMembers(characters);
+			// Failed keys are in `missing` too: list them apart, as "try again"
+			// rather than "not found".
+			const failedSet = new Set(failed);
+			const displayName = (key: string) => {
+				const parsed = parseMemberKey(key);
+				return parsed ? capitalize(parsed.name) : key;
+			};
 			if (members.length === 0) {
+				// Only a failed lookup is worth trying again; a team whose characters
+				// are all gone (or hidden) would get the same answer in a minute.
+				if (failed.length === 0) {
+					return {
+						content: `None of the characters on **${cleanText(team.name)}** could be found. They may have been renamed, moved or deleted.\n<${url}>`
+					};
+				}
 				return {
 					content: `Could not look up anyone on **${cleanText(team.name)}** right now. Try again in a minute.\n<${url}>`
 				};
@@ -415,10 +474,8 @@ function teamCommand(interaction: Interaction): CommandResult {
 					level,
 					levelChosen: team.level !== null,
 					members: members.map((m) => ({ name: m.name, score: m.score })),
-					missing: missing.map((key) => {
-						const parsed = parseMemberKey(key);
-						return parsed ? capitalize(parsed.name) : key;
-					}),
+					missing: missing.filter((key) => !failedSet.has(key)).map(displayName),
+					failed: failed.map(displayName),
 					rows: teamGainsAtLevel(members, level),
 					url
 				})
@@ -433,7 +490,7 @@ export function handleCommand(interaction: Interaction): CommandResult | null {
 	const name = interaction.data?.name;
 
 	if (name === 'score') return scoreCommand(interaction);
-	if (name === 'plan') return planCommand(interaction);
+	if (name === 'plan') return planCommand(interaction, user);
 	if (name === 'team') return teamCommand(interaction);
 	if (name === 'week') return weekCommand(interaction, user);
 	if (!user?.id) return null;

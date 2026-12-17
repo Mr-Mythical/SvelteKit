@@ -8,14 +8,14 @@
 
 import {
 	applyDelta,
-	createSpecPredictor,
 	emptyStats,
+	getSpecPredictor,
 	type CombatStats,
 	type LoadedModel,
 	STAT_NAMES
 } from './model';
 import { hasCombatStats } from './gearStats';
-import { getWeaponLoadoutForSpec, is2HEquipLoc, isTitansGripSpec } from './slots';
+import { getWeaponLoadoutForSpec, is2HEquipLoc, isRangedEquipLoc, isTitansGripSpec } from './slots';
 import type { CharacterState, GearPiece } from './types';
 import { slotCanUseCandidate } from './usable';
 
@@ -76,18 +76,21 @@ export function computeWeaponLoadoutStatDelta(
 		}
 	};
 
-	const newIs2H = is2HEquipLoc(mh?.equipLoc);
+	// Bows, guns and crossbows take both hands, so they count as a two-hander here.
+	const newIs2H = is2HEquipLoc(mh?.equipLoc) || isRangedEquipLoc(mh?.equipLoc);
 	const eqIs2H = is2HEquipLoc(eqMh?.equipLoc);
 
 	if (newIs2H) {
-		if (!isEmptyWeapon(eqMh)) {
-			add(mh!.stats, 1);
-			add(eqMh!.stats, -1);
-			// Leaving a 1H+OH set for a 2H also drops the old off-hand.
-			if (!isEmptyWeapon(eqOh) && !eqIs2H) add(eqOh!.stats, -1);
-			return out;
+		// Scored like a 1H when nothing is worn: the candidate's stats are all gain.
+		add(mh!.stats, 1);
+		if (!isEmptyWeapon(eqMh)) add(eqMh!.stats, -1);
+		// A 2H also replaces whatever is in the off-hand, unless the worn main hand
+		// already takes both hands (then a worn off-hand is a Titan's Grip
+		// two-hander that stays, as in the vault ranking).
+		if (!isEmptyWeapon(eqOh) && !eqIs2H && !isRangedEquipLoc(eqMh?.equipLoc)) {
+			add(eqOh!.stats, -1);
 		}
-		return null;
+		return out;
 	}
 
 	if (eqIs2H && !isEmptyWeapon(eqMh)) {
@@ -125,6 +128,10 @@ export function isValidWeaponComboForRank(
 	loadout: { twoHanded: boolean; dualWield: boolean }
 ): boolean {
 	if (!mh || !mh.link) return false;
+	// A ranged weapon takes both hands: it never pairs with an off-hand.
+	if (isRangedEquipLoc(mh.equipLoc)) {
+		return slotCanUseCandidate(16, mh, profileKey) && (!oh || !oh.link);
+	}
 	const mh2h = is2HEquipLoc(mh.equipLoc);
 	const oh2h = Boolean(oh?.link && is2HEquipLoc(oh.equipLoc));
 	if (mh2h) {
@@ -239,7 +246,7 @@ export function applyPairedWeaponCandidateScoring(
 	const eqIs2H = Boolean(eqMh?.link && is2HEquipLoc(eqMh.equipLoc));
 
 	const baseStats = state.stats;
-	const predict = createSpecPredictor(model, profileKey);
+	const predict = getSpecPredictor(model, profileKey);
 	const baseDps = predict(
 		Number(baseStats.primary_stat ?? 0),
 		Number(baseStats.crit ?? 0),
@@ -264,12 +271,13 @@ export function applyPairedWeaponCandidateScoring(
 	addOh(eqOh);
 	if (loadout.dualWield) addOh(emptyOh);
 
-	// Addon: mhOptions = loot 1H MH + equipped MH (skip 2H unless Titan's Grip handled in addon)
+	// Addon: mhOptions = loot 1H MH + equipped MH (skip 2H unless Titan's Grip handled in addon).
+	// Ranged weapons are skipped too: they can't hold an off-hand either.
 	const mhOptions: GearPiece[] = [];
 	const mhSeen = new Set<string>();
 	const addMh = (cand: GearPiece | null | undefined) => {
 		if (!cand?.key || mhSeen.has(cand.key)) return;
-		if (cand.link && is2HEquipLoc(cand.equipLoc)) return;
+		if (cand.link && (is2HEquipLoc(cand.equipLoc) || isRangedEquipLoc(cand.equipLoc))) return;
 		mhSeen.add(cand.key);
 		mhOptions.push(cand);
 	};
@@ -290,6 +298,14 @@ export function applyPairedWeaponCandidateScoring(
 			if (eqMh?.link && !hasCombatStats(eqMh.stats)) return;
 			if (eqOh?.link && !hasCombatStats(eqOh.stats) && !is2HEquipLoc(eqMh?.equipLoc)) return;
 			// Explicit empty OH (addon passes nil → coalesces; we avoid that skew).
+			bestDelta = weaponLoadoutDpsDelta(predict, baseStats, baseDps, cand, emptyOh, eqMh, eqOh);
+		} else if (slotId === 16 && isRangedEquipLoc(cand.equipLoc)) {
+			// A bow, gun or crossbow takes both hands like a two-hander. Hunters who
+			// use one can't dual-wield, so it must not reach the one-hand branch
+			// below, which would drop it. The season list only offers it to a spec
+			// that can use it.
+			if (eqMh?.link && !hasCombatStats(eqMh.stats)) return;
+			if (eqOh?.link && !hasCombatStats(eqOh.stats) && !is2HEquipLoc(eqMh?.equipLoc)) return;
 			bestDelta = weaponLoadoutDpsDelta(predict, baseStats, baseDps, cand, emptyOh, eqMh, eqOh);
 		} else if (slotId === 16) {
 			if (!loadout.dualWield) return;

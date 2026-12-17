@@ -9,7 +9,7 @@ import {
 	type ArmoryCharacterResponse
 } from './armory';
 import { planCrestUpgrades, type CrestBalances, type CrestPlanResult } from './crests';
-import { parseAddonExport } from './export';
+import { MISSING_VERSION_WARNING, parseAddonExport } from './export';
 import { hasCombatStats, sumEquippedCombatStats } from './gearStats';
 import type { ResolvedItem } from './itemDb';
 import type { LoadedGameData } from './loadGameData';
@@ -99,7 +99,13 @@ export function vaultPlan(data: LoadedGameData, exportText: string, spec: string
 	if (!parsed.ok || !parsed.state) {
 		return { kind: 'error', message: parsed.error ?? 'Could not read that export.' };
 	}
-	const state = parsed.state.profileKey ? parsed.state : { ...parsed.state, profileKey: spec };
+	// Trust the export's spec only when the model knows it; an older add-on can
+	// write a key the model no longer ships, and this page has no spec picker.
+	const exportKey = parsed.state.profileKey;
+	const state =
+		exportKey && data.model.prebaked[exportKey]
+			? parsed.state
+			: { ...parsed.state, profileKey: spec };
 	if (state.vault.length === 0) {
 		return {
 			kind: 'error',
@@ -109,9 +115,15 @@ export function vaultPlan(data: LoadedGameData, exportText: string, spec: string
 		};
 	}
 	const result = rankVaultOptions(data.model, state, { itemDb: data.itemDb });
+	// Keep the parser's notes on vault entries it skipped and on the format, so
+	// a shorter vault list comes with a reason. Other notes don't apply here.
+	const exportWarnings = parsed.warnings.filter(
+		(w) => w === MISSING_VERSION_WARNING || /^Skipped \d+ Great Vault item/.test(w)
+	);
 	return {
 		kind: 'ok',
-		rows: result.rows.slice().sort((a, b) => b.delta - a.delta),
-		warnings: result.warnings
+		// rankVaultOptions already sorts by ΔDPS.
+		rows: result.rows,
+		warnings: [...exportWarnings, ...result.warnings]
 	};
 }

@@ -8,6 +8,7 @@ import { emptyStats, STAT_NAMES, type CombatStats } from './model';
 import { resolveItemStats, type ItemDbJson } from './itemDb';
 import { isTrinketEquipLoc } from './slots';
 import type { GearPiece } from './types';
+import { primaryStatForProfile } from './usable';
 import { bonusIdsFromLink } from './wowhead';
 
 export function hasCombatStats(stats: Partial<CombatStats> | null | undefined): boolean {
@@ -36,26 +37,30 @@ export function sumEquippedCombatStats(
 }
 
 /**
- * Prefer piece stats; if empty, re-resolve from Item DB (Armory/SimC sometimes
- * keep the row for display when the first resolve failed).
+ * Prefer piece stats; if empty, re-resolve from Item DB (Armory sometimes
+ * keeps the row for display when the first resolve failed). Pass the spec's
+ * profile key so only its primary stat counts.
  */
-export function ensurePieceCombatStats(piece: GearPiece, itemDb?: ItemDbJson | null): GearPiece {
+export function ensurePieceCombatStats(
+	piece: GearPiece,
+	itemDb?: ItemDbJson | null,
+	profileKey?: string | null
+): GearPiece {
 	if (hasCombatStats(piece.stats)) return piece;
 	if (!itemDb || !piece.itemId) return piece;
 	const bonusIds = bonusIdsFromLink(piece.link);
 	const resolved = resolveItemStats(itemDb, piece.itemId, {
 		itemLevel: piece.ilvl || undefined,
-		bonusIds
+		bonusIds,
+		primaryStat: profileKey ? primaryStatForProfile(profileKey) : null
 	});
 	if (resolved.missing || !hasCombatStats(resolved.stats)) return piece;
 	return {
 		...piece,
 		stats: resolved.stats,
-		equipLoc: piece.equipLoc || resolved.equipLoc || resolved.slot || piece.equipLoc,
+		equipLoc: piece.equipLoc || resolved.equipLoc || resolved.slot,
 		ilvl: piece.ilvl || resolved.itemLevel,
-		quality: piece.quality ?? resolved.quality,
-		itemClass: piece.itemClass ?? undefined,
-		itemSubclass: piece.itemSubclass ?? undefined
+		quality: piece.quality ?? resolved.quality
 	};
 }
 

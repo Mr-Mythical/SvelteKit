@@ -27,6 +27,8 @@ import {
 } from '$lib/db/siteSearch';
 import { getGuild } from '$lib/db/guilds';
 import { getSavedTeam } from '$lib/db/savedTeams';
+import { isRealmSlug, realmSlug } from '$lib/realm';
+import { canonicalRealmSlug } from './realmSlug';
 
 export const MAX_CHARACTERS = 5;
 export const MAX_GUILDS = 3;
@@ -96,8 +98,10 @@ function unseenGuild(name: string, realm: RealmRef): SearchResult | null {
 }
 
 async function linkResults(target: LinkTarget): Promise<SearchResult[]> {
-	const slug = target.realm.replace(/'/g, '');
-	if (!/^[a-z0-9-]{1,64}$/.test(slug)) return [];
+	// Links from the addons squash the realm ("tarrenmill"): find its slug so
+	// the stored character matches. Accented EU slugs ("chants-éternels") pass.
+	const slug = canonicalRealmSlug(target.region, realmSlug(target.realm));
+	if (!isRealmSlug(slug)) return [];
 	const realm = { region: target.region, slug, name: realmName(target.region, slug) };
 
 	if (target.kind === 'character') {

@@ -4,8 +4,11 @@ import type {
 	ValidationSpecDisplay,
 	ValidationSpecRow
 } from '$lib/data/validation';
-import { memoryCacheGet, memoryCacheSet } from '$lib/server/memoryCache';
+import { formatProfileKey } from '$lib/gearing/specs';
+import { logServerWarn } from '$lib/server/logger';
+import { memoryCacheGet, memoryCacheSet, shareInFlight } from '$lib/server/memoryCache';
 import { parseValidationLua } from '$lib/server/parseValidationLua';
+import { fetchWithTimeout } from '$lib/server/scoreSources';
 
 const GITHUB_VALIDATION_URL =
 	'https://raw.githubusercontent.com/Mr-Mythical/MrMythicalDpsPredictor/main/ValidationData.lua';
@@ -17,8 +20,18 @@ const CF_CACHE_KEY = 'https://mrmythical.com/__cache/dps-validation.lua';
 const CACHE_TTL_SECONDS = 60 * 60;
 const MEMORY_TTL_MS = CACHE_TTL_SECONDS * 1000;
 const MEMORY_KEY = 'dps-validation:export';
+/**
+ * How long a failed load (GitHub down or slow, or a file that does not parse)
+ * is remembered, so an outage costs one GitHub request per isolate every few
+ * minutes instead of one per page view.
+ */
+const FAILURE_TTL_MS = 5 * 60_000;
+/** The home and add-on pages wait on this during SSR, so give up quickly. */
+const GITHUB_TIMEOUT_MS = 3000;
 
-const MULTI_WORD_CLASSES = ['Death_Knight', 'Demon_Hunter'] as const;
+/** Remembered "no usable export" answer; the memory cache treats undefined as a miss. */
+const NO_EXPORT = { noExport: true } as const;
+type CachedValidation = ValidationExport | typeof NO_EXPORT;
 
 function asNumber(value: unknown, fallback = 0): number {
 	const n = typeof value === 'number' ? value : Number(value);
@@ -82,43 +95,6 @@ function normalizeExport(fields: Record<string, unknown>): ValidationExport | nu
 	};
 }
 
-function titleCaseWords(raw: string): string {
-	return raw
-		.split('_')
-		.filter(Boolean)
-		.map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-		.join(' ');
-}
-
-/** Turn `MID1_Mage_Frost_Frostfire` into class / spec / hero labels. */
-export function formatProfileKey(
-	profileKey: string
-): Omit<ValidationSpecDisplay, keyof ValidationSpecRow> {
-	let rest = profileKey.replace(/^MID\d+_/, '');
-	let className = '';
-	for (const multi of MULTI_WORD_CLASSES) {
-		if (rest === multi || rest.startsWith(multi + '_')) {
-			className = titleCaseWords(multi);
-			rest = rest.slice(multi.length).replace(/^_/, '');
-			break;
-		}
-	}
-	if (!className) {
-		const first = rest.split('_')[0] ?? '';
-		className = titleCaseWords(first);
-		rest = rest.slice(first.length).replace(/^_/, '');
-	}
-
-	const parts = rest.split('_').filter(Boolean);
-	const specName = titleCaseWords(parts[0] ?? '');
-	const heroTalent = parts.length > 1 ? titleCaseWords(parts.slice(1).join('_')) : null;
-	const label = heroTalent
-		? `${className} ${specName} (${heroTalent})`
-		: `${className} ${specName}`;
-
-	return { profileKey, className, specName, heroTalent, label };
-}
-
 export function specsForDisplay(data: ValidationExport): ValidationSpecDisplay[] {
 	return Object.entries(data.by_spec)
 		.map(([profileKey, row]) => ({ ...formatProfileKey(profileKey), ...row }))
@@ -132,61 +108,106 @@ export function specsForDisplay(data: ValidationExport): ValidationSpecDisplay[]
 }
 
 /**
- * Fetch ValidationData.lua, preferring Cloudflare's Cache API when `platform`
- * is available (Pages/Workers). Misses fall through to GitHub raw.
+ * Load the latest shipped validation export from the addon GitHub repo.
+ * Cached for 1h in-isolate and in Cloudflare's edge Cache API. A failed or
+ * empty load is remembered too (failures only briefly), so pages that show
+ * the export do not ask GitHub or re-parse the file on every view.
+ *
+ * Concurrent calls share one load only within a request (shareInFlight). On
+ * Workers the GitHub fetch belongs to the request that started it, so another
+ * request waiting on it could hang if that visitor went away. Across requests
+ * the memory cache, failures included, stops repeat GitHub requests once the
+ * first load finishes.
  */
-async function fetchValidationLua(platform?: App.Platform): Promise<string | null> {
+export async function loadDpsValidation(platform?: App.Platform): Promise<ValidationExport | null> {
+	const memHit = memoryCacheGet<CachedValidation>(MEMORY_KEY);
+	if (memHit) return 'noExport' in memHit ? null : memHit;
+	return shareInFlight('dps-validation:load', () =>
+		loadUncached(platform).catch((error: unknown) => {
+			// The pages that show the export render without it.
+			logServerWarn('dpsValidation', 'load failed', error);
+			return null;
+		})
+	);
+}
+
+async function loadUncached(platform?: App.Platform): Promise<ValidationExport | null> {
 	const cache = platform?.caches?.default;
 	const cacheKey = new Request(CF_CACHE_KEY);
 
+	let lua: string | null = null;
+	let fromEdge = false;
 	if (cache) {
 		try {
 			const hit = await cache.match(cacheKey);
-			if (hit?.ok) return await hit.text();
+			if (hit?.ok) {
+				lua = await hit.text();
+				fromEdge = true;
+			}
 		} catch {
 			// Cache API unavailable in some local/dev contexts — continue to origin.
 		}
 	}
 
-	const res = await fetch(GITHUB_VALIDATION_URL, {
-		headers: { Accept: 'text/plain' }
-	});
-	if (!res.ok) return null;
-
-	const lua = await res.text();
-	if (!lua || !cache) return lua || null;
-
-	const cached = new Response(lua, {
-		status: 200,
-		headers: {
-			'Content-Type': 'text/plain; charset=utf-8',
-			'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}`
+	if (lua == null) {
+		try {
+			const res = await fetchWithTimeout(
+				GITHUB_VALIDATION_URL,
+				{ headers: { Accept: 'text/plain' } },
+				GITHUB_TIMEOUT_MS
+			);
+			if (!res.ok) {
+				// Free the connection; the body is not needed.
+				await res.body?.cancel().catch(() => {});
+				logServerWarn('dpsValidation', `GitHub answered ${res.status}`);
+				memoryCacheSet(MEMORY_KEY, NO_EXPORT, FAILURE_TTL_MS);
+				return null;
+			}
+			lua = await res.text();
+		} catch (error) {
+			logServerWarn('dpsValidation', 'GitHub request failed', error);
+			memoryCacheSet(MEMORY_KEY, NO_EXPORT, FAILURE_TTL_MS);
+			return null;
 		}
-	});
-	const put = cache.put(cacheKey, cached);
-	platform?.context?.waitUntil?.(put);
+	}
 
-	return lua;
-}
-
-/**
- * Load the latest shipped validation export from the addon GitHub repo.
- * Cached for 1h in-isolate and in Cloudflare's edge Cache API.
- */
-export async function loadDpsValidation(platform?: App.Platform): Promise<ValidationExport | null> {
-	const memHit = memoryCacheGet<ValidationExport>(MEMORY_KEY);
-	if (memHit) return memHit;
-
+	let parsed: ValidationExport | null = null;
 	try {
-		const lua = await fetchValidationLua(platform);
-		if (!lua) return null;
-
-		const parsed = normalizeExport(parseValidationLua(lua));
-		if (!parsed?.has_data || !parsed.overall) return null;
-
-		memoryCacheSet(MEMORY_KEY, parsed, MEMORY_TTL_MS);
-		return parsed;
-	} catch {
+		parsed = lua ? normalizeExport(parseValidationLua(lua)) : null;
+	} catch (error) {
+		logServerWarn('dpsValidation', 'could not parse ValidationData.lua', error);
+	}
+	if (!parsed) {
+		// A file that does not parse is not kept at the edge, so a fixed file is
+		// picked up within minutes rather than after the hour.
+		if (fromEdge && cache) {
+			platform?.ctx?.waitUntil?.(cache.delete(cacheKey).catch(() => false));
+		}
+		memoryCacheSet(MEMORY_KEY, NO_EXPORT, FAILURE_TTL_MS);
 		return null;
 	}
+
+	if (cache && !fromEdge) {
+		const put = cache
+			.put(
+				cacheKey,
+				new Response(lua, {
+					status: 200,
+					headers: {
+						'Content-Type': 'text/plain; charset=utf-8',
+						'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}`
+					}
+				})
+			)
+			.catch(() => {});
+		platform?.ctx?.waitUntil?.(put);
+	}
+
+	// No validation run yet: a real answer that holds until the file changes.
+	if (!parsed.has_data) {
+		memoryCacheSet(MEMORY_KEY, NO_EXPORT, MEMORY_TTL_MS);
+		return null;
+	}
+	memoryCacheSet(MEMORY_KEY, parsed, MEMORY_TTL_MS);
+	return parsed;
 }

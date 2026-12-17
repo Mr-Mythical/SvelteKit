@@ -11,11 +11,10 @@ import {
 } from '$lib/calculations/guildPlayers';
 import type { GuildKey } from '$lib/calculations/guildView';
 import { buildProfiles } from '$lib/calculations/publicProfile';
-import { statementChunks } from '$lib/db/_helpers';
-import type { CharacterKey, UserDb } from '$lib/db/characterSnapshots';
+import type { CharacterKey } from '$lib/db/characterSnapshots';
 import { knownScores, type KnownScore } from '$lib/db/playerCollection';
 import { guildPlayerCharacters, hiddenAmong } from '$lib/db/publicProfiles';
-import { getUserDb } from '$lib/db/userDb';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { supporterBadges } from './supporterBadges';
 
 type WaitUntil = (promise: Promise<unknown>) => void;
@@ -49,9 +48,10 @@ export async function loadGuildPlayers(
 	// Read together: neither waits for the other.
 	const [hidden, known] = await Promise.all([
 		hiddenAmong(keys, db),
-		Promise.all(statementChunks(keys).map((chunk) => knownScores(chunk, db)))
+		// knownScores splits a large guild into statements itself.
+		knownScores(keys, db)
 	]);
-	const scores = new Map<string, KnownScore>(known.flatMap((chunk) => [...chunk]));
+	const scores: Map<string, KnownScore> = known;
 	const profiles = buildProfiles(rows, { hidden, scores });
 	// Badges are looked up for the characters that can be shown only.
 	const supporters = await supporterBadges(

@@ -6,6 +6,7 @@
 
 import type { ArtifactMeta, GameDataSource, ItemBonusEntry } from './gameDataContract';
 import { emptyStats, type CombatStats } from './model';
+import type { PrimaryStatKind } from './usable';
 import { itemDbFetchUrl } from './versions';
 
 export type ItemStatAlloc = [mod: number, alloc: number];
@@ -98,7 +99,21 @@ export type ResolvedItem = {
 	missing: boolean;
 };
 
-const PRIMARY_MODS = new Set([3, 4, 5, 71, 72, 73, 74]);
+/**
+ * WoW item mod IDs for primary stats → which primary each one gives. Hybrid
+ * mods (71–74) count for every stat they name. A player only gets the primary
+ * their spec uses, so an item's primary is the sum of the mods that give it,
+ * never the sum of all of them (a shield carries Strength and Intellect).
+ */
+export const PRIMARY_MOD_STATS: Readonly<Record<number, readonly PrimaryStatKind[]>> = {
+	3: ['agility'],
+	4: ['strength'],
+	5: ['intellect'],
+	71: ['strength', 'agility', 'intellect'],
+	72: ['strength', 'agility'],
+	73: ['agility', 'intellect'],
+	74: ['strength', 'intellect']
+};
 const RATING_MODS: Record<number, keyof CombatStats> = {
 	32: 'crit',
 	36: 'haste',
@@ -120,18 +135,15 @@ const INV = {
 	TRINKET: 12,
 	WEAPON: 13,
 	SHIELD: 14,
+	RANGED: 15,
 	CLOAK: 16,
 	WEAPON_2H: 17,
 	ROBE: 20,
 	WEAPON_MH: 21,
 	WEAPON_OH: 22,
-	HOLDABLE: 23
+	HOLDABLE: 23,
+	RANGED_RIGHT: 26
 } as const;
-
-export function itemDbKey(itemId: number, bonusIds: number[] = []): string {
-	const sorted = [...bonusIds].filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
-	return sorted.length ? `${itemId}:${sorted.join(',')}` : String(itemId);
-}
 
 export function loadItemDbFromJson(raw: ItemDbJson): ItemDbJson {
 	if (!raw?.items || !raw.scale) {
@@ -157,15 +169,6 @@ export async function fetchItemDb(url: string = itemDbFetchUrl()): Promise<ItemD
 		throw new Error(`Failed to load item DB (${res.status}): ${url}`);
 	}
 	return loadItemDbFromJson((await res.json()) as ItemDbJson);
-}
-
-function bankRound(value: number): number {
-	// Match std::nearbyint / Python round half-to-even for socket penalty.
-	const floored = Math.floor(value);
-	const diff = value - floored;
-	if (diff > 0.5) return floored + 1;
-	if (diff < 0.5) return floored;
-	return floored % 2 === 0 ? floored : floored + 1;
 }
 
 function randomSuffixType(itemClass: number, itemSubclass: number, inv: number): number {
@@ -257,6 +260,8 @@ function crMultKey(inv: number): keyof ScaleTables['crMult'] | null {
 		case INV.WEAPON_2H:
 		case INV.WEAPON_MH:
 		case INV.WEAPON_OH:
+		case INV.RANGED:
+		case INV.RANGED_RIGHT:
 			return 'weapon';
 		case INV.ROBE:
 		case INV.HEAD:
@@ -297,20 +302,25 @@ function crMultiplier(scale: ScaleTables, inv: number, ilevel: number): number {
 	return v && v !== 0 ? v : 1;
 }
 
-function socketCost(scale: ScaleTables, ilevel: number): number {
-	if (ilevel < scale.ilevelMin || ilevel > scale.ilevelMax) return 0;
-	return scale.socketCost[ilevel - scale.ilevelMin] ?? 0;
-}
+export type ResolveItemOptions = {
+	itemLevel?: number;
+	bonusIds?: number[];
+	/**
+	 * The primary stat of the spec the item is scored for. Only the mods that
+	 * give it count. Unknown spec: the largest of the three totals.
+	 */
+	primaryStat?: PrimaryStatKind | null;
+};
 
 /** Scale one item's allocations to a target item level (SimC scaled_stat). */
 export function resolveItemStats(
 	db: ItemDbJson,
 	itemId: number,
-	opts: { itemLevel?: number; bonusIds?: number[] } = {}
+	opts: ResolveItemOptions = {}
 ): ResolvedItem {
 	const entry = db.items[String(itemId)];
 	const bonusIds = opts.bonusIds ?? [];
-	let itemLevel = opts.itemLevel ?? resolveItemLevelFromBonuses(db, bonusIds) ?? entry?.level ?? 0;
+	let itemLevel = opts.itemLevel ?? itemLevelFromBonusesOrBase(db, bonusIds, entry?.level);
 
 	if (!entry) {
 		return {
@@ -336,26 +346,27 @@ export function resolveItemStats(
 		itemLevel = clampItemLevel(db.scale, itemLevel);
 	}
 
-	let budget = budgetFor(db.scale, entry.quality, itemLevel, slotType);
+	const budget = budgetFor(db.scale, entry.quality, itemLevel, slotType);
 	const cr = crMultiplier(db.scale, entry.inv, itemLevel);
-	const sock = socketCost(db.scale, itemLevel);
 	const stats = emptyStats();
+	const primaries: Record<PrimaryStatKind, number> = { strength: 0, agility: 0, intellect: 0 };
 
 	for (const [mod, alloc] of entry.stats) {
-		// Socket mul not exported per-stat in compact DB; penalty ≈ 0 for modern gear.
-		const raw = alloc * budget * 0.0001 - bankRound(0 * sock);
-		let value = raw;
-		if (RATING_MODS[mod]) {
-			value = raw * cr;
-		}
-		const rounded = Math.round(value);
-		if (PRIMARY_MODS.has(mod)) {
-			stats.primary_stat += rounded;
-		} else {
-			const key = RATING_MODS[mod];
-			if (key) stats[key] += rounded;
+		// SimC also takes a socket penalty off each stat, but the compact DB has
+		// no per-stat socket multiplier, so that penalty is not modelled.
+		const raw = alloc * budget * 0.0001;
+		const ratingKey = RATING_MODS[mod];
+		const rounded = Math.round(ratingKey ? raw * cr : raw);
+		const primaryKinds = PRIMARY_MOD_STATS[mod];
+		if (primaryKinds) {
+			for (const kind of primaryKinds) primaries[kind] += rounded;
+		} else if (ratingKey) {
+			stats[ratingKey] += rounded;
 		}
 	}
+	stats.primary_stat = opts.primaryStat
+		? primaries[opts.primaryStat]
+		: Math.max(primaries.strength, primaries.agility, primaries.intellect);
 
 	return {
 		itemId,
@@ -371,15 +382,18 @@ export function resolveItemStats(
 }
 
 /**
- * Resolve item level from bonus IDs (Raidbots/SimC-style):
- * 1) published `bonuses` table (set-level + offsets)
- * 2) crest track bonusIndex
+ * Item level parts from bonus IDs (Raidbots/SimC-style): an absolute level
+ * from the published `bonuses` table or else the crest track bonusIndex, plus
+ * the sum of any level offsets. `level` is null when no bonus sets one.
  */
-export function resolveItemLevelFromBonuses(db: ItemDbJson, bonusIds: number[]): number | null {
+function bonusItemLevelParts(
+	db: ItemDbJson,
+	bonusIds: number[]
+): { level: number | null; offset: number } {
+	let level: number | null = null;
+	let offset = 0;
 	const table = db.bonuses;
-	if (table && bonusIds.length) {
-		let level: number | null = null;
-		let offset = 0;
+	if (table) {
 		for (const id of bonusIds) {
 			const row = table[String(id)];
 			if (!row) continue;
@@ -388,12 +402,23 @@ export function resolveItemLevelFromBonuses(db: ItemDbJson, bonusIds: number[]):
 			}
 			if (typeof row.levelOffset === 'number') offset += row.levelOffset;
 		}
-		if (level != null) return level + offset;
-		if (offset !== 0) {
-			// Offset-only bonuses need a base; fall through to crest/entry.
-		}
 	}
-	return resolveCrestItemLevel(db, bonusIds);
+	if (level == null) level = resolveCrestItemLevel(db, bonusIds);
+	return { level, offset };
+}
+
+/**
+ * Item level from bonus IDs, falling back to the item's base level. Offset-only
+ * bonuses (no absolute level) apply to that base level.
+ */
+function itemLevelFromBonusesOrBase(
+	db: ItemDbJson,
+	bonusIds: number[],
+	baseLevel: number | undefined
+): number {
+	const { level, offset } = bonusItemLevelParts(db, bonusIds);
+	if (level != null) return level + offset;
+	return baseLevel ? baseLevel + offset : 0;
 }
 
 export function resolveCrestItemLevel(db: ItemDbJson, bonusIds: number[]): number | null {
@@ -428,8 +453,4 @@ export function sumResolvedStats(pieces: ResolvedItem[], skipTrinkets = true): C
 		total.versatility += piece.stats.versatility;
 	}
 	return total;
-}
-
-export function isTrinket(equipLoc: string, inv?: number): boolean {
-	return equipLoc === 'INVTYPE_TRINKET' || inv === INV.TRINKET;
 }

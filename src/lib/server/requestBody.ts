@@ -11,35 +11,78 @@
  * `apiError('Invalid request body', 400)` consistently.
  */
 import { apiError } from './apiResponses';
+import { realmSlug } from '$lib/realm';
+import { isRegion, type Region } from '$lib/calculations/regions';
+import { MAX_TARGET_SCORE, MIN_TARGET_SCORE } from '$lib/calculations/calculatorState';
 import { canonicalRealmSlug } from './realmSlug';
 
 /**
- * Read a JSON body and run a shape validator over it. On parse failure or
- * validation failure, returns the standard 400 `{error}` response so callers
- * can do `if (parsed instanceof Response) return parsed;`.
+ * The largest JSON body accepted by default. The biggest real body (a batch
+ * of usage events) is well under this; anything larger is refused before it
+ * is parsed, since JSON.parse of a few megabytes alone would use up the
+ * request's CPU time.
+ */
+export const MAX_JSON_BODY_BYTES = 32 * 1024;
+
+/**
+ * The body as text, or null when it is larger than `maxBytes`. Reads the
+ * stream itself, so a body sent without a Content-Length is cut off too.
+ */
+export async function readBodyText(request: Request, maxBytes: number): Promise<string | null> {
+	const declared = Number(request.headers.get('content-length'));
+	if (Number.isFinite(declared) && declared > maxBytes) return null;
+	if (!request.body) return '';
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > maxBytes) {
+			await reader.cancel().catch(() => {});
+			return null;
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Read a JSON body and run a shape validator over it. A body over `maxBytes`
+ * gets a 413; a parse or validation failure gets the standard 400 `{error}`
+ * response, so callers can do `if (parsed instanceof Response) return parsed;`.
  */
 export async function parseJsonBody<T>(
 	request: Request,
 	validate: (body: unknown) => T | null,
-	options: { invalidMessage?: string } = {}
+	options: { invalidMessage?: string; maxBytes?: number } = {}
 ): Promise<T | Response> {
+	const invalid = () => apiError(options.invalidMessage ?? 'Invalid request body', 400);
 	let raw: unknown;
 	try {
-		raw = await request.json();
+		const text = await readBodyText(request, options.maxBytes ?? MAX_JSON_BODY_BYTES);
+		if (text === null) return apiError('Request body too large', 413);
+		raw = JSON.parse(text);
 	} catch {
-		return apiError(options.invalidMessage ?? 'Invalid request body', 400);
+		return invalid();
 	}
 	const validated = validate(raw);
-	if (validated === null) {
-		return apiError(options.invalidMessage ?? 'Invalid request body', 400);
-	}
+	if (validated === null) return invalid();
 	return validated;
 }
 
 export interface RecentCharacterBody {
 	characterName: string;
 	realm: string;
-	region: string;
+	/** Lowercased, and always one of the site's regions. */
+	region: Region;
 }
 
 const MAX_FIELD_LEN = 64;
@@ -54,7 +97,10 @@ export function parseRecentCharacterBody(body: unknown): RecentCharacterBody | n
 	if (!isNonEmptyString(characterName) || !isNonEmptyString(realm) || !isNonEmptyString(region)) {
 		return null;
 	}
-	return { characterName, realm, region };
+	// The region goes into a Battle.net host name, so only a known one passes.
+	const regionLc = region.trim().toLowerCase();
+	if (!isRegion(regionLc)) return null;
+	return { characterName, realm, region: regionLc };
 }
 
 export interface RecentReportBody {
@@ -104,13 +150,10 @@ export function parseCurrentStateBody(body: unknown): CurrentStateBody | null {
 export interface ScoreGoalBody {
 	characterName: string;
 	realm: string;
-	region: 'us' | 'eu' | 'kr' | 'tw';
+	region: Region;
 	targetScore: number;
 	className: string | null;
 }
-
-const GOAL_REGIONS = new Set(['us', 'eu', 'kr', 'tw']);
-export const MAX_TARGET_SCORE = 5000;
 
 /**
  * Normalizes identity fields: region lowercased, realm as its slug (a name or
@@ -119,30 +162,37 @@ export const MAX_TARGET_SCORE = 5000;
  */
 export function parseScoreGoalBody(body: unknown): ScoreGoalBody | null {
 	if (!body || typeof body !== 'object') return null;
-	const { characterName, realm, region, targetScore, className } = body as Record<string, unknown>;
-	if (!isNonEmptyString(characterName) || !isNonEmptyString(realm) || !isNonEmptyString(region)) {
+	const {
+		characterName,
+		realm: realmText,
+		region,
+		targetScore,
+		className
+	} = body as Record<string, unknown>;
+	if (
+		!isNonEmptyString(characterName) ||
+		!isNonEmptyString(realmText) ||
+		!isNonEmptyString(region)
+	) {
 		return null;
 	}
 	const regionLc = region.trim().toLowerCase();
-	if (!GOAL_REGIONS.has(regionLc)) return null;
+	if (!isRegion(regionLc)) return null;
 	if (
 		typeof targetScore !== 'number' ||
 		!Number.isInteger(targetScore) ||
-		targetScore < 1 ||
+		targetScore < MIN_TARGET_SCORE ||
 		targetScore > MAX_TARGET_SCORE
 	) {
 		return null;
 	}
 	const name = characterName.trim().toLowerCase();
-	const realmSlug = canonicalRealmSlug(
-		regionLc,
-		realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '')
-	);
-	if (!name || !realmSlug) return null;
+	const realm = canonicalRealmSlug(regionLc, realmSlug(realmText));
+	if (!name || !realm) return null;
 	return {
 		characterName: name,
-		realm: realmSlug,
-		region: regionLc as ScoreGoalBody['region'],
+		realm,
+		region: regionLc,
 		targetScore,
 		className: isNonEmptyString(className) ? className : null
 	};

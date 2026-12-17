@@ -6,6 +6,7 @@
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import { track } from '$lib/analytics/client';
 	import SupporterBadge from '../../components/supporterBadge.svelte';
+	import { PATREON_URL } from '$lib/data/addons';
 	import type { ActionData, PageData } from './$types';
 
 	interface Props {
@@ -15,8 +16,6 @@
 
 	let { data, form }: Props = $props();
 	let busy = $state(false);
-
-	const PATREON_URL = 'https://www.patreon.com/MrMythical';
 
 	// What supporters get. None of these gate a tool: every feature stays free.
 	const perks = [
@@ -40,6 +39,8 @@
 			? form.isSupporter
 			: data.isSupporter
 	);
+	/** Patreon revoked the site's access: only reconnecting helps, not checking again. */
+	const reconnect = $derived(Boolean(form && 'reconnect' in form && form.reconnect));
 	const showBadge = $derived(
 		form && 'showBadge' in form && form.showBadge !== undefined ? form.showBadge : data.showBadge
 	);
@@ -90,7 +91,15 @@
 		{#if data.outcome === 'failed'}
 			<p class="note note--error" role="alert">Connecting Patreon did not complete. Try again.</p>
 		{/if}
-		{#if form?.message}<p class="note note--error" role="alert">{form.message}</p>{/if}
+		{#if form?.message}
+			<!-- A recheck that finds no pledge is news, not a failure: it gets a plain status line.
+			     Revoked access is a failure the visitor has to fix, so it stays an error. -->
+			{#if form && 'rechecked' in form && form.rechecked && !form.isSupporter && !reconnect}
+				<p class="note" role="status">{form.message}</p>
+			{:else}
+				<p class="note note--error" role="alert">{form.message}</p>
+			{/if}
+		{/if}
 
 		{#if isSupporter && data.connected && !form?.disconnected}
 			<p class="status-line">You are a supporter. Ads are off. Thank you.</p>
@@ -110,8 +119,14 @@
 				</form>
 			</div>
 		{:else if data.connected && !form?.disconnected}
-			<p class="status-line">Patreon is connected, but there is no active pledge on it.</p>
-			<p class="note">Just pledged? Check again and ads switch off straight away.</p>
+			{#if reconnect}
+				<p class="status-line">
+					Patreon is connected, but this site can no longer read your pledge.
+				</p>
+			{:else}
+				<p class="status-line">Patreon is connected, but there is no active pledge on it.</p>
+				<p class="note">Just pledged? Check again and ads switch off straight away.</p>
+			{/if}
 		{:else if signedIn}
 			<p class="status-line">Already a patron? Connect Patreon to switch ads off.</p>
 		{:else}
@@ -147,7 +162,7 @@
 					<span class="note">Connecting Patreon is not available yet.</span>
 				{/if}
 			{:else}
-				{#if !isSupporter}
+				{#if !isSupporter && !reconnect}
 					<form method="POST" action="?/recheck" use:enhance={submitting}>
 						<button type="submit" class="btn btn-ghost" disabled={busy}>Check again</button>
 					</form>

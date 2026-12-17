@@ -4,11 +4,9 @@ import { apiOk } from '$lib/server/apiResponses';
 import { requireSession } from '$lib/server/requireSession';
 import { handleApiError } from '$lib/server/logger';
 import { parseJsonBody, parseCurrentStateBody } from '$lib/server/requestBody';
+import type { CurrentState } from '$lib/data/currentState';
 
-export interface CurrentState {
-	urlParams: string;
-	timestamp: number;
-}
+const STATE_TITLE = 'Calculator state';
 
 // GET: Fetch user's current state
 export const GET: RequestHandler = async ({ locals }) => {
@@ -28,7 +26,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 		const latestState = recentStates[0];
 
-		return apiOk({
+		return apiOk<CurrentState>({
 			urlParams: latestState.entityData.urlParams,
 			timestamp: latestState.entityData.timestamp
 		});
@@ -49,37 +47,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 		const timestamp = Date.now();
 
-		// Create a simple title based on the URL parameters
-		let title = 'Calculator State';
-		let subtitle = 'Empty state';
-
-		if (urlParams) {
-			const params = new URLSearchParams(urlParams);
-			if (params.has('char')) {
-				const char = params.get('char');
-				const realm = params.get('realm');
-				const region = params.get('region');
-				title = `${char} (${realm}-${region})`;
-				subtitle = 'Character state';
-			} else if (params.has('runs')) {
-				const runsData = params.get('runs');
-				const runCount = Math.floor((runsData?.length ?? 0) / 6);
-				title = 'Custom Runs';
-				subtitle = `${runCount} dungeons configured`;
-			} else if (params.has('score')) {
-				const score = params.get('score');
-				title = `Score Target: ${score}`;
-				subtitle = 'Score calculation mode';
-			}
-		}
-
 		await addUserRecent(
 			auth.session.user.id,
 			'current_state',
 			'current',
 			{ urlParams, timestamp },
-			title,
-			subtitle,
+			// Nothing reads a saved state's title (GET answers only the link and
+			// time), so it is a fixed label rather than one worked out from the link.
+			STATE_TITLE,
+			undefined,
 			{ timestamp, hasUrlParams: !!urlParams }
 		);
 

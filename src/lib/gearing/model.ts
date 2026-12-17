@@ -229,7 +229,7 @@ export function createNaiveSpecPredictor(model: LoadedModel, specKey: string): S
 
 		for (let i = 0; i < n0; i++) {
 			const base = i * 5;
-			let s =
+			const s =
 				bias[i]! +
 				w0[base]! * x0 +
 				w0[base + 1]! * x1 +
@@ -439,15 +439,32 @@ export function createSpecPredictor(model: LoadedModel, specKey: string): SpecPr
 }
 
 /**
- * Forward pass matching Lua Model.lua / NumPy `exported_forward`.
- * Input is the five combat ratings; spec one-hot is baked into layer-1 bias.
+ * One predictor per model and spec. Building one flattens every weight and,
+ * for the fused path, precomputes the layer-2 offsets, which costs far more
+ * than a single prediction. Predictors are synchronous and give the same answer
+ * whatever their fused-reference cache holds, so sharing them is safe.
  */
-export function predictDps(
-	model: LoadedModel,
-	stats: Partial<CombatStats> | Record<string, number>,
-	specKey: string
+const predictorCache = new WeakMap<LoadedModel, Map<string, SpecPredictor>>();
+
+/** Shared {@link createSpecPredictor} result for this model and spec. */
+export function getSpecPredictor(model: LoadedModel, specKey: string): SpecPredictor {
+	let bySpec = predictorCache.get(model);
+	if (!bySpec) {
+		bySpec = new Map();
+		predictorCache.set(model, bySpec);
+	}
+	let predict = bySpec.get(specKey);
+	if (!predict) {
+		predict = createSpecPredictor(model, specKey);
+		bySpec.set(specKey, predict);
+	}
+	return predict;
+}
+
+function predictWith(
+	predict: SpecPredictor,
+	stats: Partial<CombatStats> | Record<string, number>
 ): number {
-	const predict = createSpecPredictor(model, specKey);
 	return predict(
 		Number(stats.primary_stat ?? 0),
 		Number(stats.crit ?? 0),
@@ -457,18 +474,36 @@ export function predictDps(
 	);
 }
 
-/** ΔDPS when replacing equipped piece stats with candidate piece stats (same total base). */
+/**
+ * Forward pass matching Lua Model.lua / NumPy `exported_forward`.
+ * Input is the five combat ratings; spec one-hot is baked into layer-1 bias.
+ */
+export function predictDps(
+	model: LoadedModel,
+	stats: Partial<CombatStats> | Record<string, number>,
+	specKey: string
+): number {
+	return predictWith(getSpecPredictor(model, specKey), stats);
+}
+
+/**
+ * ΔDPS when replacing equipped piece stats with candidate piece stats (same total base).
+ * Callers that compare many pieces against the same base can pass `baseDps`
+ * to skip predicting it again.
+ */
 export function compareItemDelta(
 	model: LoadedModel,
 	baseStats: CombatStats,
 	equippedPiece: Partial<CombatStats>,
 	candidatePiece: Partial<CombatStats>,
-	specKey: string
+	specKey: string,
+	opts?: { baseDps?: number }
 ): { baseDps: number; candidateDps: number; delta: number } {
+	const predict = getSpecPredictor(model, specKey);
 	const withoutEquipped = applyDelta(baseStats, equippedPiece, -1);
 	const withCandidate = applyDelta(withoutEquipped, candidatePiece, 1);
-	const baseDps = predictDps(model, baseStats, specKey);
-	const candidateDps = predictDps(model, withCandidate, specKey);
+	const baseDps = opts?.baseDps ?? predictWith(predict, baseStats);
+	const candidateDps = predictWith(predict, withCandidate);
 	return { baseDps, candidateDps, delta: candidateDps - baseDps };
 }
 
@@ -484,14 +519,19 @@ export function applyDelta(
 	return out;
 }
 
+/** Math.round gives -0 for small negatives, which toLocaleString prints as "-0". */
+function roundNoNegativeZero(value: number): number {
+	return Math.round(value) || 0;
+}
+
 export function formatDps(value: number): string {
 	if (!Number.isFinite(value)) return '—';
-	return Math.round(value).toLocaleString('en-US');
+	return roundNoNegativeZero(value).toLocaleString('en-US');
 }
 
 export function formatDelta(value: number): string {
 	if (!Number.isFinite(value)) return '—';
-	const rounded = Math.round(value);
+	const rounded = roundNoNegativeZero(value);
 	const sign = rounded > 0 ? '+' : '';
 	return `${sign}${rounded.toLocaleString('en-US')}`;
 }

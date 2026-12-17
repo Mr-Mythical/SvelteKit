@@ -1,40 +1,41 @@
+/**
+ * Chart.js plugin that paints a rounded dark card behind the chart.
+ *
+ * Chart.js scales the context by the device pixel ratio before plugins draw,
+ * so everything here is in CSS pixels: the size comes from chart.width and
+ * chart.height, not from the canvas element, whose width and height are in
+ * device pixels (twice the size on most phones and Macs).
+ */
 export const backgroundColorPlugin = {
 	id: 'customBackgroundColor',
-	beforeDraw: (chart: {
-		canvas: HTMLCanvasElement;
-		ctx: CanvasRenderingContext2D;
-		width: number;
-		height: number;
-	}) => {
-		const { ctx, canvas } = chart;
+	beforeDraw: (chart: { ctx: CanvasRenderingContext2D; width: number; height: number }) => {
+		const { ctx, width, height } = chart;
 		const borderRadius = 20;
 		const padding = 1;
-
-		const width = canvas.width;
-		const height = canvas.height;
+		const lineWidth = 5;
+		// Half the stroke lies outside the path, so the path is inset by that
+		// much as well for all four edges to show in full.
+		const inset = padding + lineWidth / 2;
+		const right = width - inset;
+		const bottom = height - inset;
 
 		ctx.save();
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
+		ctx.clearRect(0, 0, width, height);
 
 		ctx.fillStyle = '#333333';
 		ctx.strokeStyle = '#333333';
-		ctx.lineWidth = 5;
+		ctx.lineWidth = lineWidth;
 
 		ctx.beginPath();
-		ctx.moveTo(padding + borderRadius, padding);
-		ctx.lineTo(padding + width - borderRadius, padding);
-		ctx.quadraticCurveTo(padding + width, padding, padding + width, padding + borderRadius);
-		ctx.lineTo(padding + width, padding + height - borderRadius);
-		ctx.quadraticCurveTo(
-			padding + width,
-			padding + height,
-			padding + width - borderRadius,
-			padding + height
-		);
-		ctx.lineTo(padding + borderRadius, padding + height);
-		ctx.quadraticCurveTo(padding, padding + height, padding, padding + height - borderRadius);
-		ctx.lineTo(padding, padding + borderRadius);
-		ctx.quadraticCurveTo(padding, padding, padding + borderRadius, padding);
+		ctx.moveTo(inset + borderRadius, inset);
+		ctx.lineTo(right - borderRadius, inset);
+		ctx.quadraticCurveTo(right, inset, right, inset + borderRadius);
+		ctx.lineTo(right, bottom - borderRadius);
+		ctx.quadraticCurveTo(right, bottom, right - borderRadius, bottom);
+		ctx.lineTo(inset + borderRadius, bottom);
+		ctx.quadraticCurveTo(inset, bottom, inset, bottom - borderRadius);
+		ctx.lineTo(inset, inset + borderRadius);
+		ctx.quadraticCurveTo(inset, inset, inset + borderRadius, inset);
 		ctx.closePath();
 
 		ctx.fill();

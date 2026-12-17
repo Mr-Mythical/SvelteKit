@@ -5,11 +5,10 @@ const store = vi.hoisted(() => ({
 	readLeaderboard: vi.fn(),
 	rebuildLeaderboard: vi.fn()
 }));
-const connections = vi.hoisted(() => ({ opened: 0 }));
+// In a request getUserDb() always returns that request's one client.
+const client = vi.hoisted(() => ({ client: 'request' }));
 vi.mock('$lib/db/gradientLeaderboard', () => store);
-vi.mock('$lib/db/userDb', () => ({
-	getUserDb: () => ({ connection: ++connections.opened })
-}));
+vi.mock('$lib/db/userDb', () => ({ getUserDb: () => client }));
 vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));
 
 import { gradientBar, gradientScore } from '$lib/calculations/gradient';
@@ -79,9 +78,12 @@ describe('loadGradientLeaderboard', () => {
 		store.leaderboardStamp.mockResolvedValueOnce(null).mockResolvedValueOnce(fresh());
 		const board = await load();
 		expect(store.rebuildLeaderboard).toHaveBeenCalledTimes(1);
-		// Its own connection, so the read does not wait for the build.
-		expect(store.rebuildLeaderboard.mock.calls[0][1]).not.toBe(
-			store.readLeaderboard.mock.calls[0][0]
+		// The request's client, whose two connections let the build and the
+		// read run side by side; this first view reads only once it is built.
+		expect(store.rebuildLeaderboard.mock.calls[0][1]).toBe(client);
+		expect(store.readLeaderboard.mock.calls[0][0]).toBe(client);
+		expect(store.rebuildLeaderboard.mock.invocationCallOrder[0]).toBeLessThan(
+			store.readLeaderboard.mock.invocationCallOrder[0]
 		);
 		expect(board?.entries).toHaveLength(3);
 	});

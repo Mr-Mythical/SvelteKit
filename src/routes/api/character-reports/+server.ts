@@ -1,19 +1,19 @@
 import type { RequestHandler } from './$types';
 import { apiOk } from '$lib/server/apiResponses';
-import { getUserRecents, type CharacterRecentData } from '$lib/db/userRecents.js';
 import { getMyWowRoster } from '$lib/data/myWowRoster';
 import { requireSession } from '$lib/server/requireSession';
 import { executeWclQuery, WclQueryError } from '$lib/server/wclGraphQL';
 import { logServerError, logServerWarn, handleApiError } from '$lib/server/logger';
-import { memoryCacheGetOrSet } from '$lib/server/memoryCache';
+import { memoryCacheGet, memoryCacheSet } from '$lib/server/memoryCache';
+import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
-// Returns a flat list of recent WarcraftLogs reports aggregated across the
-// signed-in user's characters, plus a deduplicated list of the
-// guilds those reports belong to so the UI can offer a guild filter.
+// Returns the most recent Warcraft Logs reports of the guilds the signed-in
+// user's characters are in, plus a deduplicated list of those guilds so the
+// UI can offer a guild filter.
 //
-// Characters are sourced from the user's Battle.net roster when the account
-// is linked and `wow.profile` scope was granted, with the user's recent
-// manually-imported characters as a fallback / supplement.
+// The guilds come only from the user's Battle.net roster (characters of
+// max level that are in a guild); without a linked account with the
+// `wow.profile` scope the list is empty.
 
 type WarcraftLogsReport = {
 	code: string;
@@ -30,11 +30,6 @@ type CharacterReport = {
 	timestamp: number;
 	guild: { name: string } | null;
 	owner: { name: string };
-	sourceCharacter: {
-		name: string;
-		realm: string;
-		region: string;
-	};
 };
 
 type CharacterReportsResponse = {
@@ -44,41 +39,12 @@ type CharacterReportsResponse = {
 
 const MAX_PERSONAL_GUILD_REPORTS_SHOWN = 6;
 const MAX_GUILD_FILTERS_SHOWN = 8;
-const MIN_CHARACTER_LEVEL = 90;
-const MAX_CHARACTERS_QUERIED = 15;
+const MIN_CHARACTER_LEVEL = MAX_CHARACTER_LEVEL;
 const MAX_GUILDS_QUERIED = 10;
-
-function characterKey(region: string, realm: string, name: string): string {
-	return `${region.toLowerCase()}-${realm.toLowerCase()}-${name.toLowerCase()}`;
-}
 
 function guildKey(region: string, realm: string, name: string): string {
 	return `${region.toLowerCase()}-${realm.toLowerCase()}-${name.toLowerCase()}`;
 }
-
-const CHARACTER_REPORT_QUERY = /* GraphQL */ `
-	query CharacterReports($name: String!, $server: String!, $region: String!) {
-		characterData {
-			character(name: $name, serverSlug: $server, serverRegion: $region) {
-				recentReports(limit: 5) {
-					data {
-						code
-						title
-						startTime
-						endTime
-						guild {
-							id
-							name
-						}
-						owner {
-							name
-						}
-					}
-				}
-			}
-		}
-	}
-`;
 
 const GUILD_RECENT_REPORTS_QUERY = /* GraphQL */ `
 	query GuildRecentReports($name: String!, $server: String!, $region: String!) {
@@ -102,34 +68,17 @@ const GUILD_RECENT_REPORTS_QUERY = /* GraphQL */ `
 	}
 `;
 
-async function fetchReportsForCharacter(character: {
-	characterName: string;
-	realm: string;
-	region: string;
-}): Promise<WarcraftLogsReport[]> {
-	try {
-		const data = await executeWclQuery<{
-			characterData?: {
-				character?: { recentReports?: { data?: WarcraftLogsReport[] } } | null;
-			};
-		}>(CHARACTER_REPORT_QUERY, {
-			name: character.characterName,
-			server: character.realm,
-			region: character.region.toUpperCase()
-		});
-
-		return data.characterData?.character?.recentReports?.data ?? [];
-	} catch (error) {
-		logWclFailure('character', character, error);
-		return [];
-	}
-}
-
+/**
+ * A guild's recent reports. `ok` is false when Warcraft Logs could not be
+ * reached or answered with an HTTP error (an outage or a rate limit), so the
+ * empty list is not an answer worth keeping. A GraphQL error is an answer:
+ * Warcraft Logs does not know the guild, which will not change in minutes.
+ */
 async function fetchReportsForGuild(guild: {
 	name: string;
 	realm: string;
 	region: string;
-}): Promise<WarcraftLogsReport[]> {
+}): Promise<{ reports: WarcraftLogsReport[]; ok: boolean }> {
 	try {
 		const data = await executeWclQuery<{
 			reportData?: { reports?: { data?: WarcraftLogsReport[] } };
@@ -139,111 +88,104 @@ async function fetchReportsForGuild(guild: {
 			region: guild.region.toUpperCase()
 		});
 
-		return data.reportData?.reports?.data ?? [];
+		return { reports: data.reportData?.reports?.data ?? [], ok: true };
 	} catch (error) {
-		logWclFailure('guild', guild, error);
-		return [];
-	}
-}
-
-function logWclFailure(kind: 'character' | 'guild', target: unknown, error: unknown): void {
-	if (error instanceof WclQueryError && error.kind === 'graphql') {
-		logServerWarn('api/character-reports', `WCL GraphQL errors for ${kind}`, {
-			target,
-			detail: error.detail
+		if (error instanceof WclQueryError && error.kind === 'graphql') {
+			logServerWarn('api/character-reports', 'WCL GraphQL errors for guild', {
+				target: guild,
+				detail: error.detail
+			});
+			return { reports: [], ok: true };
+		}
+		logServerError('api/character-reports', 'WCL fetch failed for guild', {
+			target: guild,
+			error
 		});
-		return;
+		return { reports: [], ok: false };
 	}
-	logServerError('api/character-reports', `WCL fetch failed for ${kind}`, { target, error });
 }
 
+/** How long a full answer is kept in the isolate. */
 const CHARACTER_REPORTS_TTL_MS = 5 * 60 * 1000;
-const CHARACTER_REPORTS_BROWSER_TTL_S = 180;
+/**
+ * How long an answer with a failed part (the roster or a guild's reports) is
+ * kept: long enough that a burst of mounts during an outage does not hammer
+ * Warcraft Logs, short enough that the list fills in soon after it recovers.
+ */
+const INCOMPLETE_TTL_MS = 30 * 1000;
+
+interface BuiltReports {
+	payload: CharacterReportsResponse;
+	/** False when the roster or any guild's reports could not be read. */
+	complete: boolean;
+}
 
 export const GET: RequestHandler = async ({ locals, setHeaders }) => {
 	const auth = await requireSession(locals);
 	if ('response' in auth) return auth.response;
 	const userId = auth.session.user.id;
+	const cacheKey = `character-reports:${userId}`;
+
+	// The browser must not keep its own copy: its cache is keyed by URL alone,
+	// so after a sign-out and sign-in as another account in the same browser
+	// it would show the previous account's guild reports. The per-user cache
+	// in the isolate makes repeat requests cheap instead.
+	const cached = memoryCacheGet<BuiltReports>(cacheKey);
+	if (cached) {
+		setHeaders({ 'cache-control': cached.complete ? 'private, no-cache' : 'no-store' });
+		return apiOk(cached.payload);
+	}
 
 	try {
-		const payload = await memoryCacheGetOrSet(
-			`character-reports:${userId}`,
-			CHARACTER_REPORTS_TTL_MS,
-			() => buildCharacterReports(userId)
-		);
-		// Browser cache as well so back/forward navigation and component
-		// remounts within a few minutes don't re-hit the worker at all.
-		setHeaders({
-			'cache-control': `private, max-age=${CHARACTER_REPORTS_BROWSER_TTL_S}`
-		});
-		return apiOk(payload);
+		const built = await buildCharacterReports(userId);
+		memoryCacheSet(cacheKey, built, built.complete ? CHARACTER_REPORTS_TTL_MS : INCOMPLETE_TTL_MS);
+		setHeaders({ 'cache-control': built.complete ? 'private, no-cache' : 'no-store' });
+		return apiOk(built.payload);
 	} catch (error) {
 		return handleApiError('api/character-reports', error);
 	}
 };
 
-async function buildCharacterReports(userId: string): Promise<CharacterReportsResponse> {
-	// Only fetch guild logs for all unique guilds that user's high-level characters are in
-	let bnetCharacters: Array<{
-		characterName: string;
-		realm: string;
-		region: string;
-		guild?: string;
-	}> = [];
+async function buildCharacterReports(userId: string): Promise<BuiltReports> {
+	// One query per guild that the user's high-level characters are in.
+	const guildTargets = new Map<string, { name: string; realm: string; region: string }>();
+	let complete = true;
 	try {
-		const roster = await getMyWowRoster(userId);
+		// Only levels and guilds are used here, so skip the score lookups: they
+		// would spend Battle.net subrequests and CPU on data this route drops.
+		const roster = await getMyWowRoster(userId, { scores: false });
 		for (const character of roster.characters) {
-			if (character.level >= MIN_CHARACTER_LEVEL && character.guildName) {
-				bnetCharacters.push({
-					characterName: character.characterName,
-					realm: character.guildRealm ?? character.realm,
-					region: character.guildRegion ?? character.region,
-					guild: character.guildName
-				});
+			if (character.level < MIN_CHARACTER_LEVEL || !character.guildName) continue;
+			const realm = character.guildRealm ?? character.realm;
+			const region = character.guildRegion ?? character.region;
+			// Dedupe guilds by region+realm+guild name.
+			const key = guildKey(region, realm, character.guildName);
+			if (!guildTargets.has(key)) {
+				guildTargets.set(key, { name: character.guildName, realm, region });
 			}
 		}
 	} catch (error) {
+		// Answer with nothing for now, but do not keep "no guilds" for long.
+		complete = false;
 		logServerError('api/character-reports', 'battlenet roster fetch failed', error);
 	}
 
-	// Dedupe guilds by region+realm+guild name
-	const guildTargets = new Map<string, { name: string; realm: string; region: string }>();
-	for (const character of bnetCharacters) {
-		if (!character.guild) continue;
-		const key = guildKey(character.region, character.realm, character.guild);
-		if (!guildTargets.has(key)) {
-			guildTargets.set(key, {
-				name: character.guild,
-				realm: character.realm,
-				region: character.region
-			});
-		}
-	}
-
 	if (guildTargets.size === 0) {
-		return { reports: [], guilds: [] };
+		return { payload: { reports: [], guilds: [] }, complete };
 	}
 
 	const guildReports = await Promise.all(
 		Array.from(guildTargets.values())
 			.slice(0, MAX_GUILDS_QUERIED)
 			.map(async (guild) => {
-				const reports = await fetchReportsForGuild({
-					name: guild.name,
-					realm: guild.realm,
-					region: guild.region
-				});
+				const { reports, ok } = await fetchReportsForGuild(guild);
+				if (!ok) complete = false;
 				return reports.map<CharacterReport>((report) => ({
 					code: report.code,
 					title: report.title || 'Untitled report',
 					timestamp: report.startTime ?? 0,
 					guild: report.guild?.name ? { name: report.guild.name } : { name: guild.name },
-					owner: { name: report.owner?.name || 'Unknown' },
-					sourceCharacter: {
-						name: '',
-						realm: guild.realm,
-						region: guild.region
-					}
+					owner: { name: report.owner?.name || 'Unknown' }
 				}));
 			})
 	);
@@ -272,5 +214,5 @@ async function buildCharacterReports(userId: string): Promise<CharacterReportsRe
 		.sort((a, b) => b.count - a.count)
 		.slice(0, MAX_GUILD_FILTERS_SHOWN);
 
-	return { reports, guilds };
+	return { payload: { reports, guilds }, complete };
 }

@@ -1,19 +1,23 @@
-﻿<script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
+<script lang="ts">
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { replaceState } from '$app/navigation';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
 	import WowheadScripts from '../../components/wowheadScripts.svelte';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
 	import ItemLink from '../../components/gearing/itemLink.svelte';
+	import SeasonUpgradeList from '../../components/gearing/seasonUpgradeList.svelte';
 	import ItemIcon from '../../components/gearing/itemIcon.svelte';
 	import RealmCombobox from '../../components/combobox/realmCombobox.svelte';
-	import BnetCharacterPicker from '../../components/gearing/bnetCharacterPicker.svelte';
+	import BnetCharacterPicker, {
+		type GearingRosterPick
+	} from '../../components/gearing/bnetCharacterPicker.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Select from '$lib/components/ui/select';
-	import * as Tabs from '$lib/components/ui/tabs';
 	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import {
 		disposeLoadoutWorker,
@@ -45,9 +49,17 @@
 	import { loadGearingGameData } from '$lib/gearing/loadGameData';
 	import { buildSeasonItemSourceIndex } from '$lib/gearing/inspect';
 	import { emptyCharacterState, type CharacterState, type GearPiece } from '$lib/gearing/types';
-	import { refreshWowheadLinks } from '$lib/gearing/wowhead';
+	import { scheduleWowheadRefresh } from '$lib/gearing/wowheadRefresh';
+	import {
+		farmEmptyMessage,
+		gearingCharacterUrl,
+		farmRankOutcome,
+		searchNoUpgradeMessage,
+		seasonLootName
+	} from '$lib/gearing/gearingPage';
 	import { configureWowheadTooltips } from '$lib/ui/wowheadTooltips';
 	import { logClientError } from '$lib/clientLog';
+	import { isRegion } from '$lib/calculations/regions';
 	import {
 		estimateSeasonComboCount,
 		filterSeasonPiecesByDeselection,
@@ -71,8 +83,11 @@
 		{ value: 'tw', label: 'TW' }
 	];
 
-	let model = $state<LoadedModel | null>(null);
-	let itemDb = $state<ItemDbJson | null>(null);
+	// Raw state: loadGearingGameData shares one game-data object for the whole page
+	// session, so it is read-only here, and deep proxies of the large artifacts are
+	// needless work.
+	let model = $state.raw<LoadedModel | null>(null);
+	let itemDb = $state.raw<ItemDbJson | null>(null);
 	let seasonLoot = $state<SeasonLootJson | null>(null);
 	let loadError = $state<string | null>(null);
 	let loading = $state(true);
@@ -127,8 +142,36 @@
 	let seasonFarmRankGroups = $state<RankedSeasonSlotGroup[]>([]);
 	let seasonLootLoading = $state(false);
 	let seasonLootError = $state<string | null>(null);
+	/** The farm re-rank's own failure, so a later successful toggle can clear it. */
+	let seasonFarmError = $state<string | null>(null);
 	let seasonSearchError = $state<string | null>(null);
 	let seasonLootEpoch = 0;
+	/**
+	 * What the farm ranking needs from the last scoring pass. Deselecting an
+	 * icon only re-ranks the farm list from this, not the whole season.
+	 */
+	let seasonFarmInputs = $state.raw<{
+		model: LoadedModel | null;
+		state: CharacterState;
+		pieces: GearPiece[];
+		bisBySlot: Map<number, GearPiece | null> | null;
+		itemDb: ItemDbJson;
+	} | null>(null);
+	let seasonFarmEpoch = 0;
+	/** The farm list is being re-ranked after a selection change. */
+	let seasonFarmRanking = $state(false);
+	/**
+	 * Bumped by anything that changes what a running search was asked
+	 * (character, spec, track, rank, instance, selection), so its late result
+	 * is dropped instead of shown under the new settings.
+	 */
+	let seasonSearchEpoch = 0;
+	/** Farm rows showing every upgrade, not only the first few. */
+	const expandedFarmBosses = new SvelteSet<string>();
+	/** Read by the always-present live region, so screen readers hear changes. */
+	let liveMessage = $state('');
+	/** The season's name, e.g. "Midnight Season 2": from the loot file once it loads, and in the server HTML. */
+	const seasonName = $derived(seasonLootName(seasonLoot?.season));
 
 	const classSpecs = $derived(
 		model && loadedCharacter?.characterClass
@@ -159,6 +202,7 @@
 	const seasonBrowseInstances = $derived.by(() => {
 		const pieces = seasonProfileLoot?.pieces ?? [];
 		if (!pieces.length) return [];
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value the $derived rebuilds
 		const counts = new Map<
 			string,
 			{ instanceName: string; instanceKind: string; itemCount: number }
@@ -190,6 +234,7 @@
 		});
 	});
 	const seasonBisBySlot = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value the $derived rebuilds
 		const map = new Map<number, GearPiece | null>();
 		if (!seasonResult) return map;
 		for (const row of seasonResult.slotRows) {
@@ -202,12 +247,12 @@
 	const seasonFarmPriorityRanks = $derived(seasonInstanceRanks.filter((r) => r.priority != null));
 	const FARM_UPGRADE_ICON_CAP = 6;
 	const FARM_SORT_OPTIONS: { value: FarmSortKey; label: string }[] = [
-		{ value: 'ev', label: 'Expected Value' },
+		{ value: 'ev', label: 'Expected value' },
 		{ value: 'best', label: 'Best upgrade' },
 		{ value: 'name', label: 'Boss name' }
 	];
 	const farmSortLabel = $derived(
-		FARM_SORT_OPTIONS.find((o) => o.value === farmSortKey)?.label ?? 'Expected Value'
+		FARM_SORT_OPTIONS.find((o) => o.value === farmSortKey)?.label ?? 'Expected value'
 	);
 
 	function compareFarmBosses(
@@ -248,6 +293,7 @@
 
 	const seasonFarmGroupedRanks = $derived.by((): FarmInstanceGroup[] | null => {
 		if (!farmGroupByInstance) return null;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value the $derived rebuilds
 		const map = new Map<string, FarmInstanceGroup>();
 		for (const boss of seasonFarmPriorityRanks) {
 			const key = `${boss.instanceKind}\0${boss.instanceName}`;
@@ -263,6 +309,7 @@
 				map.set(key, group);
 			}
 			group.bosses.push(boss);
+			// The best boss's EV, not the instance's: shown as "Top boss EV".
 			if (boss.expectedValueDps > group.groupEv) group.groupEv = boss.expectedValueDps;
 			if (boss.bestDps > group.groupBest) group.groupBest = boss.bestDps;
 		}
@@ -293,6 +340,30 @@
 	const seasonSelectedCount = $derived.by(() => {
 		return filterSeasonPiecesByDeselection(seasonBrowsePieces, seasonDeselectedIds).length;
 	});
+	/** Equipped gear with slots, which season loot can be scored against. */
+	const equippedGearReadable = $derived(character.equipped.some((p) => p.slotId != null));
+	/** Upgrades the farm list leaves out because they are deselected. */
+	const seasonDeselectedUpgradeCount = $derived(
+		seasonRankedGroups.reduce(
+			(n, g) =>
+				n +
+				g.pieces.filter(
+					(p) => (p.estimateDelta ?? 0) > 0 && seasonDeselectedIds.has(p.piece.itemId)
+				).length,
+			0
+		)
+	);
+	const farmEmptyText = $derived(
+		farmEmptyMessage({
+			scoreError: Boolean(seasonLootError || seasonFarmError),
+			scoring: seasonLootLoading || seasonFarmRanking,
+			gearReadable: equippedGearReadable,
+			itemCount: seasonBrowsePieces.length,
+			selectedCount: seasonSelectedCount,
+			deselectedUpgrades: seasonDeselectedUpgradeCount,
+			hasEstimates: seasonHasEstimates
+		})
+	);
 	const seasonComboEstimate = $derived.by(() => {
 		const pieces = seasonProfileLoot?.pieces ?? [];
 		if (!pieces.length || !specKey) return 0;
@@ -334,7 +405,15 @@
 			: 0
 	);
 
-	/** Resolve + score season loot off the Armory paint path. */
+	/** Plain words for a scoring failure; the detail goes to the error log. */
+	const SEASON_SCORE_ERROR =
+		'Could not score season loot for this spec. Refresh the page to try again.';
+
+	/**
+	 * Resolve + score season loot off the Armory paint path. The selection is
+	 * not read here: toggling an icon only re-ranks the farm list (below), so
+	 * it neither reruns this heavy pass nor dims the grid.
+	 */
 	$effect(() => {
 		const db = itemDb;
 		const loot = seasonLoot;
@@ -342,7 +421,6 @@
 		const track = seasonTrack;
 		const rank = Number(seasonRank) || 6;
 		const inst = seasonBrowseInstance.trim();
-		const deselected = seasonDeselectedIds;
 		const char = character;
 		const stats = baseStats;
 		const m = model;
@@ -353,7 +431,7 @@
 		if (!db || !loot || !profile || !hasCharacter) {
 			seasonProfileLoot = null;
 			seasonRankedGroups = [];
-			seasonFarmRankGroups = [];
+			seasonFarmInputs = null;
 			seasonLootLoading = false;
 			seasonLootError = null;
 			return;
@@ -387,22 +465,26 @@
 						stats: { ...stats }
 					};
 					const ready = char.equipped.some((p) => p.slotId != null);
-					const farmPieces = filterSeasonPiecesByDeselection(browsePieces, deselected);
+					const scoringModel = ready ? m : null;
 
-					seasonRankedGroups = rankSeasonSlotGroups(ready ? m : null, scoringState, browsePieces, {
+					seasonRankedGroups = rankSeasonSlotGroups(scoringModel, scoringState, browsePieces, {
 						bisBySlot,
 						itemDb: db
 					});
-					seasonFarmRankGroups = rankSeasonSlotGroups(ready ? m : null, scoringState, farmPieces, {
+					seasonFarmInputs = {
+						model: scoringModel,
+						state: scoringState,
+						pieces: browsePieces,
 						bisBySlot,
 						itemDb: db
-					});
+					};
 				} catch (err) {
 					if (epoch !== seasonLootEpoch) return;
-					seasonLootError = err instanceof Error ? err.message : 'Failed to score season loot.';
+					logClientError('gearing', 'season loot scoring failed', err);
+					seasonLootError = SEASON_SCORE_ERROR;
 					seasonProfileLoot = null;
 					seasonRankedGroups = [];
-					seasonFarmRankGroups = [];
+					seasonFarmInputs = null;
 				} finally {
 					if (epoch === seasonLootEpoch) seasonLootLoading = false;
 				}
@@ -412,6 +494,51 @@
 		return () => {
 			window.clearTimeout(timer);
 		};
+	});
+
+	/** Ranks the selected pieces for the farm list; reruns on every selection change. */
+	$effect(() => {
+		const inputs = seasonFarmInputs;
+		const deselected = seasonDeselectedIds;
+		const epoch = ++seasonFarmEpoch;
+		if (!inputs) {
+			seasonFarmRankGroups = [];
+			seasonFarmRanking = false;
+			seasonFarmError = null;
+			return;
+		}
+		seasonFarmRanking = true;
+		// Deferred so the toggle that caused it paints first.
+		const timer = window.setTimeout(() => {
+			if (epoch !== seasonFarmEpoch) return;
+			const outcome = farmRankOutcome(
+				() =>
+					rankSeasonSlotGroups(
+						inputs.model,
+						inputs.state,
+						filterSeasonPiecesByDeselection(inputs.pieces, deselected),
+						{ bisBySlot: inputs.bisBySlot, itemDb: inputs.itemDb }
+					),
+				SEASON_SCORE_ERROR
+			);
+			if (outcome.error) logClientError('gearing', 'farm ranking failed', outcome.failure);
+			seasonFarmRankGroups = outcome.groups;
+			seasonFarmError = outcome.error;
+			seasonFarmRanking = false;
+		}, 0);
+		return () => window.clearTimeout(timer);
+	});
+
+	/** Tell screen readers when season estimates start and finish updating. */
+	$effect(() => {
+		if (!loadedCharacter) return;
+		const busy = seasonLootLoading;
+		untrack(() => {
+			if (busy) liveMessage = 'Updating season loot estimates…';
+			else if (liveMessage === 'Updating season loot estimates…') {
+				liveMessage = seasonLootError ?? 'Season loot estimates updated.';
+			}
+		});
 	});
 
 	onMount(async () => {
@@ -442,6 +569,8 @@
 				if (defRank) seasonRank = defRank;
 			}
 
+			// The loader leaves a missing season catalogue out of its warnings: it has
+			// its own notice below the character.
 			catalogWarnings = loaded.warnings;
 
 			// Links from character pages: /gearing?region=eu&realm=tarren-mill&name=thrall
@@ -449,7 +578,7 @@
 			const qRegion = params.get('region')?.toLowerCase();
 			const qRealm = params.get('realm');
 			const qName = params.get('name');
-			if (qRegion && ['us', 'eu', 'kr', 'tw'].includes(qRegion) && qRealm && qName) {
+			if (qRegion && isRegion(qRegion) && qRealm && qName) {
 				armoryRegion = qRegion;
 				armoryRealm = qRealm;
 				armoryName = qName;
@@ -460,7 +589,8 @@
 			void ensureLoadoutWorkerModel(loaded.model);
 		} catch (err) {
 			logClientError('gearing', 'failed to load gearing data', err);
-			loadError = err instanceof Error ? err.message : 'Failed to load gearing data';
+			// The detail is in the error log; the visitor gets plain words and a next step.
+			loadError = 'Could not load the gearing data. Refresh the page to try again.';
 		} finally {
 			loading = false;
 		}
@@ -475,14 +605,14 @@
 		void seasonResult;
 		void equippedList;
 		void seasonRankedGroups;
-		if (typeof window === 'undefined') return;
-		const id = window.setTimeout(() => refreshWowheadLinks(), 50);
-		return () => window.clearTimeout(id);
+		// Shared with the pass the item icons ask for as they mount.
+		scheduleWowheadRefresh(50);
 	});
 
 	$effect(() => {
 		const ids = new Set((seasonProfileLoot?.pieces ?? []).map((p) => p.itemId));
 		let changed = false;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale, never mutated once assigned
 		const next = new Set<number>();
 		for (const id of seasonDeselectedIds) {
 			if (ids.has(id)) next.add(id);
@@ -499,6 +629,7 @@
 		const duplicates = collectEquippedDuplicateItemIds(pieces, equipped, specKey || undefined);
 		if (!duplicates.size) return;
 		let changed = false;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale, never mutated once assigned
 		const next = new Set(seasonDeselectedIds);
 		for (const id of duplicates) {
 			if (!next.has(id)) {
@@ -508,7 +639,7 @@
 		}
 		if (changed) {
 			seasonDeselectedIds = next;
-			seasonResult = null;
+			untrack(() => invalidateSeasonSearch());
 		}
 	});
 
@@ -522,25 +653,25 @@
 
 	function setSeasonItemSelected(itemId: number, selected: boolean) {
 		if (selected && seasonEquippedDuplicates.has(itemId)) return;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale, never mutated once assigned
 		const next = new Set(seasonDeselectedIds);
 		if (selected) next.delete(itemId);
 		else next.add(itemId);
 		seasonDeselectedIds = next;
-		seasonResult = null;
+		invalidateSeasonSearch();
 	}
 
+	/** Only the items the instance filter shows; others keep their selection. */
 	function selectAllSeasonItems() {
-		const next = new Set(seasonEquippedDuplicates);
-		seasonDeselectedIds = next;
-		seasonResult = null;
+		setSeasonSlotSelected(seasonBrowsePieces, true);
 	}
 
 	function deselectAllSeasonItems() {
-		seasonDeselectedIds = new Set((seasonProfileLoot?.pieces ?? []).map((p) => p.itemId));
-		seasonResult = null;
+		setSeasonSlotSelected(seasonBrowsePieces, false);
 	}
 
 	function setSeasonSlotSelected(pieces: GearPiece[], selected: boolean) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale, never mutated once assigned
 		const next = new Set(seasonDeselectedIds);
 		for (const piece of pieces) {
 			if (selected) {
@@ -549,7 +680,27 @@
 			} else next.add(piece.itemId);
 		}
 		seasonDeselectedIds = next;
+		invalidateSeasonSearch();
+	}
+
+	/**
+	 * Drops the current result and stops a running search, whose answer
+	 * would be for the old settings. Call on any change to what it searches.
+	 */
+	function invalidateSeasonSearch() {
+		seasonSearchEpoch += 1;
 		seasonResult = null;
+		stopSeasonSearch();
+	}
+
+	function farmBossKey(boss: SeasonBossFarmRank): string {
+		return `${boss.instanceKind}:${boss.instanceName}:${boss.encounterName}`;
+	}
+
+	function toggleFarmBossExpanded(boss: SeasonBossFarmRank) {
+		const key = farmBossKey(boss);
+		if (expandedFarmBosses.has(key)) expandedFarmBosses.delete(key);
+		else expandedFarmBosses.add(key);
 	}
 
 	function formatComboEstimate(n: number): string {
@@ -567,26 +718,39 @@
 			baseStats = nextStats;
 		}
 		character = { ...character, profileKey: value, stats: { ...nextStats } };
+		invalidateSeasonSearch();
+	}
+
+	/** Forget the last character, so nothing of it leaks into the next one. */
+	function resetLoadedCharacter() {
+		character = emptyCharacterState();
+		baseStats = emptyStats();
+		specKey = '';
+		equippedResolved = [];
+		loadedCharacter = null;
 		seasonResult = null;
 	}
 
 	async function loadArmory() {
 		if (!model || !itemDb) return;
+		// The character as asked for, for the address bar once it has loaded.
+		const asked = { region: armoryRegion, realm: armoryRealm, name: armoryName };
 		armoryError = null;
 		armoryLoading = true;
+		invalidateSeasonSearch();
+		liveMessage = 'Loading character…';
 		try {
-			const armoryChar = await fetchArmoryCharacter({
-				name: armoryName,
-				realm: armoryRealm,
-				region: armoryRegion
-			});
+			const armoryChar = await fetchArmoryCharacter(asked);
 			// Paint identity immediately; gear resolve + season scoring follow.
 			loadedCharacter = armoryChar;
 			armoryWarnings = armoryChar.notes ?? [];
 			seasonProfileLoot = null;
 			seasonRankedGroups = [];
+			// Nothing of the last character is ranked while this one scores.
+			seasonFarmInputs = null;
 			seasonFarmRankGroups = [];
 			seasonLootLoading = Boolean(seasonLoot && itemDb);
+			expandedFarmBosses.clear();
 			await tick();
 
 			const result = resolveArmoryEquipment(itemDb, armoryChar, model.specKeys);
@@ -604,13 +768,12 @@
 					? result.matchedSpecKey
 					: (classList[0]?.profileKey ?? '');
 			specKey = nextSpec;
+			// Built from empty, so nothing of the previous character carries over.
 			let nextChar: CharacterState = {
-				...character,
-				profileKey: nextSpec,
-				equipped: equippedPieces,
-				bags: [],
-				vault: []
+				...emptyCharacterState(nextSpec),
+				equipped: equippedPieces
 			};
+			baseStats = emptyStats();
 			// Prefer live Battle.net statistics; else summed equipped ratings.
 			if (hasCombatStats(result.stats)) {
 				baseStats = result.stats;
@@ -620,23 +783,23 @@
 				nextChar = { ...nextChar, stats: { ...baseStats } };
 			}
 			character = nextChar;
-			seasonResult = null;
+			invalidateSeasonSearch();
+			liveMessage = `Loaded ${result.character.name}.`;
+			// A reload or a shared link brings back this character.
+			replaceState(gearingCharacterUrl(new URL(window.location.href), asked), {});
 			await tick();
 		} catch (err) {
 			armoryError = err instanceof Error ? err.message : 'Armory load failed';
 			armoryWarnings = [];
-			loadedCharacter = null;
+			resetLoadedCharacter();
+			liveMessage = armoryError;
 		} finally {
 			armoryLoading = false;
 		}
 	}
 
 	/** Pick from Battle.net roster → fill Armory fields and load. */
-	function loadCharacterFromAccount(char: {
-		characterName: string;
-		region: string;
-		realm: string;
-	}) {
+	function loadCharacterFromAccount(char: GearingRosterPick) {
 		armoryRegion = char.region.toLowerCase();
 		armoryRealm = char.realm;
 		armoryName = char.characterName;
@@ -646,6 +809,9 @@
 	async function runSeasonSearch() {
 		if (!model || !itemDb || !seasonLoot || !specKey) return;
 		const control = new LoadoutSearchControl();
+		const epoch = ++seasonSearchEpoch;
+		/** False once anything the search was asked about has changed. */
+		const current = () => epoch === seasonSearchEpoch && seasonSearchControl === control;
 		seasonSearchControl = control;
 		seasonSearching = true;
 		seasonSearchPaused = false;
@@ -663,6 +829,7 @@
 			baseDps: 0,
 			bestDps: 0
 		};
+		liveMessage = 'Searching for the best season loadout…';
 		// Let "Searching…" paint before any heavy work / structured clone.
 		await tick();
 		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -684,6 +851,7 @@
 					instanceName: seasonBrowseInstance || null,
 					control,
 					onProgress: (p) => {
+						if (!current()) return;
 						seasonProgress = p;
 						const now = performance.now();
 						let pausedMs = seasonPausedAccumMs;
@@ -697,15 +865,25 @@
 					}
 				}
 			);
+			// A result for settings that have since changed would be shown
+			// under the new ones; it is dropped.
+			if (!current()) return;
 			seasonResult = outcome.result;
 			seasonSearchSource = outcome.source;
 			seasonSearchWorkers = outcome.workers;
+			liveMessage = outcome.result.stopped
+				? `Search stopped early: ${formatDelta(outcome.result.delta)} DPS so far.`
+				: `Search finished: ${formatDelta(outcome.result.delta)} DPS.`;
 		} catch (err) {
-			if (!control.stopped) {
-				seasonSearchError = err instanceof Error ? err.message : 'Season BiS search failed.';
+			if (!control.stopped && current()) {
+				logClientError('gearing', 'season search failed', err);
+				seasonSearchError = 'The season loadout search failed. Try again.';
+				liveMessage = seasonSearchError;
 			}
 		} finally {
 			requestAnimationFrame(() => {
+				// A newer search owns these now.
+				if (seasonSearchControl !== control) return;
 				seasonSearching = false;
 				seasonSearchPaused = false;
 				seasonSearchControl = null;
@@ -741,14 +919,25 @@
 
 	function onSeasonTrackChange(value: string) {
 		seasonTrack = value as SeasonTrackName;
-		seasonResult = null;
+		invalidateSeasonSearch();
 		const def = seasonLoot?.tracks?.[seasonTrack]?.defaultRank;
 		if (def) seasonRank = def;
 	}
 
 	function onSeasonRankChange(value: string) {
 		seasonRank = Number(value) || seasonRank;
-		seasonResult = null;
+		invalidateSeasonSearch();
+	}
+
+	function onSeasonInstanceChange(value: string | undefined) {
+		seasonBrowseInstance = value ?? '';
+		invalidateSeasonSearch();
+	}
+
+	/** Enter in the name field loads, as the button does. */
+	function onManualLoadSubmit(e: SubmitEvent) {
+		e.preventDefault();
+		if (!armoryLoading && armoryName.trim() && armoryRealm.trim()) void loadArmory();
 	}
 </script>
 
@@ -760,12 +949,15 @@
 />
 
 <main class="home">
+	<!-- Always present, so screen readers announce what is written into it. -->
+	<div class="sr-only" role="status" aria-live="polite">{liveMessage}</div>
+
 	<header class="page-header">
 		<p class="page-eyebrow">Battle.net</p>
 		<h1 class="page-title">See what to farm first.</h1>
 		<p class="page-lede">
-			Load equipped gear from Battle.net, then rank Midnight Season 2 dungeon and raid loot in the
-			browser. Typical farm scans finish immediately, with no SimulationCraft wait.
+			Load equipped gear from Battle.net, then rank {seasonName} dungeon and raid loot in the browser.
+			Typical farm scans finish immediately, with no SimulationCraft wait.
 		</p>
 		<div class="header-actions">
 			<a href="/addons/dps-predictor" class="tool-link">
@@ -787,13 +979,14 @@
 		<h2 id="farm-how-heading" class="tool-title">How farm priority works</h2>
 		<ol class="farm-how-list">
 			<li>Load equipped gear from Battle.net.</li>
-			<li>Rank Midnight Season 2 dungeon and raid bosses by upgrade value.</li>
+			<li>Rank {seasonName} dungeon and raid bosses by upgrade value.</li>
 			<li>Typical farm scans finish immediately. Full BiS search can take longer.</li>
 		</ol>
 		<p class="tool-body">
 			Same SimC-trained DPS estimator as the in-game addon, not a SimulationCraft run. Use
-			<a href="/addons/dps-predictor" class="text-link font-semibold">/mrdps in game</a>
-			for bag loadouts and crest plans on the character.
+			<code>/mrdps</code> in game, from the
+			<a href="/addons/dps-predictor" class="text-link font-semibold">DPS Predictor addon</a>, for
+			bag loadouts and crest plans on the character.
 		</p>
 	</section>
 
@@ -870,7 +1063,7 @@
 								disabled={armoryLoading}
 							/>
 						</div>
-						<div class="armory-panel">
+						<form class="armory-panel" onsubmit={onManualLoadSubmit}>
 							<p class="field-kicker">Load manually</p>
 							<div class="field-grid">
 								<div class="field">
@@ -915,12 +1108,11 @@
 							</div>
 							<div class="row-actions">
 								<Button
-									type="button"
+									type="submit"
 									variant="default"
-									onclick={loadArmory}
 									disabled={armoryLoading || !armoryName.trim() || !armoryRealm.trim()}
 								>
-									{armoryLoading ? 'Loading…' : 'Load from Armory'}
+									{armoryLoading ? 'Loading…' : 'Load from Battle.net'}
 								</Button>
 							</div>
 							{#if armoryError}
@@ -933,7 +1125,7 @@
 									{/each}
 								</ul>
 							{/if}
-						</div>
+						</form>
 					</div>
 				</div>
 				{#if loadedCharacter && equippedList.length}
@@ -960,7 +1152,7 @@
 				<article class="tool-row tool-row--full">
 					<div class="tool-copy">
 						<p class="tool-eyebrow">Season loot</p>
-						<h2 class="tool-title">Catalog unavailable.</h2>
+						<h2 class="tool-title">Catalogue unavailable.</h2>
 						<p class="tool-body">Season loot failed to load. Refresh the page to try again.</p>
 					</div>
 				</article>
@@ -974,7 +1166,7 @@
 				</article>
 			{:else if loadedCharacter && seasonLootLoading && !seasonProfileLoot}
 				<article class="tool-row tool-row--full">
-					<p class="status" aria-live="polite">Loading season loot for this spec…</p>
+					<p class="status">Loading season loot for this spec…</p>
 				</article>
 			{:else if loadedCharacter}
 				<article class="tool-row tool-row--full">
@@ -983,7 +1175,7 @@
 						<h2 class="tool-title">Farm priority and BiS.</h2>
 						<p class="tool-body">
 							Rank bosses by expected upgrade value as soon as your gear is loaded, or search the
-							full season catalog for a loadout. A full BiS search can take longer.
+							full season catalogue for a loadout. A full BiS search can take longer.
 						</p>
 					</div>
 					<div class="season-panel">
@@ -1029,7 +1221,7 @@
 								<Select.Root
 									type="single"
 									value={seasonBrowseInstance}
-									onValueChange={(v) => (seasonBrowseInstance = v ?? '')}
+									onValueChange={onSeasonInstanceChange}
 								>
 									<Select.Trigger id="season-browse-instance" class="w-full">
 										{seasonBrowseInstanceLabel}
@@ -1050,7 +1242,7 @@
 						</div>
 
 						{#if seasonLootLoading}
-							<div class="search-progress" role="status" aria-live="polite" aria-busy="true">
+							<div class="search-progress" aria-busy="true">
 								<div class="search-progress-track">
 									<div class="search-progress-bar search-progress-bar--indeterminate"></div>
 								</div>
@@ -1064,7 +1256,7 @@
 							</div>
 						{/if}
 
-						<Tabs.Root bind:value={seasonPanelTab}>
+						<div class="season-tabs">
 							<div class="season-switch">
 								<Button
 									type="button"
@@ -1084,432 +1276,443 @@
 								</Button>
 							</div>
 
-							<Tabs.Content value="farm">
-								{#if seasonLootError}
-									<p class="status status--error" role="alert">{seasonLootError}</p>
-								{/if}
-								{#if seasonFarmPriorityRanks.length > 0}
-									<div
-										class="instance-farm-list"
-										class:is-stale={seasonLootLoading}
-										aria-busy={seasonLootLoading}
-									>
-										<div class="farm-toolbar">
-											<p class="meta-line">
-												Boss EV from single-swap estimates · {seasonTrack}
-												{seasonRank}/6
-												{#if seasonBrowseInstance}
-													· {seasonBrowseInstance} only
-												{/if}
-											</p>
-											<div class="farm-toolbar-controls">
-												<div class="farm-group-toggle">
-													<Checkbox id="farm-group-instance" bind:checked={farmGroupByInstance} />
-													<Label for="farm-group-instance">Group by instance</Label>
-												</div>
-												<div class="farm-sort">
-													<Label for="farm-sort" class="sr-only">Sort farm priority</Label>
-													<Select.Root
-														type="single"
-														value={farmSortKey}
-														onValueChange={(v) => {
-															if (v === 'ev' || v === 'best' || v === 'name') farmSortKey = v;
-														}}
-													>
-														<Select.Trigger id="farm-sort" class="w-[11.5rem]">
-															Sort: {farmSortLabel}
-														</Select.Trigger>
-														<Select.Content>
-															{#each FARM_SORT_OPTIONS as opt (opt.value)}
-																<Select.Item value={opt.value} label={opt.label}>
-																	{opt.label}
-																</Select.Item>
-															{/each}
-														</Select.Content>
-													</Select.Root>
-												</div>
-											</div>
-										</div>
-
-										{#snippet farmBossRow(inst: SeasonBossFarmRank)}
-											{@const shownDrops = inst.upgrades.slice(0, FARM_UPGRADE_ICON_CAP)}
-											{@const moreDrops = inst.upgrades.length - shownDrops.length}
-											<li class="farm-rank-item">
-												<div class="farm-rank-row">
-													<span class="farm-priority" aria-label={`Priority ${inst.priority}`}>
-														{inst.priority}
-													</span>
-													<div class="farm-boss">
-														<span class="farm-boss-name">{inst.encounterName}</span>
-														{#if !seasonBrowseInstance && !farmGroupByInstance}
-															<span class="meta-line">
-																{inst.instanceKind} · {inst.instanceName}
-															</span>
-														{/if}
-													</div>
-													<div class="farm-stats" aria-label="Expected value and best upgrade">
-														<span class="farm-stat">
-															<span class="farm-stat-label">EV</span>
-															<span
-																class="result-delta"
-																class:is-up={inst.expectedValueDps > 0}
-																class:is-down={inst.expectedValueDps < 0}
-															>
-																{formatDelta(inst.expectedValueDps)}
-															</span>
-														</span>
-														<span class="farm-stat">
-															<span class="farm-stat-label">Best</span>
-															<span
-																class="result-delta"
-																class:is-up={inst.bestDps > 0}
-																class:is-down={inst.bestDps < 0}
-															>
-																{formatDelta(inst.bestDps)}
-															</span>
-														</span>
-													</div>
-												</div>
-												{#if shownDrops.length > 0}
-													<div class="farm-upgrade-icons">
-														{#each shownDrops as up (`${inst.encounterName}:${up.slotId}:${up.piece.itemId}`)}
-															{@const isUpgrade = up.estimateDelta > 0}
-															<ItemIcon
-																piece={up.piece}
-																delta={up.estimateDelta}
-																muted={!isUpgrade}
-																title={`${up.slotLabel} · ${up.piece.name || up.piece.itemId} · ${formatDelta(up.estimateDelta)} DPS${!isUpgrade ? ' · not an upgrade' : ''}${up.equipped ? ` · vs ${up.equipped.name || up.equipped.itemId}` : ' · vs empty'}`}
-															/>
-														{/each}
-														{#if moreDrops > 0}
-															<span class="farm-more meta-line">+{moreDrops} more</span>
-														{/if}
-													</div>
-												{/if}
-											</li>
-										{/snippet}
-
-										{#if seasonFarmGroupedRanks}
-											<div class="farm-instance-groups">
-												{#each seasonFarmGroupedRanks as group (`${group.instanceKind}:${group.instanceName}`)}
-													<section class="farm-instance-group">
-														<header class="farm-instance-heading">
-															<span class="farm-instance-title">
-																{group.instanceKind}: {group.instanceName}
-															</span>
-															<span class="farm-stats">
-																<span class="farm-stat">
-																	<span class="farm-stat-label">EV</span>
-																	<span
-																		class="result-delta"
-																		class:is-up={group.groupEv > 0}
-																		class:is-down={group.groupEv < 0}
-																	>
-																		{formatDelta(group.groupEv)}
-																	</span>
-																</span>
-																<span class="farm-stat">
-																	<span class="farm-stat-label">Best</span>
-																	<span
-																		class="result-delta"
-																		class:is-up={group.groupBest > 0}
-																		class:is-down={group.groupBest < 0}
-																	>
-																		{formatDelta(group.groupBest)}
-																	</span>
-																</span>
-															</span>
-														</header>
-														<ol class="farm-rank-list">
-															{#each group.bosses as inst (`${inst.instanceKind}:${inst.instanceName}:${inst.encounterName}`)}
-																{@render farmBossRow(inst)}
-															{/each}
-														</ol>
-													</section>
-												{/each}
-											</div>
-										{:else}
-											<ol class="farm-rank-list">
-												{#each seasonFarmSortedRanks as inst (`${inst.instanceKind}:${inst.instanceName}:${inst.encounterName}`)}
-													{@render farmBossRow(inst)}
-												{/each}
-											</ol>
-										{/if}
-									</div>
-								{:else if seasonHasEstimates}
-									<p class="meta-line">
-										No positive upgrades vs your equipped gear at this track. Nothing to farm.
-									</p>
-								{:else}
-									<p class="meta-line">
-										Load equipped gear from Armory to score bosses against your current setup.
-									</p>
-								{/if}
-							</Tabs.Content>
-
-							<Tabs.Content value="bis">
-								{#if seasonLootError}
-									<p class="status status--error" role="alert">{seasonLootError}</p>
-								{/if}
-								{#if seasonLootLoading && !seasonProfileLoot}
-									<p class="status" aria-live="polite">Loading season loot…</p>
-								{:else if seasonProfileLoot}
-									<p class="meta-line">
-										{seasonSelectedCount.toLocaleString('en-US')} /
-										{seasonBrowsePieces.length.toLocaleString('en-US')} selected for
-										{' '}{seasonSpecLabel || 'this spec'} · {formatComboEstimate(
-											seasonComboEstimate
-										)}
-										combos · {seasonTrack}
-										{seasonRank}/6 · ilvl {seasonProfileLoot.ilvl}
-										{#if seasonBrowseInstance}
-											· {seasonBrowseInstance} only
-										{/if}
-										{#if seasonLootLoading}
-											· scoring estimates…
-										{:else if seasonHasEstimates}
-											· sorted by estimated ΔDPS vs equipped
-										{/if}
-									</p>
-									<div class="row-actions season-select-actions">
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											onclick={selectAllSeasonItems}
-										>
-											Select all
-										</Button>
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											onclick={deselectAllSeasonItems}
-										>
-											Deselect all
-										</Button>
-									</div>
-									{#if seasonLootLoading && seasonRankedGroups.length === 0}
-										<p class="status" aria-live="polite">Scoring season icons…</p>
-									{:else if seasonRankedGroups.length === 0}
-										<p class="meta-line">No usable loot matches this filter.</p>
-									{:else}
+							{#if seasonPanelTab === 'farm'}
+								<div class="season-tab-panel">
+									{#if seasonLootError || seasonFarmError}
+										<p class="status status--error" role="alert">
+											{seasonLootError ?? seasonFarmError}
+										</p>
+									{/if}
+									{#if seasonFarmPriorityRanks.length > 0}
 										<div
-											class="season-slot-groups"
+											class="instance-farm-list"
 											class:is-stale={seasonLootLoading}
 											aria-busy={seasonLootLoading}
 										>
-											{#each seasonRankedGroups as group (group.slotId)}
-												{@const selectedInSlot = group.pieces.filter((p) =>
-													isSeasonItemSelected(p.piece.itemId)
-												).length}
-												<section class="season-slot-row">
-													<div class="season-slot-label">
-														<span class="result-slot">{group.slotLabel}</span>
-														<span class="meta-line">
-															{selectedInSlot}/{group.pieces.length}
+											<div class="farm-toolbar">
+												<p class="meta-line">
+													Boss EV from single-swap estimates · {seasonTrack}
+													{seasonRank}/6
+													{#if seasonBrowseInstance}
+														· {seasonBrowseInstance} only
+													{/if}
+												</p>
+												<div class="farm-toolbar-controls">
+													<div class="farm-group-toggle">
+														<Checkbox id="farm-group-instance" bind:checked={farmGroupByInstance} />
+														<Label for="farm-group-instance">Group by instance</Label>
+													</div>
+													<div class="farm-sort">
+														<Label for="farm-sort" class="sr-only">Sort farm priority</Label>
+														<Select.Root
+															type="single"
+															value={farmSortKey}
+															onValueChange={(v) => {
+																if (v === 'ev' || v === 'best' || v === 'name') farmSortKey = v;
+															}}
+														>
+															<Select.Trigger id="farm-sort" class="w-[11.5rem]">
+																Sort: {farmSortLabel}
+															</Select.Trigger>
+															<Select.Content>
+																{#each FARM_SORT_OPTIONS as opt (opt.value)}
+																	<Select.Item value={opt.value} label={opt.label}>
+																		{opt.label}
+																	</Select.Item>
+																{/each}
+															</Select.Content>
+														</Select.Root>
+													</div>
+												</div>
+											</div>
+
+											{#snippet farmBossRow(inst: SeasonBossFarmRank)}
+												{@const expanded = expandedFarmBosses.has(farmBossKey(inst))}
+												{@const shownDrops = expanded
+													? inst.upgrades
+													: inst.upgrades.slice(0, FARM_UPGRADE_ICON_CAP)}
+												{@const moreDrops = inst.upgrades.length - FARM_UPGRADE_ICON_CAP}
+												<li class="farm-rank-item">
+													<div class="farm-rank-row">
+														<span class="farm-priority">
+															<span class="sr-only">Priority </span>{inst.priority}
 														</span>
-														<div class="season-slot-actions">
-															<button
-																type="button"
-																class="text-action"
-																onclick={() =>
-																	setSeasonSlotSelected(
-																		group.pieces.map((p) => p.piece),
-																		true
-																	)}
-															>
-																All
-															</button>
-															<button
-																type="button"
-																class="text-action"
-																onclick={() =>
-																	setSeasonSlotSelected(
-																		group.pieces.map((p) => p.piece),
-																		false
-																	)}
-															>
-																None
-															</button>
+														<div class="farm-boss">
+															<span class="farm-boss-name">{inst.encounterName}</span>
+															{#if !seasonBrowseInstance && !farmGroupByInstance}
+																<span class="meta-line">
+																	{inst.instanceKind} · {inst.instanceName}
+																</span>
+															{/if}
+														</div>
+														<div class="farm-stats">
+															<span class="farm-stat">
+																<span class="farm-stat-label" aria-hidden="true">EV</span>
+																<span class="sr-only">Expected value</span>
+																<span
+																	class="result-delta"
+																	class:is-up={inst.expectedValueDps > 0}
+																	class:is-down={inst.expectedValueDps < 0}
+																>
+																	{formatDelta(inst.expectedValueDps)}
+																</span>
+															</span>
+															<span class="farm-stat">
+																<span class="farm-stat-label" aria-hidden="true">Best</span>
+																<span class="sr-only">Best upgrade</span>
+																<span
+																	class="result-delta"
+																	class:is-up={inst.bestDps > 0}
+																	class:is-down={inst.bestDps < 0}
+																>
+																	{formatDelta(inst.bestDps)}
+																</span>
+															</span>
 														</div>
 													</div>
-													<div class="season-slot-icons">
-														{#if group.equipped}
-															<ItemIcon
-																piece={group.equipped}
-																equipped
-																title={`Equipped · ${group.equipped.name || group.equipped.itemId}${group.equipped.ilvl ? ` · ilvl ${group.equipped.ilvl}` : ''}`}
-															/>
-														{/if}
-														{#each group.pieces as ranked (`${group.slotId}:${ranked.piece.itemId}`)}
-															{@const selected = isSeasonItemSelected(ranked.piece.itemId)}
-															{@const isDuplicate = seasonEquippedDuplicates.has(
-																ranked.piece.itemId
-															)}
-															{@const badgeDelta = ranked.estimateDelta}
-															<ItemIcon
-																piece={ranked.piece}
-																{selected}
-																bis={ranked.isBisPick}
-																delta={badgeDelta}
-																deltaIsActual={false}
-																title={`${isDuplicate ? 'Same item at equal/lower ilvl than equipped — not in search' : selected ? 'Click to deselect' : 'Click to select'} · ${ranked.piece.name || ranked.piece.itemId}${ranked.piece.instanceName ? ` · ${ranked.piece.instanceName}` : ''}${!isDuplicate && badgeDelta != null ? ` · ${ranked.weaponPairScored ? 'weapon est.' : 'est.'} ${formatDelta(badgeDelta)} DPS` : ''}${!isDuplicate && ranked.estimateDps != null ? ` (${formatDps(ranked.estimateDps)}${ranked.weaponPairScored ? ' keep other hand' : ' with swap'})` : ''}`}
-																onclick={() => {
-																	if (isDuplicate && !selected) return;
-																	setSeasonItemSelected(ranked.piece.itemId, !selected);
-																}}
-															/>
-														{/each}
-													</div>
-												</section>
-											{/each}
-										</div>
-										<p class="meta-line">
-											Gold icon = currently equipped · same item at equal or lower ilvl is
-											deselected · click other icons to include/exclude (green = in, red = out)
-											{#if seasonHasEstimates}
-												· badges show single-swap ΔDPS vs equipped (weapons keep your other hand)
-											{/if}
-											{#if seasonResult}
-												· gold border = in the BiS loadout
-											{/if}
-											· hover for Wowhead tooltip
-										</p>
-									{/if}
-								{/if}
+													{#if shownDrops.length > 0}
+														<div class="farm-upgrade-icons">
+															{#each shownDrops as up (`${inst.encounterName}:${up.slotId}:${up.piece.itemId}`)}
+																{@const isUpgrade = up.estimateDelta > 0}
+																<ItemIcon
+																	piece={up.piece}
+																	delta={up.estimateDelta}
+																	muted={!isUpgrade}
+																	title={`${up.slotLabel} · ${up.piece.name || up.piece.itemId} · ${formatDelta(up.estimateDelta)} DPS${!isUpgrade ? ' · not an upgrade' : ''}${up.equipped ? ` · vs ${up.equipped.name || up.equipped.itemId}` : ' · vs empty'}`}
+																/>
+															{/each}
+															{#if moreDrops > 0}
+																<button
+																	type="button"
+																	class="farm-more text-action"
+																	aria-expanded={expanded}
+																	onclick={() => toggleFarmBossExpanded(inst)}
+																>
+																	{expanded ? 'Show fewer' : `+${moreDrops} more`}
+																</button>
+															{/if}
+														</div>
+													{/if}
+												</li>
+											{/snippet}
 
-								<div class="row-actions">
-									{#if seasonSearching}
-										{#if seasonSearchPaused}
-											<Button type="button" variant="secondary" onclick={resumeSeasonSearch}>
-												Resume
+											{#if seasonFarmGroupedRanks}
+												<div class="farm-instance-groups">
+													{#each seasonFarmGroupedRanks as group, groupIndex (`${group.instanceKind}:${group.instanceName}`)}
+														<section
+															class="farm-instance-group"
+															aria-labelledby={`farm-instance-${groupIndex}`}
+														>
+															<header class="farm-instance-heading">
+																<h3 id={`farm-instance-${groupIndex}`} class="farm-instance-title">
+																	{group.instanceKind}: {group.instanceName}
+																</h3>
+																<span class="farm-stats">
+																	<span class="farm-stat">
+																		<span class="farm-stat-label" aria-hidden="true"
+																			>Top boss EV</span
+																		>
+																		<span class="sr-only">Expected value of the best boss</span>
+																		<span
+																			class="result-delta"
+																			class:is-up={group.groupEv > 0}
+																			class:is-down={group.groupEv < 0}
+																		>
+																			{formatDelta(group.groupEv)}
+																		</span>
+																	</span>
+																	<span class="farm-stat">
+																		<span class="farm-stat-label" aria-hidden="true">Best</span>
+																		<span class="sr-only">Best upgrade</span>
+																		<span
+																			class="result-delta"
+																			class:is-up={group.groupBest > 0}
+																			class:is-down={group.groupBest < 0}
+																		>
+																			{formatDelta(group.groupBest)}
+																		</span>
+																	</span>
+																</span>
+															</header>
+															<ol class="farm-rank-list">
+																{#each group.bosses as inst (farmBossKey(inst))}
+																	{@render farmBossRow(inst)}
+																{/each}
+															</ol>
+														</section>
+													{/each}
+												</div>
+											{:else}
+												<ol class="farm-rank-list">
+													{#each seasonFarmSortedRanks as inst (farmBossKey(inst))}
+														{@render farmBossRow(inst)}
+													{/each}
+												</ol>
+											{/if}
+										</div>
+									{:else if farmEmptyText}
+										<p class="meta-line">{farmEmptyText}</p>
+									{/if}
+								</div>
+							{:else}
+								<div class="season-tab-panel">
+									{#if seasonLootError}
+										<p class="status status--error" role="alert">{seasonLootError}</p>
+									{/if}
+									{#if seasonLootLoading && !seasonProfileLoot}
+										<p class="status">Loading season loot…</p>
+									{:else if seasonProfileLoot}
+										<p class="meta-line">
+											{seasonSelectedCount.toLocaleString('en-US')} /
+											{seasonBrowsePieces.length.toLocaleString('en-US')} selected for
+											{seasonSpecLabel || 'this spec'} · {formatComboEstimate(seasonComboEstimate)}
+											combos · {seasonTrack}
+											{seasonRank}/6 · ilvl {seasonProfileLoot.ilvl}
+											{#if seasonBrowseInstance}
+												· {seasonBrowseInstance} only
+											{/if}
+											{#if seasonLootLoading}
+												· scoring estimates…
+											{:else if seasonHasEstimates}
+												· sorted by estimated ΔDPS vs equipped
+											{/if}
+										</p>
+										<div class="row-actions season-select-actions">
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												onclick={selectAllSeasonItems}
+											>
+												Select all
+											</Button>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												onclick={deselectAllSeasonItems}
+											>
+												Deselect all
+											</Button>
+										</div>
+										{#if seasonLootLoading && seasonRankedGroups.length === 0}
+											<p class="status">Scoring season icons…</p>
+										{:else if seasonRankedGroups.length === 0}
+											<p class="meta-line">No usable loot matches this filter.</p>
+										{:else}
+											<div
+												class="season-slot-groups"
+												class:is-stale={seasonLootLoading}
+												aria-busy={seasonLootLoading}
+											>
+												{#each seasonRankedGroups as group (group.slotId)}
+													{@const selectedInSlot = group.pieces.filter((p) =>
+														isSeasonItemSelected(p.piece.itemId)
+													).length}
+													<section
+														class="season-slot-row"
+														aria-labelledby={`season-slot-${group.slotId}`}
+													>
+														<div class="season-slot-label">
+															<h3
+																id={`season-slot-${group.slotId}`}
+																class="result-slot season-slot-heading"
+															>
+																{group.slotLabel}
+															</h3>
+															<span class="meta-line">
+																{selectedInSlot}/{group.pieces.length}
+															</span>
+															<div class="season-slot-actions">
+																<button
+																	type="button"
+																	class="text-action"
+																	aria-label={`Select all ${group.slotLabel}`}
+																	onclick={() =>
+																		setSeasonSlotSelected(
+																			group.pieces.map((p) => p.piece),
+																			true
+																		)}
+																>
+																	All
+																</button>
+																<button
+																	type="button"
+																	class="text-action"
+																	aria-label={`Deselect all ${group.slotLabel}`}
+																	onclick={() =>
+																		setSeasonSlotSelected(
+																			group.pieces.map((p) => p.piece),
+																			false
+																		)}
+																>
+																	None
+																</button>
+															</div>
+														</div>
+														<div class="season-slot-icons">
+															{#if group.equipped}
+																<ItemIcon
+																	piece={group.equipped}
+																	equipped
+																	title={`Equipped · ${group.equipped.name || group.equipped.itemId}${group.equipped.ilvl ? ` · ilvl ${group.equipped.ilvl}` : ''}`}
+																/>
+															{/if}
+															{#each group.pieces as ranked (`${group.slotId}:${ranked.piece.itemId}`)}
+																{@const selected = isSeasonItemSelected(ranked.piece.itemId)}
+																{@const isDuplicate = seasonEquippedDuplicates.has(
+																	ranked.piece.itemId
+																)}
+																{@const badgeDelta = ranked.estimateDelta}
+																<ItemIcon
+																	piece={ranked.piece}
+																	selectable
+																	{selected}
+																	toggleDisabled={isDuplicate && !selected}
+																	bis={ranked.isBisPick}
+																	delta={badgeDelta}
+																	deltaIsActual={false}
+																	title={`${isDuplicate ? 'Same item at equal/lower ilvl than equipped — not in search' : selected ? 'Click to deselect' : 'Click to select'} · ${ranked.piece.name || ranked.piece.itemId}${ranked.piece.instanceName ? ` · ${ranked.piece.instanceName}` : ''}${!isDuplicate && badgeDelta != null ? ` · ${ranked.weaponPairScored ? 'weapon est.' : 'est.'} ${formatDelta(badgeDelta)} DPS` : ''}${!isDuplicate && ranked.estimateDps != null ? ` (${formatDps(ranked.estimateDps)}${ranked.weaponPairScored ? ' keep other hand' : ' with swap'})` : ''}`}
+																	onclick={() => {
+																		if (isDuplicate && !selected) return;
+																		setSeasonItemSelected(ranked.piece.itemId, !selected);
+																	}}
+																/>
+															{/each}
+														</div>
+													</section>
+												{/each}
+											</div>
+											<p class="meta-line">
+												Gold border = currently equipped · same item at equal or lower ilvl is
+												deselected · click other icons to include or exclude them (green border =
+												in, red border with a cross = out)
+												{#if seasonHasEstimates}
+													· badges show single-swap ΔDPS vs equipped (weapons keep your other hand)
+												{/if}
+												{#if seasonResult}
+													· blue double border with a star = in the BiS loadout
+												{/if}
+												· hover for Wowhead tooltip
+											</p>
+										{/if}
+									{/if}
+
+									<div class="row-actions">
+										{#if seasonSearching}
+											{#if seasonSearchPaused}
+												<Button type="button" variant="secondary" onclick={resumeSeasonSearch}>
+													Resume
+												</Button>
+											{:else}
+												<Button type="button" variant="secondary" onclick={pauseSeasonSearch}>
+													Pause
+												</Button>
+											{/if}
+											<Button type="button" variant="destructive" onclick={stopSeasonSearch}>
+												Stop
 											</Button>
 										{:else}
-											<Button type="button" variant="secondary" onclick={pauseSeasonSearch}>
-												Pause
+											<Button
+												type="button"
+												variant="default"
+												onclick={runSeasonSearch}
+												disabled={!seasonReady || seasonSelectedCount === 0}
+											>
+												Find season loadout
 											</Button>
 										{/if}
-										<Button type="button" variant="destructive" onclick={stopSeasonSearch}>
-											Stop
-										</Button>
-									{:else}
-										<Button
-											type="button"
-											variant="default"
-											onclick={runSeasonSearch}
-											disabled={!seasonReady || seasonSelectedCount === 0}
-										>
-											Find season loadout
-										</Button>
-									{/if}
-									{#if seasonSearchError}
-										<p class="status status--error" role="alert">{seasonSearchError}</p>
-									{/if}
-									<p class="meta-line">
-										{seasonSelectedCount.toLocaleString('en-US')} candidates ·
-										{formatComboEstimate(seasonComboEstimate)} combos · {seasonTrack}
-										{seasonRank}/6
-										{#if seasonBrowseInstance}
-											· {seasonBrowseInstance} only
+										{#if seasonSearchError}
+											<p class="status status--error" role="alert">{seasonSearchError}</p>
 										{/if}
-									</p>
-								</div>
-
-								{#if seasonSearching && seasonProgress}
-									<div
-										class="search-progress"
-										role="progressbar"
-										aria-valuemin={0}
-										aria-valuemax={100}
-										aria-valuenow={Math.round(seasonProgressPct)}
-										aria-label="Season loadout search progress"
-									>
-										<div class="search-progress-track">
-											<div class="search-progress-bar" style={`width: ${seasonProgressPct}%`}></div>
-										</div>
-										<p class="search-progress-label">
-											{#if seasonSearchPaused}
-												Paused ·
-											{/if}
-											{seasonProgress.checked.toLocaleString('en-US')} /
-											{seasonProgress.total.toLocaleString('en-US')} combos
-											{#if !seasonSearchPaused && seasonCombosPerSec > 0}
-												· {seasonCombosPerSec.toLocaleString('en-US')}/s
-											{/if}
-											{#if seasonProgress.baseDps > 0}
-												· best {formatDelta(seasonProgress.bestDps - seasonProgress.baseDps)} DPS
+										<p class="meta-line">
+											{seasonSelectedCount.toLocaleString('en-US')} candidates ·
+											{formatComboEstimate(seasonComboEstimate)} combos · {seasonTrack}
+											{seasonRank}/6
+											{#if seasonBrowseInstance}
+												· {seasonBrowseInstance} only
 											{/if}
 										</p>
 									</div>
-								{/if}
 
-								{#if seasonResult}
-									<div class="delta-panel" aria-live="polite">
-										<p
-											class="delta-main"
-											class:is-up={seasonResult.delta > 0}
-											class:is-down={seasonResult.delta < 0}
+									{#if seasonSearching && seasonProgress}
+										<div
+											class="search-progress"
+											role="progressbar"
+											aria-valuemin={0}
+											aria-valuemax={100}
+											aria-valuenow={Math.round(seasonProgressPct)}
+											aria-label="Season loadout search progress"
 										>
-											{formatDelta(seasonResult.delta)} DPS
-										</p>
-										<p class="delta-sub">
-											{formatDps(seasonResult.baseDps)} → {formatDps(seasonResult.bestDps)} ·
-											{seasonResult.candidateCount} candidates ·
-											{seasonResult.combinationsChecked.toLocaleString('en-US')} combos
-											{#if seasonResult.combinationsCapped}
-												(capped)
-											{/if}
-											{#if seasonResult.stopped}
-												(stopped early)
-											{/if}
-											· ilvl {seasonResult.ilvl}
-											{#if seasonSearchSource}
-												· {seasonSearchSource === 'worker'
-													? seasonSearchWorkers > 1
-														? `${seasonSearchWorkers} workers`
-														: 'worker'
-													: 'main thread'}
-											{/if}
-										</p>
-									</div>
-
-									{#if seasonResult.warnings.length}
-										<ul class="warn-list">
-											{#each seasonResult.warnings as w (w)}
-												<li>{w}</li>
-											{/each}
-										</ul>
+											<div class="search-progress-track">
+												<div
+													class="search-progress-bar"
+													style={`width: ${seasonProgressPct}%`}
+												></div>
+											</div>
+											<p class="search-progress-label">
+												{#if seasonSearchPaused}
+													Paused ·
+												{/if}
+												{seasonProgress.checked.toLocaleString('en-US')} /
+												{seasonProgress.total.toLocaleString('en-US')} combos
+												{#if !seasonSearchPaused && seasonCombosPerSec > 0}
+													· {seasonCombosPerSec.toLocaleString('en-US')}/s
+												{/if}
+												{#if seasonProgress.baseDps > 0}
+													· best {formatDelta(seasonProgress.bestDps - seasonProgress.baseDps)} DPS
+												{/if}
+											</p>
+										</div>
 									{/if}
 
-									{#if seasonResult.slotRows.some((r) => r.isUpgrade)}
-										<ul class="result-list">
-											{#each seasonResult.slotRows.filter((r) => r.isUpgrade) as row (row.slotId)}
-												<li>
-													<span class="result-slot">{row.slotLabel}</span>
-													<span class="result-name">
-														<ItemLink
-															piece={row.chosen}
-															fallback={String(row.chosen?.itemId ?? '—')}
-														/>
-													</span>
-													<span class="result-vs">
-														{row.chosen?.sourceLabel || 'Season'} · vs
-														{#if row.equipped}
-															<ItemLink piece={row.equipped} fallback="empty" />
-														{:else}
-															empty
-														{/if}
-													</span>
-												</li>
-											{/each}
-										</ul>
-									{:else if seasonResult.combinationsChecked > 0}
-										<p class="meta-line">Already optimal vs the season catalog at this track.</p>
+									{#if seasonResult}
+										<div class="delta-panel">
+											<p
+												class="delta-main"
+												class:is-up={seasonResult.delta > 0}
+												class:is-down={seasonResult.delta < 0}
+											>
+												{formatDelta(seasonResult.delta)} DPS
+											</p>
+											<p class="delta-sub">
+												{formatDps(seasonResult.baseDps)} → {formatDps(seasonResult.bestDps)} ·
+												{seasonResult.candidateCount} candidates ·
+												{seasonResult.combinationsChecked.toLocaleString('en-US')} combos
+												{#if seasonResult.combinationsCapped}
+													(capped)
+												{/if}
+												{#if seasonResult.stopped}
+													(stopped early)
+												{/if}
+												· ilvl {seasonResult.ilvl}
+												{#if seasonSearchSource}
+													· {seasonSearchSource === 'worker'
+														? seasonSearchWorkers > 1
+															? `${seasonSearchWorkers} workers`
+															: 'worker'
+														: 'main thread'}
+												{/if}
+											</p>
+										</div>
+
+										{#if seasonResult.warnings.length}
+											<ul class="warn-list">
+												{#each seasonResult.warnings as w (w)}
+													<li>{w}</li>
+												{/each}
+											</ul>
+										{/if}
+
+										{#if seasonResult.slotRows.some((r) => r.isUpgrade)}
+											<SeasonUpgradeList rows={seasonResult.slotRows.filter((r) => r.isUpgrade)} />
+										{:else if searchNoUpgradeMessage(seasonResult)}
+											<p class="meta-line">{searchNoUpgradeMessage(seasonResult)}</p>
+										{/if}
 									{/if}
-								{/if}
-							</Tabs.Content>
-						</Tabs.Root>
+								</div>
+							{/if}
+						</div>
 					</div>
 				</article>
 			{/if}
@@ -1789,14 +1992,14 @@
 		min-width: 0;
 	}
 
-	.season-panel :global([data-slot='tabs']) {
+	.season-tabs {
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
 		width: 100%;
 	}
 
-	.season-panel :global([data-slot='tabs-content']) {
+	.season-tab-panel {
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
@@ -2030,6 +2233,7 @@
 	}
 
 	.farm-instance-title {
+		margin: 0;
 		font-family: var(--font-heading);
 		font-size: 0.875rem;
 		font-weight: 600;
@@ -2127,7 +2331,8 @@
 
 	.farm-more {
 		align-self: center;
-		padding-bottom: 4px;
+		margin-bottom: 4px;
+		font-size: 0.75rem;
 	}
 
 	@media (max-width: 640px) {
@@ -2207,6 +2412,11 @@
 		padding-top: 2px;
 	}
 
+	.season-slot-heading {
+		margin: 0;
+		font-weight: 400;
+	}
+
 	.season-slot-actions {
 		display: flex;
 		gap: 8px;
@@ -2241,12 +2451,10 @@
 		font-size: 0.8125rem;
 	}
 
+	/* Used inside .farm-stat; the minimum width keeps EV and Best aligned from row to row. */
 	.result-delta {
-		grid-column: 1;
-		grid-row: 1 / span 2;
 		font-family: var(--font-heading);
 		font-weight: 700;
-		align-self: center;
 		min-width: 4.5rem;
 	}
 </style>

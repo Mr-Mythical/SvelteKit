@@ -98,6 +98,28 @@ describe('searchSite', () => {
 		expect(guild).toMatchObject({ name: 'Pugs Anonymous', lookup: false });
 	});
 
+	it('opens pasted links for realms with accented slugs', async () => {
+		const [character] = await searchSite(
+			'https://mrmythical.com/character/eu/chants-%C3%A9ternels/examplechar'
+		);
+		expect(character).toMatchObject({
+			href: `/character/eu/${encodeURIComponent('chants-éternels')}/examplechar`,
+			realmName: 'Chants éternels',
+			lookup: true
+		});
+		expect(searchDb.searchCharacters).toHaveBeenCalledWith(
+			expect.objectContaining({ realms: [{ region: 'eu', realm: 'chants-éternels' }] })
+		);
+	});
+
+	it('matches a squashed realm from an addon link to the stored character', async () => {
+		const [character] = await searchSite('https://raider.io/characters/eu/tarrenmill/Thrall');
+		expect(searchDb.searchCharacters).toHaveBeenCalledWith(
+			expect.objectContaining({ realms: [{ region: 'eu', realm: 'tarren-mill' }] })
+		);
+		expect(character).toMatchObject({ href: '/character/eu/tarren-mill/thrall', lookup: false });
+	});
+
 	it('finds saved teams by link', async () => {
 		teamsDb.getSavedTeam.mockResolvedValue({
 			code: 'msvsbb',

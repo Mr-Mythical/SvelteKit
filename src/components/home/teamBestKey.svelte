@@ -2,7 +2,8 @@
 	/**
 	 * The key that adds the most score across a saved team, at the team's
 	 * level or the suggested one. Looked up in the browser from the team-plan
-	 * API, which the edge caches for a few minutes.
+	 * API, which browsers and Cloudflare's edge keep for five minutes, except
+	 * an answer where a lookup failed.
 	 */
 	import { logClientError } from '$lib/clientLog';
 	import type { SavedTeamSummary } from '$lib/calculations/savedTeam';
@@ -19,7 +20,15 @@
 				dungeon: string;
 				total: number;
 				gainers: number;
+				/** Every member of the team, found or not. */
 				size: number;
+				/**
+				 * Members the API could not load: not found, hidden, or a lookup that
+				 * failed. The API lists failed keys under `failed` and, today, under
+				 * `missing` as well; both lists are read and merged so a key is counted
+				 * once whichever list it shows up in.
+				 */
+				missing: number;
 		  };
 
 	let status = $state<Status>({ kind: 'loading' });
@@ -33,10 +42,18 @@
 			try {
 				const response = await fetch(`/api/team-plan?${query}`);
 				if (!response.ok) throw new Error(`team plan ${response.status}`);
-				const body = (await response.json()) as { members: TeamMember[] };
+				const body = (await response.json()) as {
+					members: TeamMember[];
+					missing?: string[];
+					failed?: string[];
+				};
 				if (cancelled) return;
+				const missing = new Set([...(body.missing ?? []), ...(body.failed ?? [])]).size;
 				const level = fixedLevel ?? suggestTeamLevel(body.members);
 				const best = body.members.length ? teamGainsAtLevel(body.members, level)[0] : undefined;
+				// With no member found there is no key to show. That case keeps the
+				// "right now" wording, which fits a failed lookup as well as a team
+				// whose characters can no longer be found.
 				status = best
 					? {
 							kind: 'ready',
@@ -44,7 +61,8 @@
 							dungeon: best.dungeon,
 							total: best.total,
 							gainers: best.gainers,
-							size: body.members.length
+							size: body.members.length + missing,
+							missing
 						}
 					: { kind: 'failed' };
 			} catch (error) {
@@ -73,6 +91,12 @@
 {:else}
 	<p class="tile-note">
 		No dungeon adds score for this team at +{status.level}. Try a higher key in the planner.
+	</p>
+{/if}
+{#if status.kind === 'ready' && status.missing > 0}
+	<p class="tile-note">
+		{status.missing}
+		{status.missing === 1 ? "character couldn't" : "characters couldn't"} be loaded.
 	</p>
 {/if}
 <a class="tile-link" href={team.path}>Open the team plan</a>

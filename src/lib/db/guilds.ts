@@ -1,12 +1,12 @@
 /**
  * Guilds, their rosters, and the member lookups that fill in scores and runs.
  * Members are also stored in known_characters, so guild members get character
- * pages, ranks and sitemap entries like collected players. Hidden characters
+ * pages, site search results and sitemap entries like collected players. Hidden characters
  * are left out of everything a guild page shows.
  */
 import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import { getUserDb } from './userDb';
+import { getUserDb, type UserDb } from './userDb';
 import {
 	characterScoreWeeks,
 	discordGuildPosts,
@@ -16,14 +16,15 @@ import {
 } from './userSchema';
 import { dbOperation, statementChunks } from './_helpers';
 import { hiddenFilter, saveSeenCharacters, type SeenCharacter } from './playerCollection';
-import type { CharacterKey, UserDb } from './characterSnapshots';
+import type { CharacterKey } from './characterSnapshots';
 import type { BestRun } from '$lib/calculations/goalPlan';
 import type { FetchedGuild, GuildKey } from '$lib/server/guildRoster';
 import type { GuildMemberData } from '$lib/calculations/guildView';
 import { rosterChanges, type RosterEntry } from '$lib/calculations/rosterChanges';
+import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
 /** Max level this expansion: only these members are ranked and looked up. */
-export const GUILD_MIN_LEVEL = 90;
+export const GUILD_MIN_LEVEL = MAX_CHARACTER_LEVEL;
 
 export interface GuildRow {
 	region: string;
@@ -477,7 +478,12 @@ export interface SitemapGuild {
 /** How many guilds the sitemap lists at most. */
 export const SITEMAP_GUILDS_MAX = 5_000;
 
-/** Most recently viewed first; the rest of the key settles ties, so pages of the list don't overlap. */
+/**
+ * Most recently viewed first; the rest of the key settles ties, so one read
+ * has a stable order. A guild viewed between two reads moves to the top, so
+ * pages read one after another can repeat or skip a guild: the list favours
+ * recently viewed guilds over a fixed order.
+ */
 const sitemapGuildOrder = [
 	desc(guilds.lastViewedAt),
 	asc(guilds.region),
@@ -485,9 +491,27 @@ const sitemapGuildOrder = [
 	asc(guilds.slug)
 ];
 
-/** Stored guilds for the sitemap, most recently viewed first. */
-export function sitemapGuilds(limit: number, db: UserDb = getUserDb()): Promise<SitemapGuild[]> {
+/**
+ * Guilds in one page of a paged guild sitemap. Building a URL costs CPU, and a
+ * Cloudflare request has 10 ms of it, so a cache miss builds at most this many
+ * rather than all `SITEMAP_GUILDS_MAX` at once.
+ */
+export const SITEMAP_GUILDS_PER_PAGE = 2_000;
+
+/**
+ * `limit` guilds of the sitemap after the first `offset`, never past `cap`,
+ * most recently viewed first. With `countSitemapGuilds` this serves the
+ * sitemap index and its pages (/sitemaps/guilds.xml, guilds-1.xml, ...). Pages built at different times can repeat
+ * or skip a guild, as /guild/all's can (see `sitemapGuildOrder`).
+ */
+export function sitemapGuildPage(
+	offset: number,
+	limit: number,
+	cap: number = SITEMAP_GUILDS_MAX,
+	db: UserDb = getUserDb()
+): Promise<SitemapGuild[]> {
 	return dbOperation('sitemapGuilds', async () => {
+		if (limit <= 0 || offset < 0 || offset >= cap) return [];
 		return db
 			.select({
 				region: guilds.region,
@@ -497,7 +521,8 @@ export function sitemapGuilds(limit: number, db: UserDb = getUserDb()): Promise<
 			})
 			.from(guilds)
 			.orderBy(...sitemapGuildOrder)
-			.limit(limit);
+			.offset(offset)
+			.limit(Math.min(limit, cap - offset));
 	});
 }
 
@@ -510,7 +535,7 @@ export interface DirectoryGuild {
 }
 
 /**
- * The same guilds as `sitemapGuilds`, a page at a time, with what a list shows
+ * The same guilds as `sitemapGuildPage`, a page at a time, with what a list shows
  * of each: the pages of /guild/all, which give every guild in the sitemap a
  * link from inside the site.
  */

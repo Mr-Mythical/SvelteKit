@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hasCombatStats, scoringPaperDoll, sumEquippedCombatStats } from '../gearStats';
+import {
+	ensurePieceCombatStats,
+	hasCombatStats,
+	scoringPaperDoll,
+	sumEquippedCombatStats
+} from '../gearStats';
+import { loadItemDbFromJson, type ItemDbJson } from '../itemDb';
 import { emptyStats } from '../model';
 import { loadModelFromJson, type WebModelJson } from '../model';
 import { estimateSeasonPieceDelta, rankSeasonSlotGroups } from '../season';
@@ -175,5 +181,26 @@ describe('estimateSeasonPieceDelta with unknown equipped stats', () => {
 		expect(head?.pieces[0]?.piece.key).toBe('bag:better');
 		expect(head?.pieces[0]?.estimateDelta).toBeGreaterThan(0);
 		expect(head?.pieces[1]?.estimateDelta).toBeLessThan(0);
+	});
+
+	it('fills in a worn piece from the Item DB with only the spec primary stat', () => {
+		const dbPath = join(here, '../../../../static/gearing/item-db-v1.json');
+		const db = loadItemDbFromJson(JSON.parse(readFileSync(dbPath, 'utf8')) as ItemDbJson);
+		// Shield 251150 carries Strength and Intellect.
+		const shield = piece({
+			key: 'eq:oh',
+			link: 'item:251150',
+			itemId: 251150,
+			slotId: 17,
+			equipLoc: 'INVTYPE_SHIELD',
+			ilvl: 321
+		});
+		const prot = ensurePieceCombatStats(shield, db, 'MID2_Paladin_Protection');
+		const ele = ensurePieceCombatStats(shield, db, 'MID2_Shaman_Elemental');
+		const unknown = ensurePieceCombatStats(shield, db);
+		expect(prot.stats.primary_stat).toBeGreaterThan(0);
+		expect(ele.stats.primary_stat).toBeGreaterThan(prot.stats.primary_stat);
+		expect(unknown.stats.primary_stat).toBe(ele.stats.primary_stat);
+		expect(prot.stats.haste).toBe(ele.stats.haste);
 	});
 });

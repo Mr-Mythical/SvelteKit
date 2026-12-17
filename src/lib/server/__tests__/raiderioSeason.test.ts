@@ -11,7 +11,7 @@ import {
 	getSeasonCutoffs,
 	getWeekAffixes,
 	resetRaiderioSeasonCache,
-	RETRY_AFTER_MS
+	RAIDERIO_RETRY_AFTER_MS
 } from '../raiderioSeason';
 import { memoryCacheDelete } from '../memoryCache';
 
@@ -100,7 +100,7 @@ describe('getSeasonCutoffs', () => {
 		expect((await getSeasonCutoffs('eu'))?.title.score).toBe(4133.6);
 		expect(fetchedUrls()).toHaveLength(2);
 
-		vi.setSystemTime(NOW + 31 * 60 * 1000 + RETRY_AFTER_MS);
+		vi.setSystemTime(NOW + 31 * 60 * 1000 + RAIDERIO_RETRY_AFTER_MS);
 		route({ 'season-cutoffs': () => respond(cutoffsJson(4140)) });
 		expect((await getSeasonCutoffs('eu'))?.title.score).toBe(4140);
 	});
@@ -171,7 +171,7 @@ describe('getScoreTiers', () => {
 					})
 				}
 			},
-			context: { waitUntil: (promise: Promise<unknown>) => void background.push(promise) }
+			ctx: { waitUntil: (promise: Promise<unknown>) => void background.push(promise) }
 		} as unknown as App.Platform;
 		return { platform, entries, background };
 	}

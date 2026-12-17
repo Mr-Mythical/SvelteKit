@@ -1,8 +1,9 @@
 import { sequence } from '@sveltejs/kit/hooks';
+import { dev } from '$app/environment';
 import { handle as authHandle } from './auth';
 import type { Handle } from '@sveltejs/kit';
-
-const isProd = process.env.NODE_ENV === 'production';
+import type { Session } from '@auth/core/types';
+import { fillScriptNonces } from '$lib/server/scriptNonce';
 
 /** Battle.net OAuth authorize/token hosts (form POSTs + redirects). Wildcards alone are unreliable in form-action. */
 const BATTLE_NET_FORM_ACTIONS = [
@@ -17,15 +18,25 @@ const BATTLE_NET_FORM_ACTIONS = [
 	'https://*.battle.net'
 ].join(' ');
 
+/**
+ * The fallback policy, for responses SvelteKit does not render: Auth.js's own
+ * answers, endpoints, redirects. Pages get kit.csp's nonce policy from
+ * svelte.config.js instead, which stops injected scripts; this one keeps the
+ * same directives without a nonce. script-src and frame-src allow any HTTPS
+ * origin on purpose: AdSense loads its scripts and ad frames from many Google
+ * hosts that change over time, and the raid and gearing pages load Wowhead's
+ * tooltips. Listing hosts next to `https:` would add nothing. 'unsafe-eval'
+ * is there because AdSense's own CSP guidance asks for it.
+ */
 const CSP_HEADER = [
 	"default-src 'self'",
-	"script-src 'self' 'unsafe-inline' 'unsafe-eval' https: https://pagead2.googlesyndication.com https://googlesyndication.com",
+	"script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
 	"worker-src 'self' blob:",
 	"style-src 'self' 'unsafe-inline' https:",
 	"img-src 'self' data: https:",
 	"font-src 'self' data: https:",
 	"connect-src 'self' https:",
-	"frame-src 'self' https: https://pagead2.googlesyndication.com https://ep2.adtrafficquality.google https://googleads.g.doubleclick.net https://tpc.googlesyndication.com",
+	"frame-src 'self' https:",
 	"frame-ancestors 'self'",
 	"object-src 'none'",
 	"base-uri 'self'",
@@ -33,43 +44,48 @@ const CSP_HEADER = [
 	`form-action 'self' ${BATTLE_NET_FORM_ACTIONS}`
 ].join('; ');
 
-/** The headers every response leaves with. */
-function setSecurityHeaders(headers: Headers, path: string): void {
-	// Never send HSTS on localhost — browsers can pin https://localhost and break OAuth.
-	if (isProd) {
+/**
+ * The headers every response from the server function leaves with. Static
+ * files (static/, /_app) never reach the function: Cloudflare serves them
+ * directly and takes their headers from the `_headers` file in the project root.
+ */
+function setSecurityHeaders(headers: Headers): void {
+	// Never send HSTS from `vite dev`: browsers can pin https://localhost and
+	// break OAuth. `dev` is fixed at build time; process.env.NODE_ENV is not set
+	// on Cloudflare, so it cannot tell production apart.
+	if (!dev) {
 		headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
 	}
 	headers.set('X-Content-Type-Options', 'nosniff');
 	headers.set('X-Frame-Options', 'SAMEORIGIN');
 	headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-	headers.set('Content-Security-Policy', CSP_HEADER);
-
-	// Gearing model + item DB: short CDN cache with must-revalidate; clients also bust via ?v=
-	if (path.startsWith('/gearing/') && path.endsWith('.json')) {
-		headers.set(
-			'Cache-Control',
-			'public, max-age=300, stale-while-revalidate=86400, must-revalidate'
-		);
+	// A rendered page already carries kit.csp's policy with this request's
+	// nonce; replacing it would turn the protection off. Anything else (no
+	// policy, or one a route passed on from fetch()) gets the fallback.
+	if (!headers.get('Content-Security-Policy')?.includes("'nonce-")) {
+		headers.set('Content-Security-Policy', CSP_HEADER);
 	}
 }
 
 const handleSecurity: Handle = async ({ event, resolve }) => {
+	// The head is in the first chunk of a page; later chunks (streamed data)
+	// are left alone.
+	let headDone = false;
 	const response = await resolve(event, {
-		filterSerializedResponseHeaders(name) {
-			// ensure these headers are not stripped during SSR streaming
-			return ['content-security-policy'].includes(name.toLowerCase());
+		transformPageChunk: ({ html }) => {
+			if (headDone) return html;
+			headDone = true;
+			return fillScriptNonces(html);
 		}
 	});
-
-	const path = event.url.pathname;
 	try {
-		setSecurityHeaders(response.headers, path);
+		setSecurityHeaders(response.headers);
 		return response;
 	} catch {
-		// Read-only headers: a response out of Cloudflare's cache, or one a route
-		// passed on from fetch(). The headers go on a copy of it.
+		// Read-only headers: a response out of Cloudflare's cache, one a route
+		// passed on from fetch(), or a redirect. The headers go on a copy of it.
 		const copy = new Response(response.body, response);
-		setSecurityHeaders(copy.headers, path);
+		setSecurityHeaders(copy.headers);
 		return copy;
 	}
 };
@@ -87,12 +103,44 @@ async function handleAuth({ event, resolve }: Parameters<Handle>[0]) {
 	if (typeof authHandle !== 'function') {
 		return resolve(event);
 	}
-	return authHandle({ event, resolve });
+	return authHandle({
+		event,
+		resolve: (next, options) => {
+			shareSessionLookup(next.locals);
+			return resolve(next, options);
+		}
+	});
 }
 
-// Exported for tests so the response-header contract can be exercised
-// without booting Auth.js. Production wiring still uses `handle` below.
-export const handle = sequence(handleAuth, handleSecurity);
+/**
+ * Makes every `locals.auth()` and `locals.getSession()` call of one request
+ * share a single lookup. Auth.js keeps sessions in the database, so each call
+ * is a query (and a profile touch in the session callback), and the root
+ * layout, a page's load and an endpoint can each ask in the same request.
+ * Runs after Auth.js has set both functions and before any load or endpoint
+ * calls them. A lookup that fails is shared too, so an outage costs one query
+ * per request, not one per caller.
+ */
+export function shareSessionLookup(locals: App.Locals): void {
+	const auth = locals.auth;
+	const getSession = locals.getSession;
+	if (auth) locals.auth = once(auth);
+	if (getSession) {
+		// Auth.js makes getSession the same function as auth; keep them one lookup.
+		locals.getSession = getSession === auth ? locals.auth : once(getSession);
+	}
+}
 
+function once(lookup: () => Promise<Session | null>): () => Promise<Session | null> {
+	let pending: Promise<Session | null> | undefined;
+	return () => (pending ??= lookup());
+}
+
+// Security first, so it also wraps the responses Auth.js answers itself
+// (/auth/signin, /auth/callback, /auth/session...) without calling resolve.
+export const handle = sequence(handleSecurity, handleAuth);
+
+// Exported for tests so the response-header contract can be exercised
+// without booting Auth.js. Production wiring uses `handle` above.
 export const __securityHandlerForTests: Handle = handleSecurity;
 export const __cspHeaderForTests = CSP_HEADER;

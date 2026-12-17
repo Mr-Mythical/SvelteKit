@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { base } from '$app/paths';
 	import { afterNavigate } from '$app/navigation';
-	import { toggleMode } from 'mode-watcher';
+	import { mode, toggleMode } from 'mode-watcher';
 	import type { Session } from '@auth/core/types';
 	import Sun from '@lucide/svelte/icons/sun';
 	import Moon from '@lucide/svelte/icons/moon';
@@ -16,8 +16,6 @@
 	import { DISCORD_URL } from '$lib/data/addons';
 	import { isNavActive, NAV_GROUPS, NAV_LINKS, type NavGroup } from '$lib/data/siteNav';
 
-	type AppSession = Session & { user?: { battletag?: string } & NonNullable<Session['user']> };
-
 	/** Matches the CSS breakpoint where the desktop nav and search field show. */
 	const DESKTOP = '(min-width: 1024px)';
 
@@ -26,10 +24,15 @@
 	let openGroup = $state<number | null>(null);
 	let nav: HTMLElement | undefined = $state();
 	let desktopSearch: ReturnType<typeof SiteSearch> | undefined = $state();
+	let panelSearch: ReturnType<typeof SiteSearch> | undefined = $state();
+	let searchButton: HTMLButtonElement | undefined = $state();
+	let menuButton: HTMLButtonElement | undefined = $state();
 
 	const pathname = $derived(page.url.pathname);
-	const session = $derived(page.data.session as AppSession | null | undefined);
-	const battletag = $derived(session?.user?.battletag ?? session?.user?.name ?? null);
+	const session = $derived(page.data.session as Session | null | undefined);
+	// Auth.js keeps the player's BattleTag in user.name; only the signed-in
+	// owner ever sees it here.
+	const battletag = $derived(session?.user?.name ?? null);
 	const supporter = $derived(Boolean(page.data.supporter));
 
 	const groupActive = (group: NavGroup) =>
@@ -68,6 +71,16 @@
 			button?.focus();
 			return;
 		}
+		// The search field takes the first Escape to clear its text; once it is
+		// empty (or focus is elsewhere), Escape closes the phone panel and puts
+		// focus back on the button that opened it.
+		if (event.key === 'Escape' && (menuOpen || searchOpen) && !event.defaultPrevented) {
+			const button = searchOpen ? searchButton : menuButton;
+			menuOpen = false;
+			searchOpen = false;
+			button?.focus();
+			return;
+		}
 		// "/" jumps to the search, as on many sites, unless you are typing.
 		if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
 		const target = event.target as HTMLElement | null;
@@ -77,6 +90,9 @@
 		event.preventDefault();
 		if (window.matchMedia(DESKTOP).matches) {
 			desktopSearch?.focus();
+		} else if (searchOpen) {
+			// Already open: autofocus only runs when the panel opens, so focus it here.
+			panelSearch?.focus();
 		} else {
 			searchOpen = true;
 			menuOpen = false;
@@ -166,10 +182,11 @@
 			</div>
 
 			<button
+				bind:this={searchButton}
 				type="button"
 				class="icon-btn icon-btn--search"
 				onclick={toggleSearch}
-				aria-label={searchOpen ? 'Close search' : 'Search characters and guilds'}
+				aria-label={searchOpen ? 'Close search' : 'Search characters, guilds and teams'}
 				aria-expanded={searchOpen}
 				aria-controls="mobile-search"
 			>
@@ -184,7 +201,15 @@
 				Discord
 			</a>
 
-			<button type="button" class="icon-btn" onclick={toggleMode} aria-label="Toggle theme">
+			<!-- A toggle named for one state, so "Dark theme, pressed" says what is on
+			     and what pressing it does. -->
+			<button
+				type="button"
+				class="icon-btn"
+				onclick={toggleMode}
+				aria-label="Dark theme"
+				aria-pressed={mode.current === 'dark'}
+			>
 				<span class="icon-wrap icon-sun"><Sun size={18} aria-hidden="true" /></span>
 				<span class="icon-wrap icon-moon"><Moon size={18} aria-hidden="true" /></span>
 			</button>
@@ -207,6 +232,7 @@
 			{/if}
 
 			<button
+				bind:this={menuButton}
 				type="button"
 				class="icon-btn icon-btn--menu"
 				onclick={toggleMenu}
@@ -225,16 +251,16 @@
 
 	{#if searchOpen}
 		<div class="mobile-panel" id="mobile-search">
-			<SiteSearch variant="panel" autofocus onnavigate={closeAll} />
+			<SiteSearch bind:this={panelSearch} variant="panel" autofocus onnavigate={closeAll} />
 		</div>
 	{/if}
 
 	{#if menuOpen}
 		<div class="mobile-panel mobile" id="mobile-nav">
 			<nav aria-label="Primary">
-				{#each NAV_GROUPS as group (group.label)}
-					<p class="mobile-group">{group.label}</p>
-					<ul>
+				{#each NAV_GROUPS as group, g (group.label)}
+					<p class="mobile-group" id="mobile-group-{g}">{group.label}</p>
+					<ul aria-labelledby="mobile-group-{g}">
 						{#each group.links as link (link.href)}
 							<li>
 								<a
@@ -250,8 +276,8 @@
 						{/each}
 					</ul>
 				{/each}
-				<p class="mobile-group">More</p>
-				<ul>
+				<p class="mobile-group" id="mobile-group-more">More</p>
+				<ul aria-labelledby="mobile-group-more">
 					{#each [...NAV_LINKS, { href: '/about', label: 'About' }] as link (link.href)}
 						<li>
 							<a
@@ -463,7 +489,12 @@
 	.group-link:hover,
 	.group-link:focus-visible {
 		background: hsl(var(--secondary));
-		outline: none;
+	}
+
+	/* The tint alone is too faint to find (about 1.3:1), so focus gets the ring too. */
+	.group-link:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
 	}
 
 	.group-link-label {
@@ -647,7 +678,12 @@
 	.mobile-link:hover,
 	.mobile-link:focus-visible {
 		background: hsl(var(--secondary));
-		outline: none;
+	}
+
+	/* A ring, so focus never looks like the current-page tint. */
+	.mobile-link:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
 	}
 
 	/* The page you're on: a bar and a tint, not the Discord link's colour. */

@@ -6,10 +6,10 @@
  * keeps the same weekly rows.
  */
 import { and, eq, sql } from 'drizzle-orm';
-import { getUserDb } from './userDb';
+import { getUserDb, type UserDb } from './userDb';
 import { characterScoreWeeks, knownCharacters } from './userSchema';
 import { dbOperation } from './_helpers';
-import type { CharacterKey, UserDb } from './characterSnapshots';
+import type { CharacterKey } from './characterSnapshots';
 import type { BestRun } from '$lib/calculations/goalPlan';
 import { weekRowsFor, type RunsCopy } from '$lib/calculations/scoreWeeks';
 import type { SeasonProfile } from '$lib/server/seasonProfile';

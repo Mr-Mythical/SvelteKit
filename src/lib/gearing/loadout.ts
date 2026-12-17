@@ -69,7 +69,10 @@ export type LoadoutSearchOpts = {
 	 */
 	maxCombinations?: number;
 	onProgress?: (progress: LoadoutSearchProgress) => void;
-	/** Emit progress every N leaf evaluations (default 5000 sync / yield interval coop). */
+	/**
+	 * Emit progress every N leaf evaluations (default 25 000 for sync/worker; 600 for
+	 * the main-thread cooperative search, which also yields at that interval).
+	 */
 	progressEvery?: number;
 	/**
 	 * Parallel shard (browser multi-core). Worker `i` of `shardCount` only runs
@@ -369,7 +372,19 @@ function isValidWeaponCombo(
 }
 
 function deltaVsEquipped(cand: Cand, eq: Cand | undefined): StatDelta {
-	if (!eq || cand.key === eq.key) return zeroDelta();
+	if (eq && cand.key === eq.key) return zeroDelta();
+	// Nothing worn in this slot (staff with no off-hand, missing neck or ring): the
+	// paper doll has no stats from it, so the candidate adds all of its own stats.
+	// Empty candidates carry zero stats, so they still add nothing.
+	if (!eq) {
+		return {
+			primary_stat: cand.stats.primary_stat ?? 0,
+			crit: cand.stats.crit ?? 0,
+			haste: cand.stats.haste ?? 0,
+			mastery: cand.stats.mastery ?? 0,
+			versatility: cand.stats.versatility ?? 0
+		};
+	}
 	return {
 		primary_stat: (cand.stats.primary_stat ?? 0) - (eq.stats.primary_stat ?? 0),
 		crit: (cand.stats.crit ?? 0) - (eq.stats.crit ?? 0),
@@ -411,8 +426,41 @@ function slotListsShareItemKeys(slotCandidates: Record<number, Cand[]>): boolean
 	return false;
 }
 
+/**
+ * Ring keys listed for both ring slots (bag / season rings). Worn rings are only
+ * listed for the slot they are worn in, so they have no mirrored pair.
+ */
+function ringKeysInBothSlots(list11: readonly Cand[], list12: readonly Cand[]): Set<string> {
+	const in11 = new Set<string>();
+	for (const cand of list11) {
+		if (cand?.key && cand.link && !isEmptyKey(cand.key)) in11.add(cand.key);
+	}
+	const both = new Set<string>();
+	for (const cand of list12) {
+		if (cand?.key && cand.link && in11.has(cand.key)) both.add(cand.key);
+	}
+	return both;
+}
+
+/**
+ * True when (k1 in ring 1, k2 in ring 2) is the mirror of a pair the search
+ * also visits (k2 in ring 1, k1 in ring 2), so it can be skipped. Only pairs
+ * where both rings can go in either slot have a mirror: skipping a pair that
+ * has a worn ring in it would drop real loadouts such as "keep ring 2, replace
+ * ring 1".
+ */
+function isMirroredRingPair(
+	k1: string | undefined,
+	k2: string | undefined,
+	bothSlots: ReadonlySet<string>
+): boolean {
+	if (!k1 || !k2 || k1 <= k2) return false;
+	return bothSlots.has(k1) && bothSlots.has(k2);
+}
+
 /** Exact ring1×ring2 pairs (unique key + ring order), matching search leaf filter. */
 function countRingPairCombinations(list11: Cand[], list12: Cand[]): number {
+	const bothSlots = ringKeysInBothSlots(list11, list12);
 	let total = 0;
 	for (const c1 of list11) {
 		for (const c2 of list12) {
@@ -421,7 +469,7 @@ function countRingPairCombinations(list11: Cand[], list12: Cand[]): number {
 			const e1 = isEmptyKey(k1);
 			const e2 = isEmptyKey(k2);
 			if (!e1 && !e2 && k1 === k2) continue;
-			if (k1 && k2 && !e1 && !e2 && k1 > k2) continue;
+			if (isMirroredRingPair(k1, k2, bothSlots)) continue;
 			total += 1;
 		}
 	}
@@ -463,6 +511,10 @@ function countLoadoutCombinationsDp(
 	if (weaponPairs.length === 0) return 0;
 	const minTier = tierRules?.active ? tierRules.minTierSetPieces : 0;
 	const order = BAG_NONWEAPON_SLOT_ORDER;
+	const ringBothSlots = ringKeysInBothSlots(
+		effectiveSlotList(slotCandidates, 11),
+		effectiveSlotList(slotCandidates, 12)
+	);
 
 	type Ways = Map<string, number>;
 	const encode = (tier: number, ring1: string) => `${tier}\0${ring1}`;
@@ -492,7 +544,7 @@ function countLoadoutCombinationsDp(
 				const key = cand.key;
 				const empty = isEmptyKey(key);
 				if (slotId === 12 && ring1 !== '' && key && !empty) {
-					if (key === ring1 || ring1 > key) continue;
+					if (key === ring1 || isMirroredRingPair(ring1, key, ringBothSlots)) continue;
 				}
 				if (
 					!empty &&
@@ -662,7 +714,10 @@ function buildSlotRows(
 	for (const slotId of BAG_SCAN_SLOT_ORDER) {
 		const chosen = bestAssign[slotId] ?? equipped[slotId] ?? null;
 		const eq = equipped[slotId] ?? null;
-		if (!chosen || !chosen.link) continue;
+		if (!chosen) continue;
+		// An empty pick only matters when it takes off a worn piece (the off-hand
+		// that comes off for a two-hander); otherwise the slot was and stays empty.
+		if (!chosen.link && !(eq && eq.link && !eq._empty)) continue;
 		const isUpgrade = !eq || eq.key !== chosen.key;
 		slotRows.push({
 			slotId,
@@ -697,6 +752,8 @@ type PreparedSearch = {
 	/** Leading non-weapon slots folded into the parallel job key (0–3). */
 	shardBranchDepth: number;
 	tierRules: TierPruneRules | null;
+	/** Ring keys listed for both ring slots (see {@link isMirroredRingPair}). */
+	ringBothSlots: Set<string>;
 	control?: LoadoutSearchControl;
 };
 
@@ -813,9 +870,7 @@ export function buildLoadoutSearchPlan(
 				: naiveTotal;
 	const shardBranchDepth = chooseShardBranchDepth(slotCandidates, weaponPairs.length, shardCount);
 	if (tierRules) {
-		warnings.push(
-			`Enforcing ${tierRules.minTierSetPieces}-piece tier set (${tierRules.targetMatchKeys.join(', ')}).`
-		);
+		warnings.push(`Keeping your ${tierRules.minTierSetPieces}-piece tier set bonus.`);
 	}
 
 	return {
@@ -877,6 +932,10 @@ function hydratePlan(
 		// Prefer the plan's depth (computed for the real pool size on main).
 		shardBranchDepth: plan.shardBranchDepth,
 		tierRules: plan.tierRules,
+		ringBothSlots: ringKeysInBothSlots(
+			slotCandList(plan.slotCandidates, 11),
+			slotCandList(plan.slotCandidates, 12)
+		),
 		control: opts?.control
 	};
 }
@@ -970,7 +1029,9 @@ function cloneAssign(assign: Record<number, Cand>): Record<number, Cand> {
 function evalLeaf(prep: PreparedSearch, run: RunState) {
 	const ring1 = run.assign[11];
 	const ring2 = run.assign[12];
-	if (ring1?.key && ring2?.key && ring1.link && ring2.link && ring1.key > ring2.key) return;
+	if (ring1?.link && ring2?.link && isMirroredRingPair(ring1.key, ring2.key, prep.ringBothSlots)) {
+		return;
+	}
 
 	if (
 		prep.tierRules?.active &&
@@ -1041,6 +1102,10 @@ export function countValidLoadoutLeaves(
 	let count = 0;
 	const used = new Set<string>();
 	const assign: Record<number, Cand> = {};
+	const ringBothSlots = ringKeysInBothSlots(
+		slotCandList(slotCandidates, 11),
+		slotCandList(slotCandidates, 12)
+	);
 
 	const mark = (cand: Cand, slotId: number, on: boolean) => {
 		if (on) {
@@ -1056,7 +1121,7 @@ export function countValidLoadoutLeaves(
 		if (idx > nonWeapon.length) {
 			const ring1 = assign[11];
 			const ring2 = assign[12];
-			if (ring1?.key && ring2?.key && ring1.link && ring2.link && ring1.key > ring2.key) {
+			if (ring1?.link && ring2?.link && isMirroredRingPair(ring1.key, ring2.key, ringBothSlots)) {
 				return;
 			}
 			if (

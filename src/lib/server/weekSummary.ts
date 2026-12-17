@@ -15,6 +15,7 @@ import type { TitleRegion } from '$lib/calculations/titleCutoff';
 import { characterPath } from '$lib/calculations/characterProfile';
 import { seasonDungeon } from '$lib/data/season';
 import type { SpecRole } from '$lib/data/specIds';
+import { hiddenAmong } from '$lib/db/publicProfiles';
 import { topRunsSince } from '$lib/db/weeklyRuns';
 import { getRegionTitle, getWeekAffixes, type RegionTitle } from './raiderioSeason';
 import { realmName } from './siteSearch';
@@ -60,14 +61,22 @@ export interface WeekSummary {
 	topRuns: WeekTopRun[] | null;
 }
 
-/** Highest keys timed in the region since the reset, kept for a few minutes. */
+/** A cached member, with the realm slug and name its hidden state is looked up by. */
+type CachedMember = WeekRunMember & { realm: string; name: string };
+type CachedRun = Omit<WeekTopRun, 'members'> & { members: CachedMember[] };
+
+/**
+ * Highest keys timed in the region since the reset. The runs are kept for a
+ * few minutes, but hidden characters are dropped on every call: a player who
+ * hides their page leaves the list at once, not when the entry expires.
+ */
 export async function loadTopRuns(
 	region: TitleRegion,
 	weekStart: Date,
 	limit = TOP_RUNS_SHOWN
 ): Promise<WeekTopRun[] | null> {
 	try {
-		return await memoryCacheGetOrSet(
+		const runs = await memoryCacheGetOrSet<CachedRun[]>(
 			`week:top:${region}:${weekStart.toISOString()}:${limit}`,
 			TOP_RUNS_TTL_MS,
 			async () => {
@@ -86,6 +95,8 @@ export async function loadTopRuns(
 							timerMs: dungeon.timerMs,
 							completedAt: run.completedAt.toISOString(),
 							members: run.members.map((m) => ({
+								realm: m.realm,
+								name: m.name,
 								displayName: m.displayName,
 								className: m.className,
 								specName: m.specName,
@@ -98,6 +109,18 @@ export async function loadTopRuns(
 				});
 			}
 		);
+		const keys = runs.flatMap((run) =>
+			run.members.map((m) => ({ region, realm: m.realm, name: m.name }))
+		);
+		// If this lookup fails the runs are not shown at all, rather than risk
+		// showing a hidden character.
+		const hidden = keys.length > 0 ? await hiddenAmong(keys) : new Set<string>();
+		return runs.map((run) => ({
+			...run,
+			members: run.members
+				.filter((m) => !hidden.has(`${region}:${m.realm}:${m.name}`))
+				.map(({ realm: _realm, name: _name, ...member }) => member)
+		}));
 	} catch (error) {
 		logServerError('weekSummary', `top runs for ${region} failed`, error);
 		return null;

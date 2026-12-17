@@ -2,6 +2,7 @@
 // Reads DATABASE_USER_URL from the environment or .env.
 import postgres from 'postgres';
 import { readFileSync, existsSync } from 'node:fs';
+import { parseDays } from './usage-report-days.mjs';
 
 if (!process.env.DATABASE_USER_URL && existsSync('.env')) {
 	const match = readFileSync('.env', 'utf8').match(/^DATABASE_USER_URL=["']?([^"'\r\n]+)/m);
@@ -12,9 +13,13 @@ if (!process.env.DATABASE_USER_URL) {
 	process.exit(1);
 }
 
-const days = Math.max(1, Number(process.argv[2]) || 30);
-const sql = postgres(process.env.DATABASE_USER_URL, { max: 1 });
-const since = sql`day >= current_date - ${days}::int`;
+// A whole number of days from 1 to 3650; see usage-report-days.mjs.
+const days = parseDays(process.argv[2]);
+// prepare: false as in the app (src/lib/db/connection.ts): Supabase's transaction pooler
+// does not keep named prepared statements between queries.
+const sql = postgres(process.env.DATABASE_USER_URL, { max: 1, prepare: false });
+// Exactly `days` dates, today included: with 30, today and the 29 days before it.
+const since = sql`day > current_date - ${days}::int`;
 
 try {
 	const totals = await sql`

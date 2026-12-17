@@ -1,20 +1,26 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
+	import { signIn } from '@auth/sveltekit/client';
 	import { Card } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { recentReports, type RecentReport } from '$lib/stores/recentReports';
+	import {
+		recentReports,
+		type RecentReport,
+		type RecentReportsSource
+	} from '$lib/stores/recentReports';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { logClientError } from '$lib/clientLog';
+	import { track } from '$lib/analytics/client';
 
 	interface CharacterReport {
 		code: string;
 		title: string;
 		timestamp: number;
 		guild: { name: string } | null;
-		owner: { name: string };
-		sourceCharacter: { name: string; realm: string; region: string };
+		/** Warcraft Logs does not always name an uploader. */
+		owner?: { name?: string } | null;
 	}
 
 	interface GuildSummary {
@@ -34,10 +40,16 @@
 
 	let recent: RecentReport[] = $state([]);
 	let recentLoading = $state(true);
+	let recentSource: RecentReportsSource = $state(null);
 	let characterReports: CharacterReport[] = $state([]);
 	let guilds: GuildSummary[] = $state([]);
 	let characterLoading = $state(true);
+	let characterError = $state(false);
 	let guildFilter: string | null = $state(null);
+	let showAllCharacterReports = $state(false);
+	let isSigningIn = $state(false);
+	/** True once the visitor has picked a chip, "All" included. */
+	let filterChosen = false;
 
 	const unsubscribeRecent = recentReports.subscribe((value) => {
 		recent = value;
@@ -47,6 +59,10 @@
 		recentLoading = value;
 	});
 
+	const unsubscribeRecentSource = recentReports.source.subscribe((value) => {
+		recentSource = value;
+	});
+
 	const filteredCharacterReports = $derived(
 		guildFilter
 			? characterReports.filter((report) => report.guild?.name === guildFilter)
@@ -54,43 +70,84 @@
 	);
 
 	const visibleCharacterReports = $derived(
-		filteredCharacterReports.slice(0, MAX_PERSONAL_GUILD_REPORTS_SHOWN)
+		showAllCharacterReports
+			? filteredCharacterReports
+			: filteredCharacterReports.slice(0, MAX_PERSONAL_GUILD_REPORTS_SHOWN)
 	);
+
+	/** The uploader's name, or a stand-in when Warcraft Logs gave none. */
+	function ownerName(owner: { name?: string } | null | undefined): string {
+		return owner?.name || 'Unknown';
+	}
 
 	async function syncCharacterReports() {
 		characterLoading = true;
+		characterError = false;
 		try {
 			const response = await fetch('/api/character-reports');
-			if (response.ok) {
-				const data = await response.json();
-				characterReports = data.reports ?? [];
-				guilds = data.guilds ?? [];
-				if (guilds.length > 0) {
-					const topGuild = guilds.reduce((best, current) =>
-						current.count > best.count ? current : best
-					);
-					guildFilter = topGuild.name;
-				}
+			if (!response.ok) {
+				characterError = true;
+				logClientError(
+					'yourReports',
+					`character reports failed status=${response.status}`,
+					new Error(`status ${response.status}`)
+				);
+				return;
+			}
+			const data = await response.json();
+			characterReports = data.reports ?? [];
+			guilds = data.guilds ?? [];
+			// Start on the busiest guild, but keep a filter the visitor chose
+			// ("All" included) across refreshes, unless that guild is gone.
+			const chosenGuildGone =
+				guildFilter !== null && !guilds.some((guild) => guild.name === guildFilter);
+			if (!filterChosen || chosenGuildGone) {
+				guildFilter =
+					guilds.length > 0
+						? guilds.reduce((best, current) => (current.count > best.count ? current : best)).name
+						: null;
 			}
 		} catch (error) {
+			characterError = true;
 			logClientError('yourReports', 'Failed to load character reports', error);
 		} finally {
 			characterLoading = false;
 		}
 	}
 
+	function chooseGuild(name: string | null) {
+		filterChosen = true;
+		guildFilter = name;
+		showAllCharacterReports = false;
+	}
+
+	async function handleSignIn() {
+		track('sign_in_click', 'raid_reports');
+		isSigningIn = true;
+		try {
+			// Auth.js brings the visitor back to this page afterwards.
+			await signIn('battlenet');
+		} catch (error) {
+			logClientError('yourReports', 'sign-in failed', error);
+			isSigningIn = false;
+		}
+	}
+
 	onMount(async () => {
-		await recentReports.init();
+		// Recent reports exist only for a signed-in player, and the signed-out
+		// panel does not show them: asking would only earn a 401.
 		if (!session) {
 			characterLoading = false;
+			recentLoading = false;
 			return;
 		}
-		await syncCharacterReports();
+		await Promise.all([recentReports.init(), syncCharacterReports()]);
 	});
 
 	onDestroy(() => {
 		unsubscribeRecent();
 		unsubscribeRecentLoading();
+		unsubscribeRecentSource();
 	});
 
 	function formatTimestamp(timestamp: number): string {
@@ -107,10 +164,14 @@
 	<div class="p-2">
 		{#if !session}
 			<section class="reports-logged-out">
-				<h3 class="report-title">Your reports</h3>
 				<p class="report-note">Sign in to sync reports across devices and keep recent history.</p>
-				<Button href="/auth/signin?provider=battlenet" size="sm" class="h-8 w-full text-xs">
-					Sign in with Battle.net
+				<Button size="sm" class="h-8 w-full text-xs" onclick={handleSignIn} disabled={isSigningIn}>
+					{#if isSigningIn}
+						<Loader2 class="mr-1 h-3 w-3 animate-spin" aria-hidden="true" />
+						Redirecting to Battle.net…
+					{:else}
+						Sign in with Battle.net
+					{/if}
 				</Button>
 			</section>
 		{:else}
@@ -135,16 +196,26 @@
 						<div class="py-2 text-center">
 							<Loader2 class="text-muted-foreground mx-auto h-4 w-4 animate-spin" />
 						</div>
+					{:else if characterError && characterReports.length === 0}
+						<p class="report-note" role="alert">
+							Reports could not be loaded. Try again with the sync button.
+						</p>
 					{:else if characterReports.length === 0}
-						<p class="report-note">No reports found from your imported characters.</p>
+						<p class="report-note">No recent reports from your characters' guilds.</p>
 					{:else}
+						{#if characterError}
+							<p class="report-note" role="alert">
+								Reports could not be refreshed. Showing the last list.
+							</p>
+						{/if}
 						{#if guilds.length > 0}
-							<div class="guild-filters">
+							<div class="guild-filters" role="group" aria-label="Filter by guild">
 								<button
 									type="button"
 									class="guild-chip"
 									class:guild-chip-active={guildFilter === null}
-									onclick={() => (guildFilter = null)}
+									aria-pressed={guildFilter === null}
+									onclick={() => chooseGuild(null)}
 								>
 									All
 								</button>
@@ -153,7 +224,8 @@
 										type="button"
 										class="guild-chip"
 										class:guild-chip-active={guildFilter === guild.name}
-										onclick={() => (guildFilter = guild.name)}
+										aria-pressed={guildFilter === guild.name}
+										onclick={() => chooseGuild(guild.name)}
 									>
 										{guild.name}
 										<span class="guild-chip-count">{guild.count}</span>
@@ -189,12 +261,25 @@
 														Guild: -
 													{/if}
 												</span>
-												<span class="shrink-0">By: {report.owner.name}</span>
+												<span class="shrink-0">By: {ownerName(report.owner)}</span>
 											</div>
 										</div>
 									</Button>
 								{/each}
 							</div>
+							{#if filteredCharacterReports.length > MAX_PERSONAL_GUILD_REPORTS_SHOWN}
+								<Button
+									variant="ghost"
+									size="sm"
+									class="h-7 text-xs"
+									aria-expanded={showAllCharacterReports}
+									onclick={() => (showAllCharacterReports = !showAllCharacterReports)}
+								>
+									{showAllCharacterReports
+										? 'Show fewer'
+										: `Show all ${filteredCharacterReports.length} reports`}
+								</Button>
+							{/if}
 						{/if}
 					{/if}
 				</section>
@@ -212,6 +297,12 @@
 					{:else if recent.length === 0}
 						<p class="report-note">No recent reports yet.</p>
 					{:else}
+						{#if recentSource === 'local-storage'}
+							<p class="report-note">
+								Offline copy: your saved list could not be reached, so this is the one kept in this
+								browser.
+							</p>
+						{/if}
 						<div class="report-list">
 							{#each recent as report (report.code)}
 								<Button
@@ -236,7 +327,7 @@
 													Guild: -
 												{/if}
 											</span>
-											<span class="shrink-0">By: {report.owner.name}</span>
+											<span class="shrink-0">By: {ownerName(report.owner)}</span>
 										</div>
 									</div>
 								</Button>

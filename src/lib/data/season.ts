@@ -8,6 +8,13 @@ export const RAIDERIO_SEASON = 'season-mn-2';
 /** Raider.IO expansion id of the current season's expansion (Midnight). */
 export const RAIDERIO_EXPANSION_ID = 11;
 
+/**
+ * Highest character level in the current expansion. Rosters, guild
+ * leaderboards and recent-character lists keep only characters at this level.
+ * Not a keystone level: those are MAX_KEY_LEVEL and friends.
+ */
+export const MAX_CHARACTER_LEVEL = 90;
+
 export interface SeasonDungeon {
 	/** Challenge mode id, the dungeon id on Blizzard's leaderboards. */
 	id: number;

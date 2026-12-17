@@ -15,12 +15,12 @@ import {
 	type LookupDue
 } from '$lib/db/guilds';
 import { saveCharacterLookups, type CharacterLookup } from '$lib/db/characterLookups';
-import { getUserDb } from '$lib/db/userDb';
-import type { UserDb } from '$lib/db/characterSnapshots';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { blizzardReader, type GameDataGet } from './leaderboards';
 import { fetchGuild, guildSlugCandidates, type GuildKey } from './guildRoster';
 import { currentSeason, lookupSeasonProfile } from './seasonProfile';
+import { logServerWarn } from './logger';
 
 /** The roster is fetched again after this long. */
 export const ROSTER_FRESH_MS = 24 * 60 * 60 * 1000;
@@ -33,20 +33,33 @@ export const ROSTER_RETRY_MS = 60 * 60 * 1000;
 export const MEMBER_FRESH_MS = 6 * 60 * 60 * 1000;
 /** A failed lookup (rate limit, outage) is tried again after this long instead. */
 export const RETRY_AFTER_MS = 30 * 60 * 1000;
-/** Lookups per refresh call: stays well under Workers' subrequest limit. */
+/**
+ * Lookups per refresh call. Each costs one Battle.net request (the readers
+ * below never retry), plus up to 4 for a roster (two slug spellings when the
+ * guild is not stored yet), 2 for the season and 1 for the token: under 30 of
+ * the free plan's 50 subrequests.
+ */
 export const REFRESH_BATCH = 20;
-/** Parallel Battle.net requests (Workers allow six open connections). */
-const CONCURRENCY = 5;
+/**
+ * Parallel Battle.net requests. Workers allow six open connections per
+ * request, and the request's database client can hold two of them.
+ */
+const CONCURRENCY = 4;
 
 export interface Readers {
 	profile: GameDataGet;
 	gameData: GameDataGet;
 }
 
+/**
+ * Battle.net readers for guild and account lookups. They never retry a 429 or
+ * 503, so each lookup costs exactly one subrequest and the budgets here hold;
+ * a failed lookup is tried again after RETRY_AFTER_MS anyway.
+ */
 export function blizzardReaders(region: string): Readers {
 	return {
-		profile: blizzardReader(region, 'profile'),
-		gameData: blizzardReader(region, 'dynamic')
+		profile: blizzardReader(region, 'profile', { maxRetries: 0 }),
+		gameData: blizzardReader(region, 'dynamic', { maxRetries: 0 })
 	};
 }
 
@@ -136,8 +149,13 @@ export async function loadGuild(
 
 	const readers = opts.readers ?? blizzardReaders(key.region);
 	const serveStored = async (guild: GuildRow): Promise<LoadedGuild> => {
-		// Try again in an hour, not on every view or scheduled call.
-		await delayRosterFetch(key, new Date(now.getTime() - ROSTER_FRESH_MS + ROSTER_RETRY_MS), db);
+		// Try again in an hour, not on every view or scheduled call. Best effort:
+		// the stored copy is still worth serving when this write fails too.
+		try {
+			await delayRosterFetch(key, new Date(now.getTime() - ROSTER_FRESH_MS + ROSTER_RETRY_MS), db);
+		} catch (error) {
+			logServerWarn('guilds', 'could not delay roster fetch', errorCode(error));
+		}
 		return { kind: 'ok', guild, stale: true };
 	};
 	let fetched;
@@ -197,7 +215,8 @@ export interface RefreshProgress {
 /**
  * Ask Battle.net for the season profile of claimed characters of one region
  * and store the answers. A failed lookup is counted and stays marked as
- * tried; without a current season it throws.
+ * tried. When the current season can't be read, every claimed member counts
+ * as failed and is tried again later; only a failed save throws.
  */
 export async function lookUpClaimed(
 	region: string,
@@ -205,8 +224,13 @@ export async function lookUpClaimed(
 	opts: { now: Date; db: UserDb; readers: Readers }
 ): Promise<{ updated: number; failed: number }> {
 	const { now, db, readers } = opts;
-	const season = await currentSeason(region, readers.gameData, now.getTime());
-	if (!season) throw new Error('No current Mythic+ season');
+	const season = await currentSeason(region, readers.gameData, now.getTime()).catch(
+		(error: unknown) => {
+			logServerWarn('guilds', `season lookup failed for ${region}`, errorCode(error));
+			return null;
+		}
+	);
+	if (!season) return { updated: 0, failed: claimed.length };
 
 	const results = await inPool(claimed, CONCURRENCY, async (member) => ({
 		member,
@@ -263,6 +287,8 @@ export const JOB_MEMBER_FRESH_MS = 4 * 60 * 60 * 1000;
 export const TRACK_VIEWED_MS = 14 * 24 * 60 * 60 * 1000;
 /** Battle.net requests a roster fetch costs (summary and roster). */
 const ROSTER_COST = 2;
+/** Requests outside the lookups: the season index and detail, and the token. */
+const SETUP_COST = 3;
 /** Guilds read per scheduled call; more are left for the next call. */
 const GUILDS_PER_CALL = 25;
 
@@ -279,8 +305,9 @@ export interface GuildJobResult {
 
 /**
  * One call of the scheduled guild refresh: fetch old rosters and look up
- * members of tracked guilds, spending at most `budget` Battle.net requests.
- * Guilds with the oldest roster go first.
+ * members of tracked guilds, spending at most `budget` Battle.net requests
+ * (SETUP_COST of them kept for the season and token reads). Guilds with the
+ * oldest roster go first.
  */
 export async function refreshTrackedGuilds(
 	region: string,
@@ -308,7 +335,7 @@ export async function refreshTrackedGuilds(
 		failed: 0,
 		remaining: due.length === GUILDS_PER_CALL
 	};
-	let left = budget;
+	let left = budget - SETUP_COST;
 	for (const guild of due) {
 		const key = { region, realm: guild.realm, slug: guild.slug };
 		const rosterDue = now.getTime() - guild.rosterAt.getTime() >= ROSTER_FRESH_MS;
@@ -322,8 +349,11 @@ export async function refreshTrackedGuilds(
 			try {
 				const loaded = await loadGuild(key, { now, db, readers });
 				if (loaded.kind === 'ok' && !loaded.stale) result.rosters += 1;
-			} catch {
-				// Battle.net is down: the members below fail the same way and are retried.
+			} catch (error) {
+				// Battle.net or saving the roster failed. The guild comes due again
+				// next call; its members are still looked up below. Database errors
+				// are also logged in full where they happen.
+				logServerWarn('guilds/job', `roster ${key.realm}/${key.slug} failed`, errorCode(error));
 			}
 		}
 		const progress = await refreshGuildMembers(key, left, {

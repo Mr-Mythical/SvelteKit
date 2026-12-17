@@ -1,5 +1,9 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { isTokenExpired, requestClientCredentialsToken } from '../oauthBase';
+import {
+	isTokenExpired,
+	requestClientCredentialsToken,
+	TOKEN_EXPIRY_MARGIN_MS
+} from '../oauthBase';
 import type { AccessToken } from '$lib/types/apiTypes';
 
 describe('isTokenExpired', () => {
@@ -28,6 +32,22 @@ describe('isTokenExpired', () => {
 		try {
 			const token: AccessToken = { token: 't', expiresIn: 10, obtainedAt: now - 10_000 };
 			expect(isTokenExpired(token)).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('counts a token as expired a minute before its real expiry', () => {
+		const now = Date.now();
+		vi.useFakeTimers();
+		vi.setSystemTime(now);
+		try {
+			const lifetime = 3600;
+			const obtainedAt = now - lifetime * 1000 + TOKEN_EXPIRY_MARGIN_MS;
+			expect(isTokenExpired({ token: 't', expiresIn: lifetime, obtainedAt })).toBe(true);
+			expect(isTokenExpired({ token: 't', expiresIn: lifetime, obtainedAt: obtainedAt + 1 })).toBe(
+				false
+			);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -76,5 +96,47 @@ describe('requestClientCredentialsToken', () => {
 		await expect(requestClientCredentialsToken(url, 'cid', 'csecret', 'Blizzard')).rejects.toThrow(
 			/Blizzard.*503/
 		);
+	});
+
+	it.each([
+		['no access_token', { expires_in: 3600 }],
+		['an empty access_token', { access_token: '', expires_in: 3600 }],
+		['no expires_in', { access_token: 'abc' }],
+		['a string expires_in', { access_token: 'abc', expires_in: '3600' }],
+		['a zero expires_in', { access_token: 'abc', expires_in: 0 }]
+	])('rejects a 200 answer with %s', async (_label, body) => {
+		(global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+			ok: true,
+			json: async () => body
+		});
+		await expect(requestClientCredentialsToken(url, 'cid', 'csecret', 'WCL')).rejects.toThrow(
+			'Invalid WCL token response.'
+		);
+	});
+
+	it('gives the request a timeout so a hung token endpoint fails', async () => {
+		(global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+			ok: true,
+			json: async () => ({ access_token: 'abc', expires_in: 3600 })
+		});
+		await requestClientCredentialsToken(url, 'cid', 'csecret', 'TestProvider');
+		const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+		expect(init.signal).toBeInstanceOf(AbortSignal);
+	});
+
+	it('counts the lifetime from when the token was requested', async () => {
+		const start = Date.now();
+		vi.useFakeTimers();
+		vi.setSystemTime(start);
+		try {
+			(global.fetch as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => {
+				vi.setSystemTime(start + 2_000);
+				return { ok: true, json: async () => ({ access_token: 'abc', expires_in: 3600 }) };
+			});
+			const result = await requestClientCredentialsToken(url, 'cid', 'csecret', 'TestProvider');
+			expect(result.obtainedAt).toBe(start);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

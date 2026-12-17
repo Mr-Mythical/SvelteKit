@@ -1,0 +1,16 @@
+-- No change to the database: this migration only brings drizzle-kit's snapshot
+-- in line with the names the raid tables already have.
+--
+-- 0005 created the raid tables with the names the live database uses
+-- (WebsiteDataCollection's schema): UNIQUE constraints named *_key and
+-- encounter_id foreign keys named *_encounter_id_fkey. schema.ts and the
+-- snapshots called them unique indexes (*_uidx and two *_key) and
+-- *_encounter_id_encounters_encounter_id_fk foreign keys, so drizzle-kit
+-- believed different objects existed. schema.ts now names them as 0005 does,
+-- and drizzle-kit generated a DROP and ADD for each of them. Those statements
+-- were removed: running them would drop and recreate objects that already
+-- exist under the right names, and the DROPs of the *_fk and *_uidx names
+-- would fail because no such objects exist.
+--
+-- Apply it like any other migration (it runs nothing). From now on
+-- `drizzle-kit generate` and `db:push` see the raid tables as they are.

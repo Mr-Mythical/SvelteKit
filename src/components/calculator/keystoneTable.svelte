@@ -1,185 +1,237 @@
+<script module lang="ts">
+	import type { Run } from '$lib/types/dungeons';
+
+	/**
+	 * The rows the last character load put on the table. The calculator's
+	 * stores outlive the page, so when the player comes back by a client-side
+	 * link the table writes `?char=` again only while these rows are still the
+	 * ones on screen. Every edit makes a new array, so an edited plan is
+	 * written as runs instead and the share link keeps the edits.
+	 */
+	let importedRuns: Run[] | null = null;
+</script>
+
 <script lang="ts">
 	import DungeonCombobox from '../combobox/dungeonCombobox.svelte';
-	import * as Table from '$lib/components/ui/table';
 	import ArrowUp from '@lucide/svelte/icons/chevron-up';
 	import ArrowDown from '@lucide/svelte/icons/chevron-down';
 	import Star from '@lucide/svelte/icons/star';
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-	import { Label } from '$lib/components/ui/label';
-	import { Input } from '$lib/components/ui/input';
-	import { Button } from '$lib/components/ui/button/';
-	import { dungeonCount } from '$lib/types/dungeons';
-	import { dungeons } from '$lib/types/dungeons';
-	import { apiPopup } from '$lib/stores/calculator';
-	import { dungeonData } from '$lib/stores/calculator';
-	import { wowSummaryStore, activeCharacter } from '$lib/stores/calculator';
+	import { Dungeons, dungeonCount, dungeons } from '$lib/types/dungeons';
+	import { apiPopup, dungeonData, wowSummaryStore, activeCharacter } from '$lib/stores/calculator';
 	import { track } from '$lib/analytics/client';
 	import { scoreFormula, computeRunLevelsForScore } from '$lib/calculations/keystoneCalculations';
+	import {
+		MAX_KEY_LEVEL,
+		MAX_PLANNABLE_SCORE,
+		assignDungeon,
+		encodeRuns,
+		goalDelta,
+		parseScoreInput,
+		parseTargetParam,
+		rowsFromParam,
+		withTeamParamsFrom,
+		withoutTeamParams
+	} from '$lib/calculations/calculatorState';
 	import { logClientError } from '$lib/clientLog';
 	import { characterPath } from '$lib/calculations/characterProfile';
 	import { memberKey } from '$lib/calculations/teamPlan';
+	import { fetchRuns, fetchWowSummary } from '$lib/data/characterData';
+	import type { BlizzardCharacterFull } from '$lib/types/blizzardFull';
+	import { recentCharacters } from '$lib/stores/recentCharacters';
+	import RecentCharacters from './recentCharacters.svelte';
+	import ScoreColor from '../scoreColor.svelte';
+	import { replaceState, afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import { currentState } from '$lib/data/currentState';
+	import { onDestroy, onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 
-	let edit = true;
+	type CharacterRef = { characterName: string; region: string; realm: string };
+
 	let scoreGoal: number | undefined = $state();
+	/** True when the typed target was above the highest score the planner can lay out. */
+	let scoreCapped = $state(false);
 	let totalScore: number = $derived($dungeonData.runs.reduce((sum, r) => sum + r.score, 0));
-	let scoreUpdateTimeout: NodeJS.Timeout | undefined = $state();
+	/** A character's runs are being fetched; the table keeps its rows until they arrive. */
+	let loadingRuns = $state(false);
 	let isResetting = false; // Flag to prevent URL updates during reset
-	let isCalculatingFromScore = false; // Flag to prevent URL updates during score calculation
+	let isLoadingFromUrl = false;
 
-	let showTooltip = $state(false);
-	let tooltipX = $state(0);
-	let tooltipY = $state(0);
 	let feedbackRow = $state<number | null>(null);
 	let totalPulse = $state(false);
 	let listPulse = $state(false);
-	let rowFeedbackTimeout: ReturnType<typeof setTimeout> | undefined = $state();
-	let totalPulseTimeout: ReturnType<typeof setTimeout> | undefined = $state();
-	let listPulseTimeout: ReturnType<typeof setTimeout> | undefined = $state();
+	let rowFeedbackTimeout: ReturnType<typeof setTimeout> | undefined;
+	let totalPulseTimeout: ReturnType<typeof setTimeout> | undefined;
+	let listPulseTimeout: ReturnType<typeof setTimeout> | undefined;
 
-	import { fetchRuns, fetchWowSummary, emptyDungeonRuns } from '$lib/data/characterData';
-	import type { BlizzardCharacterFull } from '$lib/types/blizzardFull';
-	import { recentCharacters } from '$lib/stores/recentCharacters';
-	import RecentCharacters from '../raid/recentCharacters.svelte';
-	import ScoreColor from '../scoreColor.svelte';
-	import { goto, replaceState, afterNavigate } from '$app/navigation';
-	import { page } from '$app/state';
-	import { currentState } from '$lib/data/currentState';
-	import { onMount } from 'svelte';
-	import { toast } from 'svelte-sonner';
-
-	let currentCharacter: { characterName: string; region: string; realm: string } | null = null;
-
-	function loadCharacter(char: { characterName: string; region: string; realm: string }) {
-		isLoadingCharacter = true;
-		scoreGoal = undefined;
-		updateUrlWithCharacter(char);
-
-		loadCharacterData(char.characterName, char.region, char.realm).finally(() => {
-			setTimeout(() => (isLoadingCharacter = false), 100);
-		});
-	}
-
-	let isLoadingFromUrl = false;
-	let isLoadingCharacter = false;
-	let lastUrlRuns = '';
 	let lastUrlCharacter = '';
 	let lastUrlScore = '';
-	let isMounted = $state(false);
+	/**
+	 * Every character load gets a number. Only the latest load may write the
+	 * table, so two quick picks never show one character's runs under the
+	 * other's name, whichever fetch answers last.
+	 */
+	let loadSeq = 0;
 
-	// The team planner below keeps its own state in `team` / `teamLevel`. Those
-	// are not part of the calculator's saved state and must survive a restore.
-	const TEAM_PARAMS = ['team', 'teamLevel'];
+	// Each saved-state write is a request and a database write, so typing a
+	// target or clicking a stepper several times saves once, after a pause.
+	// The URL itself still updates at once.
+	const SAVE_DELAY_MS = 1200;
+	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	let pendingSave: string | null = null;
 
-	function withoutTeamParams(search: string): string {
-		const params = new URLSearchParams(search);
-		for (const name of TEAM_PARAMS) params.delete(name);
-		return params.toString();
+	function cancelSave() {
+		if (saveTimer) clearTimeout(saveTimer);
+		saveTimer = undefined;
+		pendingSave = null;
 	}
 
-	function withCurrentTeamParams(savedParams: string): string {
-		const params = new URLSearchParams(withoutTeamParams(savedParams));
-		const current = new URLSearchParams(window.location.search);
-		for (const name of TEAM_PARAMS) {
-			for (const value of current.getAll(name)) params.append(name, value);
-		}
-		return params.toString();
+	function flushSave() {
+		const params = pendingSave;
+		cancelSave();
+		if (params !== null) currentState.save(params);
 	}
+
+	function scheduleSave(params: string) {
+		if (saveTimer) clearTimeout(saveTimer);
+		pendingSave = params;
+		saveTimer = setTimeout(flushSave, SAVE_DELAY_MS);
+	}
+
+	// Leaving the page should not drop the last change. onDestroy covers
+	// client-side navigation; closing or reloading the tab, or going to another
+	// site, only fires pagehide, and a phone that switches apps may only report
+	// the page as hidden.
+	function flushWhenHidden() {
+		if (document.visibilityState === 'hidden') flushSave();
+	}
+	onMount(() => {
+		window.addEventListener('pagehide', flushSave);
+		document.addEventListener('visibilitychange', flushWhenHidden);
+		return () => {
+			window.removeEventListener('pagehide', flushSave);
+			document.removeEventListener('visibilitychange', flushWhenHidden);
+		};
+	});
+	onDestroy(flushSave);
 
 	function updateAndSaveUrl(currentUrl: URL, context: string) {
 		try {
 			replaceState(currentUrl.pathname + currentUrl.search, {});
 
+			// An empty state is saved too, so clearing every row by hand is not
+			// undone by the next visit.
 			if (page.data.session?.user) {
-				const newUrlParams = withoutTeamParams(currentUrl.search);
-				if (newUrlParams.length > 0) {
-					currentState.save(newUrlParams);
-				}
+				scheduleSave(withoutTeamParams(currentUrl.search));
 			}
 		} catch (err) {
 			logClientError('keystoneTable', `Failed to update URL for ${context}`, err);
 		}
 	}
 
-	async function loadCharacterData(name: string, region: string, realm: string) {
-		currentCharacter = { characterName: name, region, realm };
-		activeCharacter.set(currentCharacter);
-		track('character_import');
+	function characterKey(char: CharacterRef): string {
+		return `${char.characterName}-${char.region}-${char.realm}`;
+	}
 
-		dungeonData.set({ runs: emptyDungeonRuns() });
+	function characterFromParams(params: URLSearchParams): CharacterRef | null {
+		const characterName = params.get('char');
+		const region = params.get('region');
+		const realm = params.get('realm');
+		return characterName && region && realm ? { characterName, region, realm } : null;
+	}
+
+	/** A character picked from the recent or Battle.net list. */
+	function loadCharacter(char: CharacterRef) {
+		track('character_import');
+		updateUrlWithCharacter(char);
+		void loadCharacterData(char);
+	}
+
+	async function loadCharacterData(char: CharacterRef) {
+		const seq = ++loadSeq;
+		const { characterName: name, region, realm } = char;
+		loadingRuns = true;
 
 		const [runsResult, summaryResult] = await Promise.all([
 			fetchRuns(region, realm, name),
 			fetchWowSummary<BlizzardCharacterFull>(region, realm, name)
 		]);
 
-		if (runsResult.kind === 'ok') {
-			dungeonData.set({ runs: runsResult.runs });
-			toast.success('Runs fetched successfully.');
-			apiPopup.set(false);
-		} else if (runsResult.kind === 'empty') {
-			toast.error('No runs found for this character.');
-			apiPopup.set(false);
-		} else {
+		// A newer load (or a reset) started while this one waited.
+		if (seq !== loadSeq) return;
+		loadingRuns = false;
+
+		if (runsResult.kind === 'error') {
+			// Keep the table, character, portrait and target as they were, so a
+			// failed fetch does not wipe the player's plan. The URL already names
+			// the new character; point it back at what is on screen, so the
+			// share link, a reload and the saved state do not load that one.
 			logClientError('keystoneTable', 'Failed to fetch runs', runsResult.status);
 			toast.error('Could not load runs from Battle.net. Try again shortly.');
+			keepCurrentStateInUrl();
+			return;
+		}
+
+		setScoreGoal(undefined);
+		activeCharacter.set({ characterName: name, region, realm });
+		// fetchRuns already gives the dungeons not run their own rows.
+		const loaded = runsResult.kind === 'ok' ? { runs: runsResult.runs } : new Dungeons();
+		dungeonData.set(loaded);
+		importedRuns = loaded.runs;
+		if (runsResult.kind === 'ok') {
+			toast.success('Runs loaded.');
+		} else {
+			toast.error('No runs found for this character.');
 		}
 
 		if (summaryResult.kind === 'ok') {
 			wowSummaryStore.set(summaryResult.summary);
 		} else {
-			logClientError(
-				'keystoneTable',
-				'Failed to fetch WoW character summary',
-				summaryResult.status
-			);
+			// Never leave the previous character's portrait above these runs.
+			wowSummaryStore.set(null);
+			// A 404 is a character that does not exist (usually a typo), not a
+			// fault worth logging.
+			if (summaryResult.status !== 404) {
+				logClientError(
+					'keystoneTable',
+					'Failed to fetch WoW character summary',
+					summaryResult.status
+				);
+			}
 		}
 
-		if (page.data.session?.user) {
+		const characterExists = runsResult.kind === 'ok' || summaryResult.kind === 'ok';
+		if (characterExists && page.data.session?.user) {
 			try {
-				await recentCharacters.add({ characterName: name, region, realm });
+				const result = await recentCharacters.add({ characterName: name, region, realm });
+				// The runs are loaded either way; say why the character was not kept
+				// in the recent list (for example a character below max level).
+				if (result.status === 'rejected' && result.message) toast.info(result.message);
 			} catch (error) {
 				logClientError('keystoneTable', 'Failed to add character to recent list', error);
 			}
 		}
-	} // Helper function to get character info from URL
-	function getCharacterFromUrl(): string {
-		const name = page.url.searchParams.get('char');
-		const region = page.url.searchParams.get('region');
-		const realm = page.url.searchParams.get('realm');
-
-		if (name && region && realm) {
-			return `${name}-${region}-${realm}`;
-		}
-		return '';
 	}
 
-	async function loadCharacterFromUrl() {
-		const name = page.url.searchParams.get('char');
-		const region = page.url.searchParams.get('region');
-		const realm = page.url.searchParams.get('realm');
-
-		if (name && region && realm) {
-			await loadCharacterData(name, region, realm);
-		}
+	function setScoreGoal(score: number | undefined) {
+		scoreCapped = score !== undefined && score > MAX_PLANNABLE_SCORE;
+		scoreGoal = score === undefined ? undefined : Math.min(score, MAX_PLANNABLE_SCORE);
 	}
 
 	// Load score goal from URL parameters
 	function loadScoreFromUrl() {
-		const scoreParam = page.url.searchParams.get('score');
-		if (scoreParam) {
-			const score = parseInt(scoreParam);
-			if (!isNaN(score) && score > 0) {
-				// Set the score goal and trigger calculation
-				scoreGoal = score;
-				calculateScore();
-			}
+		const score = parseTargetParam(page.url.searchParams.get('score'));
+		if (score !== null) {
+			setScoreGoal(score);
+			calculateScore();
 		}
 	}
 
 	// Update URL with character information (clears runs and score)
-	function updateUrlWithCharacter(char: { characterName: string; region: string; realm: string }) {
+	function updateUrlWithCharacter(char: CharacterRef) {
 		if (isLoadingFromUrl || isResetting || typeof window === 'undefined') return;
 
 		try {
@@ -192,10 +244,9 @@
 			currentUrl.searchParams.set('region', char.region);
 			currentUrl.searchParams.set('realm', char.realm);
 
-			// Update tracking variables BEFORE URL change to prevent reactive interference
-			lastUrlRuns = '';
+			// Update tracking variables BEFORE URL change so afterNavigate sees no change
 			lastUrlScore = '';
-			lastUrlCharacter = `${char.characterName}-${char.region}-${char.realm}`;
+			lastUrlCharacter = characterKey(char);
 
 			updateAndSaveUrl(currentUrl, 'character data');
 		} catch (err) {
@@ -203,143 +254,17 @@
 		}
 	}
 
-	// Load runs from a parameter string (used for saved state loading)
+	/** Puts a share-link value on the table: one row per dungeon. */
 	function loadRunsFromParam(runsParam: string) {
 		if (!runsParam) return;
-
-		// Reset all runs to default first
-		dungeonData.update((data) => {
-			// Reset all runs
-			for (let i = 0; i < data.runs.length; i++) {
-				data.runs[i].mythic_level = 0;
-				data.runs[i].num_keystone_upgrades = 1;
-				data.runs[i].score = 0;
-			}
-
-			// Parse compact format without separators: ARAK152EDA121...
-			let appliedCount = 0;
-			let i = 0;
-			while (i < runsParam.length && appliedCount < data.runs.length) {
-				// Find the next dungeon short name
-				let foundDungeon = null;
-				let shortNameEnd = -1;
-
-				for (const dungeon of dungeons) {
-					const shortName = dungeon.short_name;
-					if (runsParam.startsWith(shortName, i)) {
-						foundDungeon = dungeon;
-						shortNameEnd = i + shortName.length;
-						break;
-					}
-				}
-
-				if (foundDungeon && shortNameEnd !== -1) {
-					// Extract level (2 digits) and stars (1 digit)
-					const levelStr = runsParam.substring(shortNameEnd, shortNameEnd + 2);
-					const starsStr = runsParam.substring(shortNameEnd + 2, shortNameEnd + 3);
-
-					let nextIndex = shortNameEnd + 3; // Default position after stars
-					let fractionalScore = 0;
-
-					// Check for fractional score (starts with '-')
-					if (nextIndex < runsParam.length && runsParam.charAt(nextIndex) === '-') {
-						nextIndex++; // Skip the '-'
-						let scoreEnd = nextIndex;
-
-						// Find the end of the score number (digits and one decimal point)
-						while (scoreEnd < runsParam.length) {
-							const char = runsParam.charAt(scoreEnd);
-							if (char >= '0' && char <= '9') {
-								scoreEnd++;
-							} else if (char === '.' && !runsParam.substring(nextIndex, scoreEnd).includes('.')) {
-								scoreEnd++; // Include decimal point (only one allowed)
-							} else {
-								break; // Stop at any non-digit, non-decimal character
-							}
-						}
-
-						const scoreStr = runsParam.substring(nextIndex, scoreEnd);
-						fractionalScore = parseFloat(scoreStr) || 0;
-						nextIndex = scoreEnd;
-					}
-
-					const level = parseInt(levelStr) || 0;
-					const stars = parseInt(starsStr) || 1;
-
-					if (level > 0 && stars >= 1 && stars <= 3) {
-						// Calculate base score and add fractional score
-						const baseScore = scoreFormula(level, stars);
-						const totalScore = baseScore + fractionalScore;
-
-						// Apply to the next available run slot
-						data.runs[appliedCount].dungeon = foundDungeon.value;
-						data.runs[appliedCount].mythic_level = level;
-						data.runs[appliedCount].num_keystone_upgrades = stars;
-						data.runs[appliedCount].score = totalScore;
-						appliedCount++;
-					}
-
-					i = nextIndex; // Move to next segment
-				} else {
-					// Skip unrecognized character
-					i++;
-				}
-			}
-
-			return data;
-		});
-	}
-
-	function loadFromUrl() {
-		try {
-			const runsParam = page.url.searchParams.get('runs');
-			if (runsParam) {
-				loadRunsFromParam(runsParam);
-			}
-		} catch (error) {
-			logClientError('keystoneTable', 'Failed to load from URL', error);
-		}
-	}
-
-	function buildCompactRunsData(): string {
-		let compactData = '';
-		for (let i = 0; i < $dungeonData.runs.length; i++) {
-			const run = $dungeonData.runs[i];
-
-			// Find the dungeon that matches the current run's dungeon value
-			const selectedDungeon = dungeons.find((d) => d.value === run.dungeon);
-
-			// Only include runs with meaningful data (level > 0) and valid dungeon
-			if (run.mythic_level > 0 && selectedDungeon) {
-				// Calculate expected score from level and stars
-				const expectedScore = scoreFormula(run.mythic_level, run.num_keystone_upgrades);
-
-				// Format: shortname + level (2 digits) + stars (1 digit)
-				const levelPadded = run.mythic_level.toString().padStart(2, '0');
-				let runData = `${selectedDungeon.short_name}${levelPadded}${run.num_keystone_upgrades}`;
-
-				// Only add fractional score if actual score differs from expected
-				if (Math.abs(run.score - expectedScore) > 0.1) {
-					// Small tolerance for floating point comparison
-					const fractionalScore = run.score - expectedScore;
-					if (fractionalScore >= 0 && fractionalScore <= 7.5) {
-						runData += `-${fractionalScore.toFixed(1)}`;
-					}
-				}
-
-				compactData += runData;
-			}
-		}
-
-		return compactData;
+		dungeonData.set({ runs: rowsFromParam(runsParam) });
 	}
 
 	function updateUrlWithCurrentData() {
-		if (isLoadingFromUrl || isResetting || isCalculatingFromScore || typeof window === 'undefined')
-			return;
+		if (isLoadingFromUrl || isResetting || typeof window === 'undefined') return;
 
 		try {
-			const compactData = buildCompactRunsData();
+			const compactData = encodeRuns($dungeonData.runs);
 
 			const currentUrl = new URL(window.location.href);
 
@@ -355,10 +280,8 @@
 
 			if (compactData.length > 0) {
 				currentUrl.searchParams.set('runs', compactData);
-				lastUrlRuns = compactData; // Update our tracking variable BEFORE URL change
 			} else {
 				currentUrl.searchParams.delete('runs');
-				lastUrlRuns = ''; // Update our tracking variable BEFORE URL change
 			}
 
 			updateAndSaveUrl(currentUrl, 'runs data');
@@ -368,6 +291,7 @@
 	}
 
 	// Update URL with score goal and include generated runs breakdown when available.
+	// A score of 0 removes the target and keeps the runs.
 	function updateUrlWithScore(score: number) {
 		if (isLoadingFromUrl || isResetting || typeof window === 'undefined') return;
 
@@ -386,13 +310,11 @@
 				lastUrlScore = '';
 			}
 
-			const compactData = buildCompactRunsData();
+			const compactData = encodeRuns($dungeonData.runs);
 			if (compactData.length > 0) {
 				currentUrl.searchParams.set('runs', compactData);
-				lastUrlRuns = compactData;
 			} else {
 				currentUrl.searchParams.delete('runs');
-				lastUrlRuns = '';
 			}
 
 			// Update tracking variables BEFORE URL change to prevent reactive interference
@@ -404,28 +326,104 @@
 		}
 	}
 
-	// Load saved state when component mounts
+	/**
+	 * Writes what is on screen into the URL, so the share link, a reload and
+	 * the saved state keep it. Used when the player comes back by a
+	 * client-side link (the stores outlive the page) and after a failed import.
+	 * A character's own runs are written as the character; edited rows or a
+	 * planned target are written as runs, so the edits are not swapped for the
+	 * character's Battle.net runs.
+	 */
+	function keepCurrentStateInUrl() {
+		if (isLoadingFromUrl || isResetting || typeof window === 'undefined') return;
+		const runs = $dungeonData.runs;
+		if ($activeCharacter && runs === importedRuns) {
+			updateUrlWithCharacter($activeCharacter);
+		} else if (scoreGoal !== undefined) {
+			updateUrlWithScore(scoreGoal);
+		} else if (runs.some((r) => r.mythic_level > 0) || hasCalculatorParams()) {
+			// An empty table clears a character the URL names but the screen does not show.
+			updateUrlWithCurrentData();
+		}
+	}
+
+	function hasCalculatorParams(): boolean {
+		const params = new URLSearchParams(window.location.search);
+		return ['char', 'region', 'realm', 'runs', 'score'].some((name) => params.has(name));
+	}
+
+	async function restoreSavedState() {
+		if (page.data.session?.user) {
+			try {
+				const savedState = await currentState.load();
+				const savedParams = savedState?.urlParams ?? '';
+				// An empty saved state (after Reset) is nothing to restore.
+				if (savedParams) {
+					isLoadingFromUrl = true;
+					try {
+						const search = withTeamParamsFrom(savedParams, window.location.search);
+						replaceState(`${window.location.pathname}?${search}`, {});
+
+						const params = new URLSearchParams(savedParams);
+						const char = characterFromParams(params);
+						if (char) {
+							lastUrlCharacter = characterKey(char);
+							await loadCharacterData(char);
+						}
+
+						const runs = params.get('runs');
+						if (runs) loadRunsFromParam(runs);
+
+						const score = parseTargetParam(params.get('score'));
+						if (score !== null) {
+							setScoreGoal(score);
+							lastUrlScore = String(score);
+						}
+
+						toast.success('Restored saved state');
+					} finally {
+						// Clear loading flag after a delay to ensure everything is settled
+						setTimeout(() => {
+							isLoadingFromUrl = false;
+						}, 200);
+					}
+					return;
+				}
+			} catch (error) {
+				logClientError('keystoneTable', 'Failed to load saved state', error);
+				toast.error('Failed to load saved state');
+			}
+		}
+		keepCurrentStateInUrl();
+	}
+
 	onMount(async () => {
-		// First, check for URL parameters (takes priority)
-		const urlChar = getCharacterFromUrl();
+		// URL parameters take priority over saved state.
+		const urlChar = characterFromParams(page.url.searchParams);
 		const urlRuns = page.url.searchParams.get('runs');
 		const urlScore = page.url.searchParams.get('score');
 
-		// If we have URL parameters, load them instead of saved state
 		if (urlChar || urlRuns || urlScore) {
 			isLoadingFromUrl = true;
 
 			try {
-				// Load URL parameters
 				if (urlChar) {
-					await loadCharacterFromUrl();
+					lastUrlCharacter = characterKey(urlChar);
+					await loadCharacterData(urlChar);
+				} else {
+					// A link without a character must not show one left from earlier.
+					activeCharacter.set(null);
+					wowSummaryStore.set(null);
 				}
 				if (urlRuns) {
-					await loadFromUrl();
+					loadRunsFromParam(urlRuns);
 				}
 				if (urlScore) {
-					await loadScoreFromUrl();
+					lastUrlScore = urlScore;
+					loadScoreFromUrl();
 				}
+			} catch (error) {
+				logClientError('keystoneTable', 'Failed to load from URL', error);
 			} finally {
 				setTimeout(() => {
 					isLoadingFromUrl = false;
@@ -434,133 +432,17 @@
 			return;
 		}
 
-		if (page.data.session?.user) {
-			try {
-				const savedState = await currentState.load();
-				if (savedState) {
-					// Temporarily set loading flag to prevent reactive interference
-					isLoadingFromUrl = true;
-
-					try {
-						if (savedState.urlParams) {
-							// Simply update the URL parameters using replaceState (consistent with other URL updates)
-							const newUrl = new URL(window.location.href);
-							newUrl.search = withCurrentTeamParams(savedState.urlParams);
-							replaceState(newUrl.pathname + newUrl.search, {});
-
-							const params = new URLSearchParams(savedState.urlParams);
-
-							const char = params.get('char');
-							const region = params.get('region');
-							const realm = params.get('realm');
-							if (char && region && realm) {
-								await loadCharacterData(char, region, realm);
-							}
-
-							// Process runs parameter directly
-							const runs = params.get('runs');
-							if (runs) {
-								loadRunsFromParam(runs);
-							}
-
-							// Process score parameter
-							const score = params.get('score');
-							if (score) {
-								scoreGoal = parseInt(score);
-							}
-
-							toast.success('Restored saved state');
-						} else {
-							toast.info('No saved state found');
-						}
-					} finally {
-						// Clear loading flag after a delay to ensure everything is settled
-						setTimeout(() => {
-							isLoadingFromUrl = false;
-						}, 200);
-					}
-				}
-			} catch (error) {
-				logClientError('keystoneTable', 'Failed to load saved state', error);
-				toast.error('Failed to load saved state');
-			}
-		}
-
-		// Enable reactive URL handling now that component is mounted
-		isMounted = true;
+		await restoreSavedState();
 	});
 
-	let previousAuthState = $state(false);
-	let hasLoadedSavedState = $state(false);
-
-	// Function to load saved state when user signs in
-	async function loadSavedStateOnSignIn() {
+	async function shareRuns() {
 		try {
-			const savedState = await currentState.load();
-
-			if (savedState) {
-				isLoadingFromUrl = true;
-
-				try {
-					if (savedState.urlParams) {
-						// Simply navigate to the saved URL parameters
-						const newUrl = new URL(window.location.href);
-						newUrl.search = withCurrentTeamParams(savedState.urlParams);
-						await goto(newUrl.pathname + newUrl.search, { replaceState: true, noScroll: true });
-
-						// After URL navigation, manually process the URL parameters to update DOM
-						const params = new URLSearchParams(savedState.urlParams);
-
-						const char = params.get('char');
-						const region = params.get('region');
-						const realm = params.get('realm');
-						if (char && region && realm) {
-							await loadCharacterFromUrl();
-						}
-
-						// Process runs parameter
-						const runs = params.get('runs');
-						if (runs) {
-							await loadFromUrl();
-						}
-
-						// Process score parameter
-						const score = params.get('score');
-						if (score) {
-							await loadScoreFromUrl();
-						}
-
-						toast.success('Welcome back! Restored your previous state');
-					} else {
-						console.log('No saved URL parameters found');
-					}
-				} finally {
-					setTimeout(() => {
-						isLoadingFromUrl = false;
-					}, 200);
-				}
-			} else {
-				console.log('No saved state found');
-			}
-		} catch (error) {
-			logClientError('keystoneTable', 'Failed to load saved state on sign in', error);
-		}
-	}
-
-	async function shareRuns(event: MouseEvent) {
-		try {
-			const shareableUrl = window.location.href;
-			await navigator.clipboard.writeText(shareableUrl);
+			await navigator.clipboard.writeText(window.location.href);
 			track('share_link');
-			tooltipX = event.clientX;
-			tooltipY = event.clientY;
-			showTooltip = true;
-			setTimeout(() => {
-				showTooltip = false;
-			}, 1000);
+			toast.success('Link copied.');
 		} catch (err) {
 			logClientError('keystoneTable', 'Failed to copy shareable URL', err);
-			alert('Failed to copy shareable URL.');
+			toast.error('Could not copy the link.');
 		}
 	}
 
@@ -591,19 +473,22 @@
 	}
 
 	function incrementKeyLevel(i: number) {
+		const run = $dungeonData.runs[i];
+		if (!run || run.mythic_level >= MAX_KEY_LEVEL) return;
 		dungeonData.update((data) => {
-			const run = data.runs[i];
-			const newLevel = run.mythic_level === 0 ? 2 : run.mythic_level + 1;
+			const current = data.runs[i];
+			const newLevel =
+				current.mythic_level === 0 ? 2 : Math.min(MAX_KEY_LEVEL, current.mythic_level + 1);
 			data.runs[i] = {
-				...run,
+				...current,
 				mythic_level: newLevel,
-				score: scoreFormula(newLevel, run.num_keystone_upgrades)
+				score: scoreFormula(newLevel, current.num_keystone_upgrades)
 			};
 			data.runs = [...data.runs];
 			return data;
 		});
 		triggerRowFeedback(i);
-		scoreGoal = undefined;
+		setScoreGoal(undefined);
 		updateUrlWithCurrentData();
 	}
 
@@ -622,7 +507,7 @@
 			return data;
 		});
 		triggerRowFeedback(i);
-		scoreGoal = undefined;
+		setScoreGoal(undefined);
 		updateUrlWithCurrentData();
 	}
 
@@ -639,42 +524,39 @@
 			return data;
 		});
 		triggerRowFeedback(i);
-		scoreGoal = undefined;
+		setScoreGoal(undefined);
+		updateUrlWithCurrentData();
+	}
+
+	function selectDungeon(i: number, value: string) {
+		dungeonData.update((data) => {
+			data.runs = assignDungeon(data.runs, i, value);
+			return data;
+		});
+		triggerRowFeedback(i);
+		setScoreGoal(undefined);
 		updateUrlWithCurrentData();
 	}
 
 	function resetRuns() {
-		// Set flags to prevent URL reactive interference and URL updates
+		// Set flags to prevent URL updates while the table is cleared
 		isLoadingFromUrl = true;
 		isResetting = true;
 
-		// Clear any pending score update timeouts
-		if (scoreUpdateTimeout) clearTimeout(scoreUpdateTimeout);
+		// Drop a character load still in flight and a save still waiting, so
+		// neither brings the old state back after the reset.
+		loadSeq++;
+		loadingRuns = false;
+		cancelSave();
 
-		dungeonData.update((data) => {
-			for (let i = 0; i < dungeonCount; i++) {
-				// Reset to original dungeon names and clear run data
-				data.runs[i].dungeon = dungeons[i].value;
-				data.runs[i].short_name = dungeons[i].short_name;
-				data.runs[i].mythic_level = 0;
-				data.runs[i].num_keystone_upgrades = 1;
-				data.runs[i].score = 0;
-			}
-			return data;
-		});
-
-		// Clear character data and score
-		currentCharacter = null;
+		dungeonData.set(new Dungeons());
 		activeCharacter.set(null);
 		wowSummaryStore.set(null);
-		scoreGoal = undefined; // Reset score goal
+		setScoreGoal(undefined);
 
-		// Update tracking variables to match cleared state FIRST
-		lastUrlRuns = '';
 		lastUrlCharacter = '';
 		lastUrlScore = '';
 
-		// Clear all parameters from URL
 		if (typeof window !== 'undefined') {
 			const currentUrl = new URL(window.location.href);
 			currentUrl.searchParams.delete('runs');
@@ -682,37 +564,28 @@
 			currentUrl.searchParams.delete('region');
 			currentUrl.searchParams.delete('realm');
 			currentUrl.searchParams.delete('score');
+			replaceState(currentUrl.pathname + currentUrl.search, {});
 
 			// Persist a cleared state so saved-state restore doesn't resurrect
 			// previous runs/character after reset.
 			if (page.data.session?.user) {
 				currentState.save('');
 			}
-
-			// Navigate to clean URL
-			goto(currentUrl.pathname + currentUrl.search, { replaceState: true, noScroll: true });
 		}
 
-		// Clear the loading flags and recalculate after a shorter delay
 		setTimeout(() => {
-			calculateScore();
 			isLoadingFromUrl = false;
-			isResetting = false; // Clear reset flag
-			// URL save will happen automatically via reactive statement
+			isResetting = false;
 		}, 100);
 	}
 
 	function calculateScore() {
-		// Return early if scoreGoal is undefined or not a valid positive number
-		const target =
-			typeof scoreGoal === 'string' ? parseInt(scoreGoal as unknown as string) : scoreGoal;
+		const target = scoreGoal;
 		if (target === undefined || !Number.isFinite(target) || target <= 0) return;
 
-		// Set flag to prevent URL updates during score calculation
-		isCalculatingFromScore = true;
-
-		// Compute run levels before the store update so they're available inside the callback
-		const runLevels = computeRunLevelsForScore(target, dungeonCount);
+		// The calculator plans no higher than MAX_PLANNABLE_SCORE (every dungeon at +29).
+		// That is this page's choice, not a planner limit; setScoreGoal caps the goal there too.
+		const runLevels = computeRunLevelsForScore(Math.min(target, MAX_PLANNABLE_SCORE), dungeonCount);
 
 		// Apply everything in a single store update so Svelte notifies subscribers once
 		dungeonData.update((data) => {
@@ -733,77 +606,64 @@
 		});
 		triggerPlanFeedback();
 
-		isCalculatingFromScore = false;
 		updateUrlWithScore(target);
 	}
-	$effect(() => {
-		const isAuthenticated = !!page.data.session?.user;
-		const justSignedIn = !previousAuthState && isAuthenticated && isMounted && !hasLoadedSavedState;
 
-		if (justSignedIn) {
-			// Check if we have URL parameters - if so, don't load saved state
-			const urlChar = getCharacterFromUrl();
-			const urlRuns = page.url.searchParams.get('runs');
-			const urlScore = page.url.searchParams.get('score');
-
-			if (!urlChar && !urlRuns && !urlScore) {
-				// No URL parameters, load saved state
-				hasLoadedSavedState = true;
-				loadSavedStateOnSignIn();
-			}
+	function onTargetInput(e: Event) {
+		setScoreGoal(parseScoreInput((e.currentTarget as HTMLInputElement).value) ?? undefined);
+		if (scoreGoal === undefined) {
+			// Clearing the target also clears it from the URL and the saved
+			// state, so it does not come back on reload. The runs stay.
+			updateUrlWithScore(0);
+			return;
 		}
+		calculateScore();
+	}
 
-		// Reset the flag when user signs out
-		if (!isAuthenticated && previousAuthState) {
-			hasLoadedSavedState = false;
-		}
+	/**
+	 * Score-target pills plan in place, so the team planner's params stay in
+	 * the URL. The href stays for crawlers, new tabs and middle-clicks.
+	 */
+	function pickTarget(e: MouseEvent, score: number) {
+		if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		setScoreGoal(score);
+		calculateScore();
+	}
 
-		previousAuthState = isAuthenticated;
-	});
-
-	// React to client-side navigation that changes `?score=N` so clicking a
-	// score-target pill updates the calculator without a full reload.
+	// React to client-side navigation that names a character or a score.
 	afterNavigate(({ to, type }) => {
 		if (!to || type === 'enter') return;
 
-		// Handle `?char=...&region=...&realm=...` changes so the "Your characters"
-		// quick-pick on the page can load a character without a full reload.
-		const charName = to.url.searchParams.get('char') ?? '';
-		const charRegion = to.url.searchParams.get('region') ?? '';
-		const charRealm = to.url.searchParams.get('realm') ?? '';
-		const charKey =
-			charName && charRegion && charRealm ? `${charName}-${charRegion}-${charRealm}` : '';
-		if (charKey && charKey !== lastUrlCharacter) {
-			lastUrlCharacter = charKey;
-			if (!isLoadingFromUrl && !isLoadingCharacter) {
-				isLoadingCharacter = true;
-				loadCharacterData(charName, charRegion, charRealm).finally(() => {
-					setTimeout(() => (isLoadingCharacter = false), 100);
-				});
-			}
+		// `?char=…&region=…&realm=…` comes from the import form (a goto), from
+		// the goal names in the goal tracker and from links on character pages.
+		// The import form asks for a load even when the character is already
+		// shown, so importing again fetches fresh runs.
+		const char = characterFromParams(to.url.searchParams);
+		if (char && (characterKey(char) !== lastUrlCharacter || type === 'goto')) {
+			updateUrlWithCharacter(char);
+			lastUrlCharacter = characterKey(char);
+			void loadCharacterData(char);
 		}
 
 		const scoreParam = to.url.searchParams.get('score') ?? '';
 		if (scoreParam === lastUrlScore) return;
 		lastUrlScore = scoreParam;
-		if (isLoadingFromUrl || isCalculatingFromScore) return;
-		if (scoreParam) {
-			const parsed = parseInt(scoreParam);
-			if (!isNaN(parsed) && parsed > 0) {
-				scoreGoal = parsed;
-				calculateScore();
-			}
-		} else if (scoreGoal !== undefined) {
+		if (isLoadingFromUrl) return;
+		const parsed = parseTargetParam(scoreParam);
+		if (parsed !== null) {
+			setScoreGoal(parsed);
+			calculateScore();
+		} else if (!scoreParam && scoreGoal !== undefined) {
 			// Navigated away from a score target; clear the goal.
-			scoreGoal = undefined;
+			setScoreGoal(undefined);
 		}
 	});
 
 	// Derived UI state
-	const scoreDelta = $derived.by(() => {
-		if (scoreGoal === undefined || !Number.isFinite(scoreGoal)) return null;
-		return Math.round(totalScore - scoreGoal);
-	});
+	const delta = $derived(
+		scoreGoal === undefined || !Number.isFinite(scoreGoal) ? null : goalDelta(totalScore, scoreGoal)
+	);
 	const hasCharacter = $derived(!!$wowSummaryStore);
 	/** "<Guild>, Realm", or just the realm. */
 	const characterPlace = $derived(
@@ -829,16 +689,23 @@
 	const activeRunCount = $derived($dungeonData.runs.filter((r) => r.mythic_level > 0).length);
 	const hasAnyRun = $derived(activeRunCount > 0);
 	const keyLevelSummary = $derived.by(() => {
-		const counts = new Map<number, number>();
-		for (const run of $dungeonData.runs) {
-			if (run.mythic_level <= 0) continue;
-			counts.set(run.mythic_level, (counts.get(run.mythic_level) ?? 0) + 1);
-		}
-
-		return Array.from(counts.entries())
-			.sort((a, b) => b[0] - a[0])
-			.map(([level, count]) => ({ level, count }));
+		const levels = $dungeonData.runs.map((r) => r.mythic_level).filter((level) => level > 0);
+		return levels
+			.filter((level, i) => levels.indexOf(level) === i)
+			.sort((a, b) => b - a)
+			.map((level) => ({ level, count: levels.filter((l) => l === level).length }));
 	});
+	const portrait = $derived(
+		$wowSummaryStore?.media?.assets?.find((asset) => asset.key === 'inset')?.value
+	);
+
+	const SCORE_TARGETS = [
+		{ score: 1500, tier: 'Keystone Conqueror' },
+		{ score: 2000, tier: 'Keystone Master' },
+		{ score: 2500, tier: 'Keystone Hero' },
+		{ score: 3000, tier: 'Keystone Legend' },
+		{ score: 3400, tier: 'Keystone Myth' }
+	];
 </script>
 
 <section class="workspace" aria-label="Score calculator">
@@ -846,18 +713,20 @@
 	<div class="table-column">
 		<div class="table-head">
 			<h2 class="col-label">Dungeon plan</h2>
+			<span class="loading-note" role="status">{loadingRuns ? 'Loading runs…' : ''}</span>
 		</div>
 
 		<div class="row-labels" aria-hidden="true">
 			<span>Dungeon</span>
 			<span>Level</span>
-			<span>Timer</span>
+			<span>Stars</span>
 			<span>Score</span>
 		</div>
 
 		<div class="rows" role="list" class:list-pulse={listPulse}>
 			{#each $dungeonData.runs as run, i (i)}
 				{@const active = run.mythic_level > 0}
+				{@const rowName = run.dungeon || 'this row'}
 				<div
 					class="row"
 					class:active
@@ -870,16 +739,8 @@
 							{dungeons}
 							selectedValue={run.dungeon}
 							triggerId={`dungeon-combobox-trigger-${i}`}
-							onSelect={(newValue) => {
-								dungeonData.update((data) => {
-									data.runs[i] = { ...data.runs[i], dungeon: newValue };
-									data.runs = [...data.runs];
-									return data;
-								});
-								triggerRowFeedback(i);
-								scoreGoal = undefined;
-								updateUrlWithCurrentData();
-							}}
+							label={`Dungeon for row ${i + 1}`}
+							onSelect={(newValue) => selectDungeon(i, newValue)}
 						/>
 					</div>
 
@@ -888,33 +749,34 @@
 							type="button"
 							class="step-btn"
 							onclick={() => decrementKeyLevel(i)}
-							aria-label="Decrease key level"
+							aria-label={`Lower ${rowName} key level`}
 							disabled={run.mythic_level === 0}
 						>
 							<ArrowDown class="h-5 w-5" />
 						</button>
-						<span class="step-value tabular" aria-live="polite">
+						<span class="step-value tabular">
 							{#if run.mythic_level > 0}+{run.mythic_level}{:else}—{/if}
 						</span>
 						<button
 							type="button"
 							class="step-btn"
 							onclick={() => incrementKeyLevel(i)}
-							aria-label="Increase key level"
+							aria-label={`Raise ${rowName} key level`}
+							disabled={run.mythic_level >= MAX_KEY_LEVEL}
 						>
 							<ArrowUp class="h-5 w-5" />
 						</button>
 					</div>
 
-					<div class="row-stars" role="group" aria-label="Stars">
-						{#each Array(3) as _, j}
+					<div class="row-stars" role="group" aria-label={`${rowName} stars`}>
+						{#each Array(3) as _, j (j)}
 							<button
 								type="button"
 								class="star-btn"
 								class:filled={j < run.num_keystone_upgrades && active}
 								onclick={() => setStars(i, j)}
-								aria-label={`Set ${j + 1} stars`}
-								aria-pressed={j < run.num_keystone_upgrades && active}
+								aria-label={j === 0 ? '1 star' : `${j + 1} stars`}
+								aria-pressed={active && run.num_keystone_upgrades === j + 1}
 								disabled={!active}
 							>
 								<Star class="h-5 w-5" />
@@ -932,36 +794,17 @@
 		<nav class="reward-targets" aria-label="Common score targets">
 			<span class="reward-targets-label">Score targets</span>
 			<ol class="reward-targets-list">
-				<li>
-					<a href="/rating-calculator?score=1500">
-						<span class="tabular">1500</span>
-						<span class="reward-targets-tier">Keystone Conqueror</span>
-					</a>
-				</li>
-				<li>
-					<a href="/rating-calculator?score=2000">
-						<span class="tabular">2000</span>
-						<span class="reward-targets-tier">Keystone Master</span>
-					</a>
-				</li>
-				<li>
-					<a href="/rating-calculator?score=2500">
-						<span class="tabular">2500</span>
-						<span class="reward-targets-tier">Keystone Hero</span>
-					</a>
-				</li>
-				<li>
-					<a href="/rating-calculator?score=3000">
-						<span class="tabular">3000</span>
-						<span class="reward-targets-tier">Keystone Legend</span>
-					</a>
-				</li>
-				<li>
-					<a href="/rating-calculator?score=3400">
-						<span class="tabular">3400</span>
-						<span class="reward-targets-tier">Keystone Myth</span>
-					</a>
-				</li>
+				{#each SCORE_TARGETS as target (target.score)}
+					<li>
+						<a
+							href={`/rating-calculator?score=${target.score}`}
+							onclick={(e) => pickTarget(e, target.score)}
+						>
+							<span class="tabular">{target.score}</span>
+							<span class="reward-targets-tier">{target.tier}</span>
+						</a>
+					</li>
+				{/each}
 			</ol>
 		</nav>
 	</div>
@@ -978,23 +821,19 @@
 						<div class="score-value tabular">
 							<ScoreColor score={totalScore}>{totalScore.toFixed(0)}</ScoreColor>
 						</div>
-						{#if scoreDelta !== null && hasAnyRun}
+						{#if delta !== null && hasAnyRun}
 							<div
 								class="score-delta"
-								class:positive={scoreDelta >= 0}
-								class:negative={scoreDelta < 0}
+								class:positive={delta.reached}
+								class:negative={!delta.reached}
 							>
-								{#if scoreDelta >= 0}
-									Exceeds goal by +{scoreDelta}
-								{:else}
-									{scoreDelta} to goal
-								{/if}
+								{delta.text}
 							</div>
 						{/if}
 					</div>
 
 					{#if keyLevelSummary.length > 0}
-						<div class="score-breakdown" aria-label="Keystone breakdown">
+						<div class="score-breakdown" role="group" aria-label="Keystone breakdown">
 							{#each keyLevelSummary as item (`${item.level}-${item.count}`)}
 								<div class="score-breakdown-row">
 									<span class="score-breakdown-level tabular">+{item.level}</span>
@@ -1017,25 +856,16 @@
 					class="target-input tabular"
 					type="text"
 					inputmode="numeric"
-					pattern="[0-9]*"
 					id="scoreTarget"
 					placeholder="e.g. 3200"
 					value={scoreGoal ?? ''}
-					oninput={(e) => {
-						const val = parseInt((e.target as HTMLInputElement).value);
-						scoreGoal = Number.isFinite(val) && val > 0 ? val : undefined;
-						calculateScore();
-						if (scoreUpdateTimeout) clearTimeout(scoreUpdateTimeout);
-						scoreUpdateTimeout = setTimeout(() => {
-							if (scoreGoal !== undefined) {
-								updateUrlWithScore(scoreGoal);
-							}
-						}, 1000);
-					}}
-					aria-label="Target score"
+					oninput={onTargetInput}
+					aria-describedby="scoreTargetHint"
 				/>
-				<p class="field-hint">
-					{#if scoreGoal === undefined && !hasAnyRun && !hasCharacter}
+				<p id="scoreTargetHint" class="field-hint">
+					{#if scoreCapped}
+						Highest plan is {MAX_PLANNABLE_SCORE}.
+					{:else if scoreGoal === undefined && !hasAnyRun && !hasCharacter}
 						Set a target or import a character to begin.
 					{:else if scoreGoal !== undefined}
 						Plan auto-generated for the current dungeon pool.
@@ -1046,30 +876,15 @@
 			</div>
 
 			<div class="actions">
-				<button
-					type="button"
-					class="btn btn-primary"
-					onclick={() => ($apiPopup = !$apiPopup)}
-					aria-label="Import character"
-				>
+				<button type="button" class="btn btn-primary" onclick={() => ($apiPopup = !$apiPopup)}>
 					<UserRound class="h-4 w-4" />
 					{hasCharacter ? 'Re-import character' : 'Import character'}
 				</button>
-				<button
-					type="button"
-					class="btn btn-ghost"
-					onclick={(e) => shareRuns(e)}
-					aria-label="Copy share link"
-				>
+				<button type="button" class="btn btn-ghost" onclick={shareRuns}>
 					<LinkIcon class="h-4 w-4" />
 					Copy share link
 				</button>
-				<button
-					type="button"
-					class="btn btn-quiet"
-					onclick={() => resetRuns()}
-					aria-label="Reset runs"
-				>
+				<button type="button" class="btn btn-quiet" onclick={resetRuns}>
 					<RotateCcw class="h-4 w-4" />
 					Reset
 				</button>
@@ -1078,15 +893,13 @@
 			<div class="character-panel">
 				{#if $wowSummaryStore}
 					<div class="character">
-						{#each $wowSummaryStore.media.assets as asset}
-							{#if asset.key === 'inset'}
-								<img
-									src={asset.value}
-									alt={`${$wowSummaryStore.name} character portrait`}
-									class="character-portrait"
-								/>
-							{/if}
-						{/each}
+						{#if portrait}
+							<img
+								src={portrait}
+								alt={`${$wowSummaryStore.name} character portrait`}
+								class="character-portrait"
+							/>
+						{/if}
 						<div class="character-meta">
 							<div class="character-name">{$wowSummaryStore.name}</div>
 							<div class="character-sub">
@@ -1116,17 +929,6 @@
 					<RecentCharacters {loadCharacter} />
 				{/if}
 			</div>
-
-			{#if showTooltip}
-				<div
-					class="copied-toast"
-					style="top: {tooltipY - 30}px; left: {tooltipX}px;"
-					role="status"
-					aria-live="polite"
-				>
-					Link copied
-				</div>
-			{/if}
 		</div>
 	</aside>
 </section>
@@ -1166,6 +968,12 @@
 		padding-bottom: 12px;
 		border-bottom: 1px solid hsl(var(--border));
 		margin-bottom: 8px;
+	}
+
+	.loading-note {
+		font-family: var(--font-body);
+		font-size: 0.8125rem;
+		color: hsl(var(--muted-foreground));
 	}
 
 	.col-label {
@@ -1743,32 +1551,6 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	.copied-toast {
-		position: fixed;
-		z-index: 50;
-		padding: 6px 10px;
-		border-radius: 4px;
-		background: hsl(var(--foreground));
-		color: hsl(var(--background));
-		font-family: var(--font-body);
-		font-size: 0.8125rem;
-		font-weight: 500;
-		pointer-events: none;
-		transform: translateX(-50%);
-		animation: toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
-	}
-
-	@keyframes toast-in {
-		0% {
-			transform: translate(-50%, 6px);
-			opacity: 0;
-		}
-		100% {
-			transform: translate(-50%, 0);
-			opacity: 1;
-		}
-	}
-
 	@media (prefers-reduced-motion: reduce) {
 		.row,
 		.readout-sticky,
@@ -1776,10 +1558,8 @@
 		.star-btn,
 		.btn,
 		.target-input,
-		.row-score,
-		.copied-toast {
+		.row-score {
 			transition: none;
-			animation: none;
 		}
 	}
 </style>

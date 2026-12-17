@@ -1,3 +1,13 @@
+<script module lang="ts">
+	/** The filters a search sends; durations are in seconds, as /api/browse-logs expects. */
+	export interface LogSearch {
+		bossId?: number;
+		minDuration?: number;
+		maxDuration?: number;
+		healerSpecs?: string[];
+	}
+</script>
+
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Label } from '$lib/components/ui/label';
@@ -17,42 +27,28 @@
 
 	interface Props {
 		loading?: boolean;
-		initialBossId?: number | undefined;
-		initialHealerSpecs?: string[];
+		/** Card heading. Left out on /raid, where the section already has one. */
 		title?: string;
 		description?: string;
-		emptySelectionText?: string;
-		onsearch?: (detail: {
-			bossId?: number;
-			minDuration?: number;
-			maxDuration?: number;
-			healerSpecs?: string[];
-		}) => void;
+		onsearch?: (detail: LogSearch) => void;
 	}
 
-	let {
-		loading = false,
-		initialBossId = undefined,
-		initialHealerSpecs = [],
-		title = 'Browse Raid Logs',
-		description = 'Search through logs to find specific boss fights and healer compositions',
-		emptySelectionText = 'Select healers to filter by composition',
-		onsearch
-	}: Props = $props();
+	let { loading = false, title, description, onsearch }: Props = $props();
 
 	const bossList = currentSeasonBosses();
 	let selectedBossId: number | undefined = $state();
 	let selectedBossLabel = $derived(
 		selectedBossId ? (bossList.find((b) => b.id === selectedBossId)?.name ?? '') : ''
 	);
-	let minDuration: number | undefined = $state(undefined);
-	let maxDuration: number | undefined = $state(undefined);
+	// Minutes, as typed. An empty number input binds to null.
+	let minDuration: number | null | undefined = $state(undefined);
+	let maxDuration: number | null | undefined = $state(undefined);
 	let selectedHealerSpecs: string[] = $state([]);
-	let lastInitialSearchKey = $state('');
+	let validationError = $state('');
 
 	const healerOptions: { value: string; label: string }[] = [];
 	for (const className in classSpecAbilities) {
-		const specs = classSpecAbilities[className as keyof typeof classSpecAbilities];
+		const specs = classSpecAbilities[className];
 		for (const specName in specs) {
 			if (['Restoration', 'Preservation', 'Mistweaver', 'Holy', 'Discipline'].includes(specName)) {
 				healerOptions.push({
@@ -64,11 +60,36 @@
 	}
 	healerOptions.sort((a, b) => a.label.localeCompare(b.label));
 
+	/** A typed minute value, or null when the field is empty or not a number. */
+	function typedMinutes(value: number | null | undefined): number | null {
+		return typeof value === 'number' && Number.isFinite(value) ? value : null;
+	}
+
+	/** Minutes to whole seconds; empty or 0 means "no limit". */
+	function toSeconds(minutes: number | null): number | undefined {
+		return minutes != null && minutes > 0 ? Math.round(minutes * 60) : undefined;
+	}
+
+	/** Why the durations cannot be searched, or '' when they can. */
+	function durationProblem(min: number | null, max: number | null): string {
+		if ((min != null && min < 0) || (max != null && max < 0)) {
+			return 'Durations cannot be negative.';
+		}
+		if (min != null && max != null && min > 0 && max > 0 && min > max) {
+			return 'The minimum duration is longer than the maximum.';
+		}
+		return '';
+	}
+
 	function handleSearch() {
+		const min = typedMinutes(minDuration);
+		const max = typedMinutes(maxDuration);
+		validationError = durationProblem(min, max);
+		if (validationError) return;
 		onsearch?.({
 			bossId: selectedBossId,
-			minDuration: minDuration ? minDuration * 60 : undefined,
-			maxDuration: maxDuration ? maxDuration * 60 : undefined,
+			minDuration: toSeconds(min),
+			maxDuration: toSeconds(max),
 			healerSpecs: selectedHealerSpecs.length > 0 ? selectedHealerSpecs : undefined
 		});
 	}
@@ -80,30 +101,19 @@
 			selectedBossId = Number(value);
 		}
 	}
-
-	$effect(() => {
-		const sortedSpecs = [...initialHealerSpecs].sort();
-		const nextKey = `${initialBossId ?? 'any'}|${sortedSpecs.join(',')}`;
-		if (nextKey === lastInitialSearchKey) return;
-
-		lastInitialSearchKey = nextKey;
-		selectedBossId =
-			initialBossId != null && bossList.some((boss) => boss.id === initialBossId)
-				? initialBossId
-				: undefined;
-		selectedHealerSpecs = [...sortedSpecs];
-
-		if (selectedBossId || sortedSpecs.length > 0) {
-			handleSearch();
-		}
-	});
 </script>
 
 <Card class="w-full">
-	<CardHeader>
-		<CardTitle>{title}</CardTitle>
-		<CardDescription>{description}</CardDescription>
-	</CardHeader>
+	{#if title || description}
+		<CardHeader>
+			{#if title}
+				<CardTitle>{title}</CardTitle>
+			{/if}
+			{#if description}
+				<CardDescription>{description}</CardDescription>
+			{/if}
+		</CardHeader>
+	{/if}
 	<CardContent class="space-y-6">
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-3">
 			<div class="space-y-2">
@@ -114,11 +124,11 @@
 					onValueChange={handleBossChange}
 				>
 					<Select.Trigger id="boss-select" class="w-full">
-						{selectedBossLabel || 'Any Boss'}
+						{selectedBossLabel || 'Any boss'}
 					</Select.Trigger>
 					<Select.Content>
-						<Select.Item value="" label="Any Boss" class="text-muted-foreground italic">
-							Any Boss
+						<Select.Item value="" label="Any boss" class="text-muted-foreground italic">
+							Any boss
 						</Select.Item>
 						{#each bossList as boss (boss.id)}
 							<Select.Item value={String(boss.id)} label={boss.name}>{boss.name}</Select.Item>
@@ -128,13 +138,17 @@
 			</div>
 
 			<div class="space-y-2">
-				<Label for="min-duration">Min Duration</Label>
+				<Label for="min-duration">Min duration</Label>
 				<div class="flex items-center space-x-2">
 					<Input
 						id="min-duration"
 						type="number"
+						min="0"
+						step="0.5"
 						placeholder="3"
 						bind:value={minDuration}
+						aria-invalid={validationError ? true : undefined}
+						aria-describedby={validationError ? 'duration-error' : undefined}
 						class="w-full"
 					/>
 					<span class="text-muted-foreground text-sm whitespace-nowrap">minutes</span>
@@ -142,30 +156,40 @@
 			</div>
 
 			<div class="space-y-2">
-				<Label for="max-duration">Max Duration</Label>
+				<Label for="max-duration">Max duration</Label>
 				<div class="flex items-center space-x-2">
 					<Input
 						id="max-duration"
 						type="number"
+						min="0"
+						step="0.5"
 						placeholder="10"
 						bind:value={maxDuration}
+						aria-invalid={validationError ? true : undefined}
+						aria-describedby={validationError ? 'duration-error' : undefined}
 						class="w-full"
 					/>
 					<span class="text-muted-foreground text-sm whitespace-nowrap">minutes</span>
 				</div>
 			</div>
 		</div>
+		{#if validationError}
+			<p id="duration-error" class="text-destructive text-sm" role="alert">{validationError}</p>
+		{/if}
 
 		<Separator />
-		<div class="space-y-4">
-			<div class="flex items-center justify-between">
-				<Label class="text-base">Healer Composition</Label>
+		<!-- A fieldset and legend, so screen readers announce the checkboxes as one group.
+			The legend must be the fieldset's first child; floating it lets the clear
+			button share its row. -->
+		<fieldset class="space-y-4">
+			<legend class="float-left text-base leading-8 font-medium">Healer composition</legend>
+			<div class="flex justify-end">
 				<Button variant="ghost" size="sm" onclick={() => (selectedHealerSpecs = [])}>
-					Clear Selection
+					Clear selection
 				</Button>
 			</div>
 
-			<div class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+			<div class="clear-both grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
 				{#each healerOptions as healer (healer.value)}
 					<div class="flex items-center space-x-2">
 						<Checkbox
@@ -191,17 +215,17 @@
 			<p class="text-muted-foreground text-sm">
 				{selectedHealerSpecs.length
 					? `Selected: ${selectedHealerSpecs.length} healer${selectedHealerSpecs.length > 1 ? 's' : ''}`
-					: emptySelectionText}
+					: 'Select healers to filter by composition'}
 			</p>
-		</div>
+		</fieldset>
 
 		<div class="flex justify-end">
 			<Button onclick={handleSearch} disabled={loading} class="min-w-[120px]">
 				{#if loading}
-					<span class="mr-2 inline-block animate-spin">⟳</span>
-					Searching...
+					<span class="mr-2 inline-block animate-spin" aria-hidden="true">⟳</span>
+					Searching…
 				{:else}
-					Search Logs
+					Search logs
 				{/if}
 			</Button>
 		</div>

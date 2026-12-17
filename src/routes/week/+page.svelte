@@ -12,6 +12,9 @@
 	import { clockTime } from '$lib/calculations/mythicWeek';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { account, loadAccount } from '$lib/account/accountStore.svelte';
+	import { track } from '$lib/analytics/client';
+	import { longDate } from '$lib/ui/dates';
+	import { hideBrokenImages } from '$lib/actions/hideBrokenImages';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -36,14 +39,11 @@
 	const one = (n: number) =>
 		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 	const whole = (n: number) => Math.round(n).toLocaleString('en-US');
+	// Rounded up, so a character still short of the cutoff never reads '0 to go'.
+	const wholeUp = (n: number) => Math.ceil(n).toLocaleString('en-US');
 	const signed = (n: number) => `${n >= 0 ? '+' : '−'}${one(Math.abs(n))}`;
-	const day = (iso: string) =>
-		new Date(iso).toLocaleDateString('en-US', {
-			weekday: 'short',
-			month: 'short',
-			day: 'numeric',
-			timeZone: 'UTC'
-		});
+	// British date order ('Tue 15 Dec'), like the rest of the site.
+	const day = (iso: string) => longDate(iso);
 	const percent = (share: number) =>
 		`${(share * 100).toLocaleString('en-US', { maximumFractionDigits: share < 0.01 ? 2 : 1 })}%`;
 
@@ -102,18 +102,11 @@
 	<section class="section" aria-labelledby="affixes-heading">
 		<h2 class="section-title" id="affixes-heading">This week's affixes</h2>
 		{#if summary.affixes}
-			<ul class="affixes">
+			<ul class="affixes" use:hideBrokenImages>
 				{#each summary.affixes as affix (affix.id)}
 					<li class="affix">
 						{#if affix.iconUrl}
-							<img
-								class="affix-icon"
-								src={affix.iconUrl}
-								alt=""
-								width="40"
-								height="40"
-								onerror={(event) => ((event.currentTarget as HTMLImageElement).hidden = true)}
-							/>
+							<img class="affix-icon" src={affix.iconUrl} alt="" width="40" height="40" />
 						{/if}
 						<div class="affix-text">
 							{#if affix.wowheadUrl}
@@ -186,8 +179,13 @@
 			<div class="mine" aria-live="polite">
 				{#if !signedIn}
 					<p class="muted">
-						<button class="text-btn" type="button" onclick={() => void signIn('battlenet')}
-							>Sign in with Battle.net</button
+						<button
+							class="text-btn"
+							type="button"
+							onclick={() => {
+								track('sign_in_click', 'week');
+								void signIn('battlenet');
+							}}>Sign in with Battle.net</button
 						> to see how far your characters are from the title.
 					</p>
 				{:else if standings && standings.length > 0}
@@ -211,7 +209,7 @@
 										Above the cutoff today
 									{:else}
 										{one(c.standing.gap)} to go{c.standing.projectedGap !== null
-											? `, about ${whole(c.standing.projectedGap)} by the projection`
+											? `, about ${wholeUp(c.standing.projectedGap)} by the projection`
 											: ''}
 									{/if}
 								</span>
@@ -230,13 +228,16 @@
 				{/if}
 			</div>
 
-			<TitleCutoffChart
-				history={title.cutoffs.history}
-				projection={trend.projected !== null
-					? { at: trend.projectedAt, score: trend.projected }
-					: null}
-				label={`Title cutoff in ${region.toUpperCase()}`}
-			/>
+			<!-- With no history and no projection there is nothing to draw. -->
+			{#if title.cutoffs.history.length > 0 || trend.projected !== null}
+				<TitleCutoffChart
+					history={title.cutoffs.history}
+					projection={trend.projected !== null
+						? { at: trend.projectedAt, score: trend.projected }
+						: null}
+					label={`Title cutoff in ${region.toUpperCase()}`}
+				/>
+			{/if}
 			<p class="fine-print">
 				The projection is a straight line through the last two weeks. Cutoffs often climb faster
 				near the end of a season, so plan for a little more. Cutoffs from Raider.IO{title.cutoffs
@@ -299,7 +300,9 @@
 							<span
 								class="chest"
 								title={`Timed with ${run.upgrades} upgrade${run.upgrades === 1 ? '' : 's'}`}
-								>+{run.upgrades}</span
+								>+{run.upgrades}<span class="sr-only"
+									>{run.upgrades === 1 ? ' upgrade' : ' upgrades'}</span
+								></span
 							>
 							{clockTime(run.durationMs)} of {clockTime(run.timerMs)}
 							<span class="run-day">{day(run.completedAt)}</span>
@@ -310,7 +313,9 @@
 									<a
 										class="member"
 										href={m.href}
-										title={`${m.specName ?? ''} ${m.className ?? ''}, ${m.realmName}`.trim()}
+										title={[[m.specName, m.className].filter(Boolean).join(' '), m.realmName]
+											.filter(Boolean)
+											.join(', ')}
 									>
 										<span
 											class="class-dot"

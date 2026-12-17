@@ -12,10 +12,12 @@ Mr. Mythical helps players plan Mythic+ keys, read Warcraft Logs, check boss dam
 - [Mythic+ This Week](https://mrmythical.com/week): This week's affixes, reset times for every region, the season title cutoff with its trend, and the highest keys timed this week
 - [Gradient Grinder](https://mrmythical.com/gradient): A game for alts. Every character's Mythic+ score lights a stretch of Raider.IO's score colours, and the page scores the gradient out of 100, with a leaderboard of the 100 highest gradients among public profiles
 - [Character Lookup](https://mrmythical.com/character): Mythic+ score, the next keys to run, gear upgrades to farm, and missing enchants or gems for any character
+- [Top Mythic+ Characters](https://mrmythical.com/character/top): The highest Mythic+ scores the site has collected across US, EU, KR and TW, ranked, with a link to each character
 - [Guild Lookup](https://mrmythical.com/guild): A Mythic+ leaderboard for every max-level member of a guild, with this week's biggest gains and the gradients of players who signed in
-- [Farm Priority](https://mrmythical.com/gearing): Load a character from Battle.net and rank Midnight Season 2 dungeon and raid loot immediately in the browser. Same SimC-trained DPS estimator as the addon, not a full sim
+- [All Guild Leaderboards](https://mrmythical.com/guild/all): Guilds with a Mythic+ leaderboard on the site, most recently viewed first
+- [Gearing: Farm Priority](https://mrmythical.com/gearing): Load your Battle.net gear and rank Midnight Season 2 dungeon and raid loot by DPS gain, in your browser in seconds. Uses the same SimulationCraft-trained DPS estimator as the addon. A fast estimate, not a full sim
 - [Raid Log Visualizer](https://mrmythical.com/raid): Paste a Warcraft Logs report for per-second damage and healing
-- [Boss Damage & Death Profiles](https://mrmythical.com/raid/boss): Heroic and Mythic Venomous Abyss guides plus averaged Mythic damage curves, including the live Ula'tek walkthrough.
+- [Boss Damage & Death Profiles](https://mrmythical.com/raid/boss): Heroic and Mythic Venomous Abyss guides plus averaged Heroic and Mythic damage curves, including the Ula'tek walkthrough.
 - [Nek'zali the Soulcoiler](https://mrmythical.com/raid/boss/nekzali-the-soulcoiler): Heroic Venomous Abyss opener
 - [Nek'zali the Soulcoiler (Mythic)](https://mrmythical.com/raid/boss/nekzali-the-soulcoiler/mythic): Mythic well teams and Uncoiled Rage
 - [Entombed Sentinels](https://mrmythical.com/raid/boss/entombed-sentinels): Heroic split-golem Stasis plan
@@ -33,13 +35,15 @@ Mr. Mythical helps players plan Mythic+ keys, read Warcraft Logs, check boss dam
 - [Ula'tek](https://mrmythical.com/raid/boss/ulatek): Heroic egg-control finale, Spectral Coils soaks, and the first Venomous Heart
 - [Ula'tek (Mythic)](https://mrmythical.com/raid/boss/ulatek/mythic): Mythic Hardened eggs, carrier rotation, and Toxic Incubation
 - [About](https://mrmythical.com/about): Project background and contact
+- [Support](https://mrmythical.com/support): Every tool is free. Support the site on Patreon and connect Patreon here to browse without ads
 
 ## WoW addons
 
 - [All addons](https://mrmythical.com/addons): Mr. Mythical addon suite for World of Warcraft
-- [Mythic+ Dashboard & Tooltips](https://mrmythical.com/addons/dashboard): Customizable keystone tooltips for rewards, crests, score gains, and timers, plus a planning dashboard
+- [Mythic+ Dashboard & Tooltips](https://mrmythical.com/addons/dashboard): Customisable keystone tooltips for rewards, crests, score gains, and timers, plus a planning dashboard
 - [DPS Predictor & Gearing Dashboard](https://mrmythical.com/addons/dps-predictor): In-game gearing dashboard for bag loadouts, season scans, crest plans, and Great Vault. Typical scans finish immediately, with SimulationCraft-trained DPS
 - [Leaderboard](https://mrmythical.com/addons/leaderboard): Top Raider.IO Mythic+ runs on keystone tooltips
+- [Gradient Grinder](https://mrmythical.com/addons/gradient-grinder): Your alts' Mythic+ scores as one colour gradient in game, scored out of 100 with the same rules as the site
 - [Gear Check](https://mrmythical.com/addons/gear-check): Group checks for enchants, gems, and durability
 - [Assistant](https://mrmythical.com/addons/assistant): Unicorn companion with run commentary and optional keystone insert
 

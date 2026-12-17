@@ -10,7 +10,8 @@ import {
 	saveCollectorState,
 	saveLeaderboardRuns,
 	setKnownScore,
-	deferKnownScore
+	deferKnownScore,
+	type CollectorDungeons
 } from '$lib/db/playerCollection';
 import type { ScoreSource } from './scoreSources';
 import {
@@ -34,15 +35,20 @@ export const SCORE_RETRY_MS = 60 * 60 * 1000;
 /**
  * How much one call crawls. A realm has one leaderboard per dungeon; a call
  * reads leaderboards until `maxBoards` or until `budgetMs` has passed, and
- * always reads at least one. Each leaderboard is one Blizzard request, and each
- * realm one more for its list of dungeons.
+ * always reads at least one. Each leaderboard is one Blizzard request (up to 3
+ * with retries); a call also fetches the token, the current period, the realm
+ * index when a crawl starts and the dungeon list of a realm it has not stored
+ * yet. Each leaderboard is about 1 MB to parse and store, so the default is
+ * small enough for the free plan's 10 ms of CPU per call: callers call again
+ * rather than read more per call. `budgetMs` is wall time and does not guard
+ * CPU.
  */
 export interface CrawlLimits {
 	maxBoards: number;
 	budgetMs: number;
 }
 
-export const DEFAULT_CRAWL_LIMITS: CrawlLimits = { maxBoards: 16, budgetMs: 15_000 };
+export const DEFAULT_CRAWL_LIMITS: CrawlLimits = { maxBoards: 2, budgetMs: 15_000 };
 
 export interface CrawlProgress {
 	period: number;
@@ -96,7 +102,7 @@ export async function crawlLeaderboards(
 	if (!state || newWeek || due) {
 		const realmIds = await fetchConnectedRealmIds(get);
 		if (realmIds.length === 0) throw new Error('No connected realms');
-		state = { period, realmIds, cursor: 0, board: 0, updatedAt: now };
+		state = { period, realmIds, cursor: 0, board: 0, updatedAt: now, dungeons: null };
 		await pruneLeaderboardRuns(new Date(now.getTime() - KEEP_RUNS_MS));
 		await saveCollectorState(region, state);
 	}
@@ -108,8 +114,19 @@ export async function crawlLeaderboards(
 	let runs = 0;
 	let characters = 0;
 	const failedRealms = new Set<number>();
-	let dungeons = null as { realmId: number; ids: number[] } | null;
-	const save = () => saveCollectorState(region, { ...state!, cursor, board, updatedAt: now });
+	// The dungeon list of the realm at the cursor, stored with the position so
+	// a call that continues a realm does not spend a request reading it again.
+	let dungeons: CollectorDungeons | null =
+		state.dungeons?.realmId === state.realmIds[cursor] ? state.dungeons : null;
+	const save = () =>
+		saveCollectorState(region, {
+			...state!,
+			cursor,
+			board,
+			updatedAt: now,
+			// Only the list of the realm the next call starts on is worth keeping.
+			dungeons: dungeons?.realmId === state!.realmIds[cursor] ? dungeons : null
+		});
 
 	while (
 		cursor < state.realmIds.length &&
@@ -168,7 +185,12 @@ export interface ScoreProgress {
 	remaining: boolean;
 }
 
-/** Look up scores for characters with none or a stale one. */
+/**
+ * Look up scores for characters with none or a stale one. Stops at the first
+ * lookup Battle.net answers with a 429: the rest of the batch would most
+ * likely be refused too, each refusal costing up to three subrequests, so it
+ * stays due for a later call.
+ */
 export async function refreshKnownScores(
 	region: string,
 	source: ScoreSource,
@@ -179,20 +201,27 @@ export async function refreshKnownScores(
 	const batch = due.slice(0, limit);
 	let found = 0;
 	let answered = 0;
-	for (const key of batch) {
+	let failed = 0;
+	let stoppedEarly = false;
+	for (const [index, key] of batch.entries()) {
 		const { result, attempts } = await source.lookup(key.region, key.realm, key.name);
+		const rateLimited = attempts.some((a) => a.status === 429);
 		// Only an answer (score, no rating, not found) counts. Rate limits and
 		// outages put the row back in the queue, an hour from now, behind the rest.
 		if (!result && !attempts.some((a) => a.status === 200 || a.status === 404)) {
+			failed += 1;
 			await deferKnownScore(key, new Date(now.getTime() - SCORE_STALE_MS + SCORE_RETRY_MS));
-			continue;
+		} else {
+			answered += 1;
+			if (result) found += 1;
+			await setKnownScore(key, result?.score ?? null, now);
 		}
-		answered += 1;
-		if (result) found += 1;
-		await setKnownScore(key, result?.score ?? null, now);
+		if (rateLimited && index < batch.length - 1) {
+			stoppedEarly = true;
+			break;
+		}
 	}
-	const failed = batch.length - answered;
-	const remaining = failed > 0 || due.length > batch.length;
+	const remaining = failed > 0 || stoppedEarly || due.length > batch.length;
 	// Never claim an unanswered score was processed. Stop this drain on a stalled
 	// batch, but leave the due rows eligible for the next scheduled run.
 	const status = !remaining ? 'drained' : answered > 0 ? 'pending' : 'stalled';

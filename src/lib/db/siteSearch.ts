@@ -6,11 +6,10 @@
  */
 import { and, asc, desc, eq, or, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import { getUserDb } from './userDb';
+import { getUserDb, type UserDb } from './userDb';
 import { guilds, knownCharacters } from './userSchema';
 import { dbOperation } from './_helpers';
 import { hiddenFilter } from './playerCollection';
-import type { UserDb } from './characterSnapshots';
 
 export interface RealmRef {
 	region: string;
@@ -44,7 +43,12 @@ export interface NameSearch {
 	limit: number;
 }
 
-function escapeLike(text: string): string {
+/**
+ * Text for a LIKE pattern, matched literally: `%`, `_` and the escape
+ * character itself (backslash, Postgres's default) each get a backslash, so
+ * a search for "a_b" does not also match "acb".
+ */
+export function escapeLike(text: string): string {
 	return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 

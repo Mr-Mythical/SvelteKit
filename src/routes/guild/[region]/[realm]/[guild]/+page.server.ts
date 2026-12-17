@@ -1,14 +1,18 @@
 import { error, redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import type { PageServerLoad } from './$types';
-import { buildGuildView, guildKeyFrom, guildPath } from '$lib/calculations/guildView';
+import {
+	buildGuildView,
+	guildKeyFrom,
+	guildPath,
+	type GuildKey
+} from '$lib/calculations/guildView';
 import type { GuildPlayer } from '$lib/calculations/guildPlayers';
 import { weekStartFor } from '$lib/calculations/goalPlan';
 import { memberKey } from '$lib/calculations/teamPlan';
 import { isBotUserAgent } from '$lib/bots';
-import type { UserDb } from '$lib/db/characterSnapshots';
-import { GUILD_MIN_LEVEL, getGuildMemberRows, touchGuild } from '$lib/db/guilds';
-import { getUserDb } from '$lib/db/userDb';
+import { GUILD_MIN_LEVEL, getGuild, getGuildMemberRows, touchGuild } from '$lib/db/guilds';
+import { getUserDb, type UserDb } from '$lib/db/userDb';
 import {
 	errorCode,
 	GuildLoadError,
@@ -19,7 +23,7 @@ import {
 } from '$lib/server/guildService';
 import { discordInstallUrl } from '$lib/server/discord/api';
 import { loadGuildPlayers } from '$lib/server/guildPlayers';
-import { logServerError } from '$lib/server/logger';
+import { logServerError, logServerWarn } from '$lib/server/logger';
 import { supporterBadges } from '$lib/server/supporterBadges';
 
 const NOT_FOUND =
@@ -34,6 +38,19 @@ const failed = (code: string) =>
 /** Views keep a guild in the scheduled refresh; record one at most this often. */
 const TOUCH_EVERY_MS = 60 * 60 * 1000;
 
+/**
+ * The guild as stored, however old, for a crawler. Crawlers follow the guild
+ * link on every character page, and loadGuild would fetch an unknown or old
+ * roster from Battle.net and save up to about 900 members inside one request.
+ * A guild nobody has opened is not stored, so a crawler gets a 404 for it.
+ * Not `stale`: the page would say Battle.net did not respond, and it was not
+ * asked.
+ */
+async function storedGuild(key: GuildKey, db: UserDb): Promise<LoadedGuild> {
+	const guild = await getGuild(key, db);
+	return guild ? { kind: 'ok', guild, stale: false } : { kind: 'missing' };
+}
+
 export const load: PageServerLoad = async ({ params, url, depends, platform, parent, request }) => {
 	depends('app:guild');
 	const key = guildKeyFrom(params.region, params.realm, params.guild);
@@ -47,6 +64,9 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 
 	const now = new Date();
 	const weekStart = weekStartFor(key.region, now);
+	// A crawler reading the page is not a person: it gets what is stored, and
+	// its visit is not counted (see below).
+	const crawler = isBotUserAgent(request.headers.get('user-agent'));
 	// The guild and its members are read together: one wait, not two.
 	let db: UserDb;
 	let loaded: LoadedGuild;
@@ -56,7 +76,7 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 		storedMembers = getGuildMemberRows(key, weekStart, db);
 		// A failure is handled where the members are awaited, below.
 		storedMembers.catch(() => {});
-		loaded = await loadGuild(key, { db, now });
+		loaded = crawler ? await storedGuild(key, db) : await loadGuild(key, { db, now });
 	} catch (err) {
 		logServerError('guild', 'load failed', err);
 		const code = errorCode(err);
@@ -68,19 +88,28 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 
 	const { guild } = loaded;
 	// A crawler reading the page is not a view: it would keep every guild it
-	// passes in the scheduled refresh, members looked up every few hours.
-	const crawler = isBotUserAgent(request.headers.get('user-agent'));
+	// passes in the scheduled refresh, members looked up every few hours. The
+	// mark only keeps the guild in that refresh, so the page is shown when it
+	// fails (dbOperation has logged the cause in full).
 	const touched =
 		!crawler && now.getTime() - guild.lastViewedAt.getTime() > TOUCH_EVERY_MS
-			? touchGuild(key, now, db)
+			? touchGuild(key, now, db).catch((err: unknown) =>
+					logServerWarn('guild', 'view mark failed', errorCode(err))
+				)
 			: null;
 
 	// A roster fetched for this request was saved after the members were read.
 	const fetchedNow = guild.rosterAt.getTime() >= now.getTime();
-	const [members] = await Promise.all([
-		fetchedNow ? getGuildMemberRows(key, weekStart, db) : storedMembers,
-		touched
-	]);
+	let members: Awaited<typeof storedMembers>;
+	try {
+		[members] = await Promise.all([
+			fetchedNow ? getGuildMemberRows(key, weekStart, db) : storedMembers,
+			touched
+		]);
+	} catch (err) {
+		logServerError('guild', 'members read failed', err);
+		error(503, failed(errorCode(err)));
+	}
 	const view = buildGuildView(key.region, members, {
 		now,
 		minLevel: GUILD_MIN_LEVEL,
@@ -88,7 +117,7 @@ export const load: PageServerLoad = async ({ params, url, depends, platform, par
 		freshMs: MEMBER_FRESH_MS,
 		retryMs: RETRY_AFTER_MS
 	});
-	const waitUntil = (promise: Promise<unknown>) => platform?.context?.waitUntil(promise);
+	const waitUntil = (promise: Promise<unknown>) => platform?.ctx?.waitUntil(promise);
 	const supporters = await supporterBadges(
 		view.leaderboard.map((entry) => entry.key),
 		waitUntil

@@ -1,5 +1,3 @@
-import { toast } from 'svelte-sonner';
-
 /**
  * Centralized client-side error logging.
  *
@@ -13,13 +11,4 @@ import { toast } from 'svelte-sonner';
  */
 export function logClientError(scope: string, message: string, error: unknown): void {
 	console.error(`[${scope}] ${message}`, error);
-}
-
-/**
- * Same as {@link logClientError} but also surfaces a toast to the user.
- * Use only when the failure is user-visible and recoverable.
- */
-export function notifyClientError(scope: string, message: string, error: unknown): void {
-	logClientError(scope, message, error);
-	toast.error(message);
 }

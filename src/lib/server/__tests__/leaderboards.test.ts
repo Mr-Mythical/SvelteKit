@@ -1,6 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/auth/blizzardTokenCache', () => ({
+	getOrRefreshBlizzardAccessToken: vi.fn(async () => 'token')
+}));
+
 import {
-	fetchRealmRuns,
+	blizzardReader,
+	fetchLeaderboardDungeons,
+	fetchLeaderboardRuns,
 	parseConnectedRealmIds,
 	parseCurrentPeriod,
 	parseLeaderboard
@@ -67,7 +74,7 @@ describe('leaderboard parsing', () => {
 		]);
 	});
 
-	it('reads every dungeon board of a realm for the period', async () => {
+	it('reads the dungeon boards of a realm, then one board for the period', async () => {
 		const get = vi.fn(async (path: string) => {
 			if (path.endsWith('/mythic-leaderboard/index')) {
 				return { current_leaderboards: [{ id: 375 }, { id: 376 }] };
@@ -84,11 +91,71 @@ describe('leaderboard parsing', () => {
 				]
 			};
 		});
-		const runs = await fetchRealmRuns(get, 1403, 1032);
+		expect(await fetchLeaderboardDungeons(get, 1403)).toEqual([375, 376]);
+		const runs = await fetchLeaderboardRuns(get, 1403, 375, 1032);
 		expect(get).toHaveBeenCalledWith(
 			'/data/wow/connected-realm/1403/mythic-leaderboard/375/period/1032'
 		);
 		expect(runs).toHaveLength(1);
 		expect(runs[0].dungeonId).toBe(375);
+		expect(await fetchLeaderboardRuns(get, 1403, 376, 1032)).toEqual([]);
+	});
+});
+
+describe('blizzardReader', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	});
+
+	/** A response whose body records whether it was cancelled. */
+	function tracked(status: number, text = '{}') {
+		const state = { cancelled: false };
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode(text));
+			},
+			cancel() {
+				state.cancelled = true;
+			}
+		});
+		return { response: new Response(body, { status }), state };
+	}
+
+	it('reads the JSON of a found path', async () => {
+		const fetchMock = vi.fn(async (_url: string) => new Response('{"id":7}', { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const get = blizzardReader('eu', 'profile');
+		expect(await get('/profile/wow/guild/some-realm/some-guild')).toEqual({ id: 7 });
+		expect(String(fetchMock.mock.calls[0][0])).toContain('namespace=profile-eu');
+	});
+
+	it('answers null on a 404 and drops the unread body', async () => {
+		const { response, state } = tracked(404);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => response)
+		);
+		expect(await blizzardReader('eu', 'profile')('/profile/wow/character/x/y')).toBeNull();
+		expect(state.cancelled).toBe(true);
+	});
+
+	it('throws on other errors and drops the body', async () => {
+		const { response, state } = tracked(500);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => response)
+		);
+		await expect(blizzardReader('eu', 'dynamic')('/data/wow/x')).rejects.toThrow('Blizzard 500');
+		expect(state.cancelled).toBe(true);
+	});
+
+	it('does not retry a 429 when asked for no retries', async () => {
+		const fetchMock = vi.fn(async () => new Response('', { status: 429 }));
+		vi.stubGlobal('fetch', fetchMock);
+		await expect(
+			blizzardReader('eu', 'profile', { maxRetries: 0 })('/profile/wow/x')
+		).rejects.toThrow('Blizzard 429');
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });

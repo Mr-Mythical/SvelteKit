@@ -19,7 +19,7 @@ function loadDotEnv() {
 		const value = line
 			.slice(eq + 1)
 			.trim()
-			.replace(/^['\"]|['\"]$/g, '');
+			.replace(/^['"]|['"]$/g, '');
 		if (!(key in process.env)) process.env[key] = value;
 	}
 }
@@ -80,7 +80,9 @@ async function run() {
 		throw new Error('Missing DATABASE_USER_URL');
 	}
 
-	const sql = postgres(databaseUrl, { max: 1 });
+	// prepare: false as in the app (src/lib/db/connection.ts): Supabase's transaction
+	// pooler does not keep named prepared statements between queries.
+	const sql = postgres(databaseUrl, { max: 1, prepare: false });
 	try {
 		const rows = await sql`
 			select id, entity_data

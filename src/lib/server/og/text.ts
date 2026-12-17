@@ -79,6 +79,19 @@ export interface TextRun {
 	draw(canvas: Canvas, x: number, baseline: number, ink: number): void;
 }
 
+/**
+ * True for characters no bundled font has an outline for: CJK, Hangul and
+ * the rest from U+2E80 up to the byte order mark, and everything past the
+ * Basic Multilingual Plane (emoji). Skipping the stack for these means a
+ * Korean or Chinese name parses no glyph files at all, where looking would
+ * parse every file of the stack (several hundred KB of JSON on a cold
+ * isolate) only to find nothing. The text tests check the fonts still agree.
+ */
+export function outsideFonts(char: string): boolean {
+	const code = char.codePointAt(0) ?? 0;
+	return (code >= 0x2e80 && code < 0xfeff) || code > 0xffff;
+}
+
 export function layoutText(text: string, stack: FontStack, size: number, tracking = 0): TextRun {
 	const placed: Placed[] = [];
 	let x = 0;
@@ -88,11 +101,13 @@ export function layoutText(text: string, stack: FontStack, size: number, trackin
 	for (const char of text) {
 		let font: FontData | null = null;
 		let glyph: GlyphData | undefined;
-		for (const candidate of stack) {
-			glyph = candidate.data.g[char];
-			if (glyph) {
-				font = candidate.data;
-				break;
+		if (!outsideFonts(char)) {
+			for (const candidate of stack) {
+				glyph = candidate.data.g[char];
+				if (glyph) {
+					font = candidate.data;
+					break;
+				}
 			}
 		}
 		if (!font || !glyph) {

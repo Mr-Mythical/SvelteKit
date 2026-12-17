@@ -17,11 +17,38 @@ export type LoadedGameData = {
 	seasonLoot: SeasonLootJson | null;
 	versions: ArtifactVersions;
 	label: string;
-	/** User-facing warnings when optional catalogs fail (model + item-db still loaded). */
+	/**
+	 * User-facing warnings when an optional catalogue fails (model + item-db
+	 * still loaded). A failed season loot load is not one of them: the pages
+	 * that use it show their own notice.
+	 */
 	warnings: string[];
 };
 
-export async function loadGearingGameData(): Promise<LoadedGameData> {
+/**
+ * One load per page session. The artifacts are about 2 MB of JSON and only
+ * change with a deploy, so later callers (another character page, a profile
+ * refresh, /gearing) share the first load instead of parsing it all again.
+ */
+let loaded: Promise<LoadedGameData> | null = null;
+
+export function loadGearingGameData(): Promise<LoadedGameData> {
+	if (!loaded) {
+		loaded = loadUncached();
+		// A failed load is not kept, so the next call can try again.
+		loaded.catch(() => {
+			loaded = null;
+		});
+	}
+	return loaded;
+}
+
+/** Forget the shared load; for tests. */
+export function resetGearingGameDataForTests(): void {
+	loaded = null;
+}
+
+async function loadUncached(): Promise<LoadedGameData> {
 	const [model, itemDb, tierSetsResult, seasonResult] = await Promise.all([
 		fetchModel(),
 		fetchItemDb(),
@@ -46,7 +73,6 @@ export async function loadGearingGameData(): Promise<LoadedGameData> {
 	}
 	if (!seasonResult.ok) {
 		logClientError('gearing/loadGameData', 'season loot failed', seasonResult.error);
-		warnings.push('Season loot catalog failed to load. Refresh the page to try again.');
 	}
 
 	const pipelines: string[] = [];

@@ -6,7 +6,7 @@ const charactersDb = vi.hoisted(() => ({ getStoredCharacters: vi.fn() }));
 const scoresDb = vi.hoisted(() => ({ knownScores: vi.fn() }));
 const teamsDb = vi.hoisted(() => ({ listSavedTeams: vi.fn(), getSavedTeam: vi.fn() }));
 const goalsDb = vi.hoisted(() => ({ listScoreGoals: vi.fn() }));
-const usersDb = vi.hoisted(() => ({ getUserProfile: vi.fn() }));
+const prefsDb = vi.hoisted(() => ({ getPreferences: vi.fn() }));
 const profiles = vi.hoisted(() => ({ loadCharacterProfile: vi.fn() }));
 const rio = vi.hoisted(() => ({ getRegionTitle: vi.fn() }));
 
@@ -14,7 +14,10 @@ vi.mock('$lib/data/myWow/userCharacters', () => charactersDb);
 vi.mock('$lib/db/playerCollection', () => scoresDb);
 vi.mock('$lib/db/savedTeams', () => teamsDb);
 vi.mock('$lib/db/scoreGoals', () => goalsDb);
-vi.mock('$lib/db/users', () => usersDb);
+vi.mock('$lib/db/publicProfiles', async (original) => ({
+	...(await original<typeof import('$lib/db/publicProfiles')>()),
+	getPreferences: prefsDb.getPreferences
+}));
 vi.mock('$lib/db/discordLinks', () => ({ getLinkByUser: vi.fn() }));
 vi.mock('$lib/db/siteSearch', () => ({ searchCharacters: vi.fn(), searchGuilds: vi.fn() }));
 vi.mock('$lib/db/guilds', () => ({ getGuild: vi.fn() }));
@@ -25,7 +28,8 @@ vi.mock('$lib/server/characterProfile', async (original) => ({
 	loadCharacterProfile: profiles.loadCharacterProfile
 }));
 
-import { accountRegion, loadDashboard, MAIN_PREFERENCE } from '../dashboard';
+import { MAIN_PREFERENCE } from '$lib/account/preferences';
+import { accountRegion, loadDashboard } from '../dashboard';
 
 const NOW = new Date('2026-12-07T10:00:00Z');
 
@@ -78,7 +82,7 @@ beforeEach(() => {
 	);
 	teamsDb.listSavedTeams.mockResolvedValue([]);
 	goalsDb.listScoreGoals.mockResolvedValue([]);
-	usersDb.getUserProfile.mockResolvedValue({ preferences: {} });
+	prefsDb.getPreferences.mockResolvedValue({});
 	profiles.loadCharacterProfile.mockResolvedValue(profile(2533));
 	rio.getRegionTitle.mockResolvedValue(null);
 });
@@ -99,9 +103,7 @@ describe('loadDashboard', () => {
 	});
 
 	it('shows the picked main with its goal and its latest team', async () => {
-		usersDb.getUserProfile.mockResolvedValue({
-			preferences: { [MAIN_PREFERENCE]: 'eu:draenor:velen' }
-		});
+		prefsDb.getPreferences.mockResolvedValue({ [MAIN_PREFERENCE]: 'eu:draenor:velen' });
 		goalsDb.listScoreGoals.mockResolvedValue([
 			{
 				region: 'eu',
@@ -130,9 +132,7 @@ describe('loadDashboard', () => {
 	});
 
 	it('ignores a picked main that is no longer on the account', async () => {
-		usersDb.getUserProfile.mockResolvedValue({
-			preferences: { [MAIN_PREFERENCE]: 'eu:draenor:sylvanas' }
-		});
+		prefsDb.getPreferences.mockResolvedValue({ [MAIN_PREFERENCE]: 'eu:draenor:sylvanas' });
 		const dashboard = await loadDashboard('u1', NOW);
 		expect(dashboard.main?.key).toBe('eu:tarren-mill:thrall');
 	});
@@ -147,6 +147,27 @@ describe('loadDashboard', () => {
 		});
 	});
 
+	it('keeps the known score without a summary when Mythic+ could not be loaded', async () => {
+		profiles.loadCharacterProfile.mockResolvedValue({
+			...profile(0),
+			data: {
+				armory: {},
+				score: 0,
+				runs: [],
+				hasMythicPlus: false,
+				mythicPlusUnavailable: true
+			},
+			stale: true
+		});
+		const dashboard = await loadDashboard('u1', NOW);
+		expect(dashboard.main).toMatchObject({
+			key: 'eu:tarren-mill:thrall',
+			score: 2533,
+			summary: null,
+			stale: true
+		});
+	});
+
 	it('has no main without characters', async () => {
 		charactersDb.getStoredCharacters.mockResolvedValue([]);
 		const dashboard = await loadDashboard('u1', NOW);
@@ -157,12 +178,10 @@ describe('loadDashboard', () => {
 
 describe('accountRegion', () => {
 	it("is the picked main's region, else where most characters are", async () => {
-		usersDb.getUserProfile.mockResolvedValue({
-			preferences: { [MAIN_PREFERENCE]: 'kr:azshara:wrathion' }
-		});
+		prefsDb.getPreferences.mockResolvedValue({ [MAIN_PREFERENCE]: 'kr:azshara:wrathion' });
 		expect(await accountRegion('u1')).toBe('kr');
 
-		usersDb.getUserProfile.mockResolvedValue({ preferences: {} });
+		prefsDb.getPreferences.mockResolvedValue({});
 		charactersDb.getStoredCharacters.mockResolvedValue([
 			{ ...stored('Anduin'), region: 'us' },
 			stored('Thrall'),

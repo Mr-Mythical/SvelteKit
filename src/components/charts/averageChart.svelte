@@ -15,20 +15,19 @@
 		Title,
 		Filler
 	} from 'chart.js';
-	import type { Chart as ChartInstance, ChartData, ChartOptions } from 'chart.js';
+	import type { Chart as ChartInstance, ChartData, ChartOptions, Plugin } from 'chart.js';
 	import { backgroundColorPlugin } from '$lib/ui/chartCanvasPlugin';
+	import { createChartZoom, formatZoomLabel, loadZoomPlugin } from '$lib/ui/chartZoom';
+	import { chartAnimation } from '$lib/ui/reducedMotion';
 	import { logClientError } from '$lib/clientLog';
 	import { RaidDifficulty, type ChartDifficulty } from '$lib/raidDifficulty';
-
-	let zoomPluginLoaded = $state(false);
-
-	let zoomPlugin;
-	onMount(async () => {
-		const module = await import('chartjs-plugin-zoom');
-		zoomPlugin = module.default;
-		ChartJS.register(zoomPlugin);
-		zoomPluginLoaded = true;
-	});
+	import {
+		keepSampledPoints,
+		loadDamageAverage,
+		loadDeathHotspots,
+		type DeathHotspotRow
+	} from '$lib/raid/chartDataCache';
+	import { deathRateBySecond } from '$lib/raid/hotspots';
 
 	interface Props {
 		encounterId: number;
@@ -36,161 +35,16 @@
 		difficulty?: ChartDifficulty | number;
 	}
 
-	let { encounterId, encounterName = 'Unknown Encounter', difficulty = 'heroic' }: Props = $props();
+	let { encounterId, encounterName = 'Unknown encounter', difficulty = 'heroic' }: Props = $props();
 	let difficultyId = $derived(RaidDifficulty.resolve(difficulty).id);
-	// Simple localStorage cache helpers with TTL
-	function getCache<T>(key: string): T | null {
-		try {
-			const raw = localStorage.getItem(key);
-			if (!raw) return null;
-			const parsed = JSON.parse(raw);
-			if (!parsed || typeof parsed !== 'object') return null;
-			const { ts, ttl, value } = parsed as { ts: number; ttl: number; value: T };
-			if (!ts || !ttl) return null;
-			const now = Date.now();
-			if (now - ts > ttl) {
-				localStorage.removeItem(key);
-				return null;
-			}
-			return value as T;
-		} catch {
-			return null;
-		}
-	}
-
-	function setCache<T>(key: string, value: T, ttlMs: number): void {
-		try {
-			localStorage.setItem(key, JSON.stringify({ ts: Date.now(), ttl: ttlMs, value }));
-		} catch {
-			// ignore storage errors
-		}
-	}
-
-	interface AverageRecord {
-		time_seconds: number;
-		avg: number;
-		std: number;
-		n: number;
-		ci: number;
-		encounter_id: number;
-	}
-
-	interface DeathRateRecord {
-		time_seconds: number;
-		death_count: number;
-		sample_count: number;
-	}
 
 	const DEATH_LINE_COLOR = 'hsl(348, 75%, 81%)';
+	const DEATHS_LABEL = 'Deaths per kill';
+	const LOAD_ERROR_MESSAGE = 'Damage data could not be loaded. Try again later.';
 
-	let chartData: ChartData<'line' | 'bar', number[], string> = $state({
-		labels: [],
-		datasets: []
-	});
-
-	let loading = $state(false);
-	let error: string | null = $state(null);
-
-	const FULL_ZOOM_SCROLL_RELEASE_DELAY_MS = 1000;
-	let zoomLabelElement = $state<HTMLDivElement>();
-	let chartInstance = $state<ChartInstance<'line' | 'bar'> | null>(null);
-	let fullZoomScrollReleaseUntil = 0;
-	let fullZoomScrollReleaseTimeout: ReturnType<typeof setTimeout> | undefined;
-	let lastZoomLevel = 1;
-
-	type ZoomAwareChart = ChartInstance;
-
-	type WheelLikeEvent = {
-		deltaY?: number;
-		native?: { deltaY?: number };
-		srcEvent?: { deltaY?: number };
-	};
-
-	function getWheelDeltaY(event: Event): number | null {
-		const wheelEvent = event as WheelLikeEvent;
-		const directDelta = wheelEvent.deltaY;
-		if (typeof directDelta === 'number' && Number.isFinite(directDelta) && directDelta !== 0) {
-			return directDelta;
-		}
-		const nativeDelta = wheelEvent.native?.deltaY;
-		if (typeof nativeDelta === 'number' && Number.isFinite(nativeDelta) && nativeDelta !== 0) {
-			return nativeDelta;
-		}
-		const sourceDelta = wheelEvent.srcEvent?.deltaY;
-		if (typeof sourceDelta === 'number' && Number.isFinite(sourceDelta) && sourceDelta !== 0) {
-			return sourceDelta;
-		}
-		return null;
-	}
-
-	function getChartZoomLevel(chart: ZoomAwareChart) {
-		const xScale = chart.scales?.x;
-		const scaleLabels =
-			typeof xScale?.getLabels === 'function' ? xScale.getLabels() : chart.data.labels;
-		const labelCount = Array.isArray(scaleLabels) ? scaleLabels.length : 0;
-		const fullRange = Math.max(1, labelCount - 1);
-		const visibleMin = typeof xScale?.min === 'number' ? xScale.min : 0;
-		const visibleMax = typeof xScale?.max === 'number' ? xScale.max : fullRange;
-		const visibleRange = Math.max(1, visibleMax - visibleMin);
-		const zoomLevel = fullRange / visibleRange;
-		return Number.isFinite(zoomLevel) && zoomLevel > 0 ? Math.max(1, zoomLevel) : 1;
-	}
-
-	function holdFullZoomScrollRelease() {
-		fullZoomScrollReleaseUntil = Date.now() + FULL_ZOOM_SCROLL_RELEASE_DELAY_MS;
-		if (fullZoomScrollReleaseTimeout) clearTimeout(fullZoomScrollReleaseTimeout);
-		fullZoomScrollReleaseTimeout = setTimeout(() => {
-			fullZoomScrollReleaseUntil = 0;
-			fullZoomScrollReleaseTimeout = undefined;
-		}, FULL_ZOOM_SCROLL_RELEASE_DELAY_MS);
-	}
-
-	function isFullZoomScrollReleaseHeld() {
-		return Date.now() < fullZoomScrollReleaseUntil;
-	}
-
-	function updateZoomLabel(chart: ZoomAwareChart) {
-		const normalizedZoomLevel = getChartZoomLevel(chart);
-		const nextZoomPercent = Math.max(100, Math.round(normalizedZoomLevel * 100));
-		if (zoomLabelElement) {
-			zoomLabelElement.textContent = `Zoom ${nextZoomPercent}%`;
-		}
-		if (lastZoomLevel > 1.001 && normalizedZoomLevel <= 1.001) {
-			holdFullZoomScrollRelease();
-		}
-		lastZoomLevel = normalizedZoomLevel;
-	}
-
-	function shouldStartWheelZoom({ chart, event }: { chart: ZoomAwareChart; event: Event }) {
-		const deltaY = getWheelDeltaY(event);
-		if (deltaY === null) return true;
-		const isZoomingOut = deltaY >= 0;
-		const isChartZoomed = getChartZoomLevel(chart) > 1.001;
-		if (isZoomingOut && !isChartZoomed) return isFullZoomScrollReleaseHeld();
-		return true;
-	}
-
-	function zoomIn() {
-		if (!chartInstance) return;
-		(chartInstance as ZoomAwareChart & { zoom: (f: number) => void }).zoom(1.25);
-		updateZoomLabel(chartInstance as ZoomAwareChart);
-	}
-
-	function zoomOut() {
-		if (!chartInstance) return;
-		(chartInstance as ZoomAwareChart & { zoom: (f: number) => void }).zoom(0.8);
-		updateZoomLabel(chartInstance as ZoomAwareChart);
-	}
-
-	function resetZoom() {
-		if (!chartInstance) return;
-		(chartInstance as ZoomAwareChart & { resetZoom: () => void }).resetZoom();
-		updateZoomLabel(chartInstance as ZoomAwareChart);
-	}
-
-	onDestroy(() => {
-		if (fullZoomScrollReleaseTimeout) clearTimeout(fullZoomScrollReleaseTimeout);
-	});
+	// The dark card behind the chart is passed to this chart only. Registered
+	// globally it would also paint the transparent boss preview thumbnails.
+	const chartPlugins = [backgroundColorPlugin] as Plugin<'line' | 'bar'>[];
 
 	ChartJS.register(
 		LineElement,
@@ -203,13 +57,62 @@
 		LineController,
 		BarController,
 		Title,
-		Filler,
-		backgroundColorPlugin
+		Filler
 	);
+
+	let chartData: ChartData<'line' | 'bar', number[], string> = $state({
+		labels: [],
+		datasets: []
+	});
+
+	// Starts true so the server render and the first client render already
+	// show the loading state in the full-height box, instead of an empty
+	// chart that collapses and then grows again.
+	let loading = $state(true);
+	let error: string | null = $state(null);
+	let activeFetchId = 0;
+
+	let zoomLabel = $state(formatZoomLabel(1));
+	let zoomAnnouncement = $state('');
+	let chartInstance = $state<ChartInstance<'line' | 'bar'> | null>(null);
+	let zoomStatus = $state<'loading' | 'ready' | 'failed'>('loading');
+
+	const chartZoom = createChartZoom({
+		// The visible label follows every frame; screen readers hear the
+		// level once the gesture ends.
+		onLevel: (label) => {
+			zoomLabel = label;
+		},
+		onSettled: (label) => {
+			zoomAnnouncement = label;
+		}
+	});
+
+	onMount(async () => {
+		zoomStatus = (await loadZoomPlugin()) ? 'ready' : 'failed';
+	});
+
+	onDestroy(() => chartZoom.destroy());
+
+	function formatSeconds(totalSeconds: number) {
+		const minutes = Math.floor(totalSeconds / 60);
+		const seconds = Math.floor(totalSeconds % 60);
+		return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+	}
+
+	/** Whole numbers with separators; a real 0 prints as 0, not as missing. */
+	function formatAmount(value: unknown) {
+		return typeof value === 'number' && Number.isFinite(value)
+			? Math.round(value).toLocaleString()
+			: 'N/A';
+	}
 
 	const options: ChartOptions<'line' | 'bar'> = $state({
 		responsive: true,
 		maintainAspectRatio: false,
+		// Chart.js animates the canvas itself, which the site's reduced-motion
+		// CSS cannot reach.
+		animation: chartAnimation(),
 		plugins: {
 			title: {
 				display: true,
@@ -221,38 +124,28 @@
 				mode: 'index',
 				intersect: false,
 				callbacks: {
+					// The x axis is a category axis, so parsed.x is the point index.
+					// The label holds the real second.
 					title: (context) => {
-						const seconds = context[0].parsed.x;
-						if (seconds == null) return '';
-						const minutes = Math.floor(seconds / 60);
-						const remainingSeconds = seconds % 60;
-						return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+						const seconds = Number(context[0]?.label);
+						return Number.isFinite(seconds) ? formatSeconds(seconds) : '';
 					},
 					label: (context) => {
 						const value = context.parsed.y;
 						if (value == null) return '';
-						const datasetIndex = context.datasetIndex;
-						const datasetLabel = context.dataset.label;
-						const formatted = Number(value.toFixed(2)).toLocaleString();
+						const data = context.chart.data.datasets;
 
-						const chart = context.chart;
-						const data = chart.data.datasets;
-
-						if (datasetLabel === 'Deaths per pull') {
-							return `Deaths per pull: ${Number(value.toFixed(3)).toLocaleString()}`;
+						if (context.dataset.label === DEATHS_LABEL) {
+							return `${DEATHS_LABEL}: ${Number(value.toFixed(3)).toLocaleString()}`;
 						}
 
-						switch (datasetIndex) {
+						switch (context.datasetIndex) {
 							case 0:
-								return `Average: ${formatted}`;
-							case 1: {
-								const low = data[2].data[context.dataIndex];
-								return `Standard Deviation Range: ${low ? low.toLocaleString() : 'N/A'} - ${formatted}`;
-							}
-							case 3: {
-								const low = data[4].data[context.dataIndex];
-								return `Confidence Interval Range: ${low ? low.toLocaleString() : 'N/A'} - ${formatted}`;
-							}
+								return `Average: ${formatAmount(value)}`;
+							case 1:
+								return `Standard deviation range: ${formatAmount(data[2].data[context.dataIndex])} - ${formatAmount(value)}`;
+							case 3:
+								return `Confidence interval range: ${formatAmount(data[4].data[context.dataIndex])} - ${formatAmount(value)}`;
 							default:
 								return '';
 						}
@@ -267,22 +160,6 @@
 					font: { size: 12 },
 					filter: (item) => !!item.text
 				}
-			},
-			zoom: {
-				pan: {
-					enabled: true,
-					mode: 'x',
-					onPan: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart),
-					onPanComplete: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart)
-				},
-				zoom: {
-					wheel: { enabled: true },
-					pinch: { enabled: true },
-					mode: 'x',
-					onZoomStart: shouldStartWheelZoom,
-					onZoom: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart),
-					onZoomComplete: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart)
-				}
 			}
 		},
 		scales: {
@@ -294,10 +171,11 @@
 				},
 				ticks: {
 					color: '#FFF9F5',
-					callback: (value) => {
-						const minutes = Math.floor(Number(value) / 60);
-						const seconds = Number(value) % 60;
-						return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+					// On a category axis the tick value is the index; read the label
+					// so the time stays right if the data starts late or skips seconds.
+					callback: function (value) {
+						const seconds = Number(this.getLabelForValue(Number(value)));
+						return Number.isFinite(seconds) ? formatSeconds(seconds) : '';
 					}
 				},
 				grid: { color: '#444444' }
@@ -305,7 +183,7 @@
 			y: {
 				title: {
 					display: true,
-					text: 'Damage Taken',
+					text: 'Damage taken',
 					color: '#FFF9F5'
 				},
 				ticks: {
@@ -323,7 +201,7 @@
 				beginAtZero: true,
 				title: {
 					display: true,
-					text: 'Deaths per pull',
+					text: DEATHS_LABEL,
 					color: DEATH_LINE_COLOR
 				},
 				ticks: {
@@ -335,32 +213,12 @@
 		}
 	});
 
+	// Zoom options are added once the plugin has loaded; before that Chart.js
+	// has no zoom plugin to read them.
 	$effect(() => {
-		if (zoomPluginLoaded) {
-			if (!options.plugins) {
-				options.plugins = {};
-			}
-			options.plugins.zoom = {
-				pan: {
-					enabled: true,
-					mode: 'x',
-					onPan: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart),
-					onPanComplete: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart)
-				},
-				zoom: {
-					wheel: {
-						enabled: true
-					},
-					pinch: {
-						enabled: true
-					},
-					mode: 'x',
-					onZoomStart: shouldStartWheelZoom,
-					onZoom: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart),
-					onZoomComplete: ({ chart }) => updateZoomLabel(chart as ZoomAwareChart)
-				}
-			};
-		}
+		if (zoomStatus !== 'ready') return;
+		options.plugins = options.plugins ?? {};
+		options.plugins.zoom = chartZoom.options;
 	});
 
 	function movingAverage(arr: number[], windowSize: number) {
@@ -381,72 +239,53 @@
 		return result;
 	}
 
-	async function fetchDeathRate(): Promise<DeathRateRecord[]> {
-		const cacheKey = `death-hotspots:${encounterId}:${difficultyId}`;
-		const cached = getCache<DeathRateRecord[]>(cacheKey);
-		if (cached) return cached;
+	/** Death bars are extra; the chart still draws without them. */
+	async function fetchDeathRate(id: number, diffId: number): Promise<DeathHotspotRow[]> {
 		try {
-			const response = await fetch(
-				`/api/death-hotspots?${RaidDifficulty.query(encounterId, difficultyId)}`
-			);
-			const apiData = await response.json();
-			if (!Array.isArray(apiData)) return [];
-			const records = apiData as DeathRateRecord[];
-			setCache(cacheKey, records, 24 * 60 * 60 * 1000);
-			return records;
+			return await loadDeathHotspots(id, diffId);
 		} catch (err) {
 			logClientError('averageChart', 'death-hotspots fetch failed', err);
 			return [];
 		}
 	}
 
-	async function fetchData() {
+	async function fetchData(id: number, diffId: number) {
+		// The boss page reuses this component when moving between bosses and
+		// difficulties, so each load clears the last one's state, and a
+		// response for an earlier boss that arrives late is dropped.
+		const fetchId = ++activeFetchId;
+		loading = true;
+		error = null;
+		chartData = { labels: [], datasets: [] };
+		// The new chart mounts fully zoomed out, so the label must say so too.
+		zoomLabel = formatZoomLabel(1);
+		zoomAnnouncement = '';
 		try {
-			loading = true;
-			const cacheKey = `damage-average:${encounterId}:${difficultyId}`;
-			let data = getCache<AverageRecord[]>(cacheKey);
-			if (!data) {
-				const response = await fetch(
-					`/api/damage-average?${RaidDifficulty.query(encounterId, difficultyId)}`
-				);
-				const apiData = await response.json();
-				if ('error' in apiData) {
-					throw new Error(apiData.error);
-				}
-				if (!Array.isArray(apiData)) {
-					throw new Error('Invalid data format received from API');
-				}
-				data = apiData as AverageRecord[];
-				// Cache for 24 hours
-				setCache(cacheKey, data, 24 * 60 * 60 * 1000);
-			}
-			const rawData = data as AverageRecord[];
-			const filteredData = rawData.filter((d) => d.n >= 5);
+			const [averages, deathRecords] = await Promise.all([
+				loadDamageAverage(id, diffId),
+				fetchDeathRate(id, diffId)
+			]);
+			if (fetchId !== activeFetchId) return;
 
-			const deathRecords = await fetchDeathRate();
-			const deathBySecond = new Map<number, number>();
-			for (const record of deathRecords) {
-				const samples = record.sample_count || 1;
-				deathBySecond.set(record.time_seconds, record.death_count / samples);
-			}
+			const filteredData = keepSampledPoints(averages);
+			const deathBySecond = deathRateBySecond(deathRecords);
 
 			const windowSize = 10;
 
 			const avgArray = filteredData.map((d) => d.avg);
 			const stdArray = filteredData.map((d) => d.std);
 			const ciArray = filteredData.map((d) => d.ci);
-			const deathArray = filteredData.map((d) => deathBySecond.get(d.time_seconds) ?? 0);
+			const deathBars = filteredData.map((d) => deathBySecond.get(d.time_seconds) ?? 0);
 
 			const smoothedAvg = movingAverage(avgArray, windowSize);
 			const smoothedStd = movingAverage(stdArray, windowSize);
 			const smoothedCi = movingAverage(ciArray, windowSize);
-			const deathBars = deathArray;
 
 			chartData = {
 				labels: filteredData.map((d) => d.time_seconds.toString()),
 				datasets: [
 					{
-						label: 'Average Damage',
+						label: 'Average damage',
 						data: smoothedAvg,
 						borderColor: '#4299e1',
 						backgroundColor: '#4299e1',
@@ -455,7 +294,7 @@
 						tension: 0.4
 					},
 					{
-						label: 'Standard Deviation',
+						label: 'Standard deviation',
 						data: smoothedAvg.map((avg, index) => Math.max(0, avg + smoothedStd[index])),
 						borderColor: 'transparent',
 						backgroundColor: 'rgba(66, 153, 225, 0.4)',
@@ -476,7 +315,7 @@
 						tension: 0.4
 					},
 					{
-						label: 'Confidence Interval',
+						label: 'Confidence interval',
 						data: smoothedAvg.map((avg, index) => Math.max(0, avg + smoothedCi[index])),
 						borderColor: 'transparent',
 						backgroundColor: 'rgba(245, 101, 101, 0.6)',
@@ -497,7 +336,7 @@
 						tension: 0.4
 					},
 					{
-						label: 'Deaths per pull',
+						label: DEATHS_LABEL,
 						type: 'bar',
 						data: deathBars,
 						borderColor: DEATH_LINE_COLOR,
@@ -511,10 +350,12 @@
 				]
 			};
 		} catch (err) {
+			// The details go to the console; visitors get a plain message, never
+			// server or parser text.
 			logClientError('averageChart', 'fetch failed', err);
-			error = `Failed to load damage data: ${err instanceof Error ? err.message : 'Unknown error'}`;
+			if (fetchId === activeFetchId) error = LOAD_ERROR_MESSAGE;
 		} finally {
-			loading = false;
+			if (fetchId === activeFetchId) loading = false;
 		}
 	}
 
@@ -526,38 +367,78 @@
 
 	$effect(() => {
 		if (encounterId) {
-			void difficultyId;
-			void fetchData();
+			void fetchData(encounterId, difficultyId);
+		} else {
+			loading = false;
 		}
 	});
+
+	let isEmpty = $derived(!loading && !error && (chartData.labels?.length ?? 0) === 0);
 </script>
 
 <div class="chart-container">
-	{#if loading}
-		<div class="loading-message">Loading damage data...</div>
-	{:else if error}
-		<div class="error-message">{error}</div>
-	{:else}
-		<div
-			class="relative container mx-auto flex h-[32rem] w-full items-center justify-center p-4 xl:h-[40rem] 2xl:h-[50rem]"
-		>
-			<div class="zoom-controls">
-				<button class="zoom-btn" onclick={zoomOut} title="Zoom out" aria-label="Zoom out">−</button>
-				<div bind:this={zoomLabelElement} class="zoom-label" aria-live="polite">Zoom 100%</div>
-				<button class="zoom-btn" onclick={zoomIn} title="Zoom in" aria-label="Zoom in">+</button>
-				<button
-					class="zoom-btn zoom-reset"
-					onclick={resetZoom}
-					title="Reset zoom"
-					aria-label="Reset zoom">↺</button
-				>
-			</div>
-			<Chart type="line" data={chartData} {options} bind:chart={chartInstance} />
-		</div>
-	{/if}
+	<div
+		class="relative container mx-auto flex h-[32rem] w-full items-center justify-center p-4 xl:h-[40rem] 2xl:h-[50rem]"
+	>
+		{#if loading}
+			<p class="state-message" role="status">Loading damage data…</p>
+		{:else if error}
+			<p class="state-message error-message" role="alert">{error}</p>
+		{:else if isEmpty}
+			<p class="state-message" role="status">No kills logged for this difficulty yet.</p>
+		{:else}
+			{#if zoomStatus !== 'failed'}
+				<div class="zoom-controls">
+					<button
+						class="zoom-btn"
+						onclick={() => chartZoom.zoomOut(chartInstance)}
+						disabled={zoomStatus !== 'ready'}
+						title="Zoom out"
+						aria-label="Zoom out">−</button
+					>
+					<span class="zoom-label">{zoomLabel}</span>
+					<button
+						class="zoom-btn"
+						onclick={() => chartZoom.zoomIn(chartInstance)}
+						disabled={zoomStatus !== 'ready'}
+						title="Zoom in"
+						aria-label="Zoom in">+</button
+					>
+					<button
+						class="zoom-btn zoom-reset"
+						onclick={() => chartZoom.resetZoom(chartInstance)}
+						disabled={zoomStatus !== 'ready'}
+						title="Reset zoom"
+						aria-label="Reset zoom">↺</button
+					>
+					<span class="sr-only" aria-live="polite">{zoomAnnouncement}</span>
+				</div>
+			{/if}
+			<Chart
+				type="line"
+				data={chartData}
+				{options}
+				plugins={chartPlugins}
+				bind:chart={chartInstance}
+				role="img"
+				aria-label={`Average damage taken per second and deaths per kill for ${encounterName}`}
+			/>
+		{/if}
+	</div>
 </div>
 
 <style>
+	.state-message {
+		margin: 0;
+		font-size: 0.9375rem;
+		color: hsl(var(--muted-foreground));
+		text-align: center;
+	}
+
+	.error-message {
+		color: oklch(0.65 0.18 25);
+	}
+
 	.zoom-controls {
 		position: absolute;
 		top: 1.25rem;
@@ -597,8 +478,13 @@
 		transition: background 0.15s;
 	}
 
-	.zoom-btn:hover {
+	.zoom-btn:hover:not(:disabled) {
 		background: hsl(var(--accent) / 0.85);
+	}
+
+	.zoom-btn:disabled {
+		cursor: default;
+		opacity: 0.5;
 	}
 
 	.zoom-reset {

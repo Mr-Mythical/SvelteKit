@@ -5,7 +5,10 @@ const links = vi.hoisted(() => ({
 	listSupporterCharacters: vi.fn(),
 	getPatreonLink: vi.fn()
 }));
-const supporter = vi.hoisted(() => ({ refreshSupporterStatus: vi.fn() }));
+const supporter = vi.hoisted(() => ({
+	recheckInBackground: vi.fn(),
+	recheckHeldBack: vi.fn((_userId: string) => false)
+}));
 vi.mock('$lib/db/patreonLinks', () => links);
 vi.mock('../supporter', () => supporter);
 vi.mock('../logger', () => ({ logServerError: vi.fn(), logServerWarn: vi.fn() }));
@@ -79,8 +82,48 @@ describe('supporterBadges', () => {
 		const background: Promise<unknown>[] = [];
 		await supporterBadges(['eu:tarren-mill:thrall'], (promise) => background.push(promise));
 		await Promise.all(background);
-		expect(links.getPatreonLink.mock.calls.map(([id]) => id)).toEqual(['u1', 'u3', 'u4']);
-		expect(supporter.refreshSupporterStatus).toHaveBeenCalledTimes(3);
+		// Oldest confirmation first: u5 (60 h), u4 (50 h), u3 (40 h); u1 (30 h) waits.
+		expect(links.getPatreonLink.mock.calls.map(([id]) => id)).toEqual(['u5', 'u4', 'u3']);
+		expect(supporter.recheckInBackground).toHaveBeenCalledTimes(3);
+	});
+
+	it('re-checks through the back-off guard, so a backed-off pledge is not asked about again', async () => {
+		links.listSupporterCharacters.mockResolvedValue([row('u1', 'thrall', 30)]);
+		links.getPatreonLink.mockImplementation(async (userId: string) => ({ userId }));
+		// recheckInBackground answers null while a user is backing off.
+		supporter.recheckInBackground.mockReturnValue(null);
+		const background: Promise<unknown>[] = [];
+		await supporterBadges(['eu:tarren-mill:thrall'], (promise) => background.push(promise));
+		await Promise.all(background);
+		expect(supporter.recheckInBackground).toHaveBeenCalledWith({ userId: 'u1' });
+	});
+
+	it('gives the re-check slots to users who are not backing off', async () => {
+		links.listSupporterCharacters.mockResolvedValue([
+			row('u1', 'brindlewick', 30),
+			row('u2', 'quillora', 40),
+			row('u3', 'marrowfen', 50),
+			row('u4', 'tavishel', 60),
+			row('u5', 'orrinvale', 70)
+		]);
+		links.getPatreonLink.mockImplementation(async (userId: string) => ({ userId }));
+		// The two oldest failed within the hour, so they would only be skipped.
+		supporter.recheckHeldBack.mockImplementation((userId: string) => ['u4', 'u5'].includes(userId));
+		const background: Promise<unknown>[] = [];
+		await supporterBadges(['eu:tarren-mill:brindlewick'], (promise) => background.push(promise));
+		await Promise.all(background);
+		expect(links.getPatreonLink.mock.calls.map(([id]) => id)).toEqual(['u3', 'u2', 'u1']);
+	});
+
+	it('starts no re-check when every stale user is backing off', async () => {
+		links.listSupporterCharacters.mockResolvedValue([row('u1', 'brindlewick', 30)]);
+		supporter.recheckHeldBack.mockReturnValue(true);
+		const background: Promise<unknown>[] = [];
+		expect(
+			await supporterBadges(['eu:tarren-mill:brindlewick'], (promise) => background.push(promise))
+		).toEqual(['eu:tarren-mill:brindlewick']);
+		expect(background).toEqual([]);
+		expect(links.getPatreonLink).not.toHaveBeenCalled();
 	});
 
 	it('shows no badges when the database fails, and tries again next time', async () => {

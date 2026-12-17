@@ -4,7 +4,7 @@ import { env } from '$env/dynamic/private';
 import { apiError } from '$lib/server/apiResponses';
 import { logServerError } from '$lib/server/logger';
 import { recordUsageEvents } from '$lib/db/analytics';
-import { verifyDiscordSignature } from '$lib/server/discord/verify';
+import { isValidDiscordPublicKey, verifyDiscordSignature } from '$lib/server/discord/verify';
 import { handleCommand, type Interaction } from '$lib/server/discord/handlers';
 import { editOriginalResponse } from '$lib/server/discord/api';
 
@@ -25,6 +25,12 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	const publicKey = env.DISCORD_PUBLIC_KEY;
 	const applicationId = env.DISCORD_APPLICATION_ID;
 	if (!publicKey || !applicationId) return apiError('Discord bot is not configured', 503);
+	// A key that can't be read would reject every request as badly signed, and
+	// Discord's portal would only say the endpoint failed to verify.
+	if (!isValidDiscordPublicKey(publicKey)) {
+		logServerError('api/discord', 'DISCORD_PUBLIC_KEY is unusable', 'not 64 hex characters');
+		return apiError('Discord bot is not configured', 503);
+	}
 
 	const body = await request.text();
 	const valid = await verifyDiscordSignature(
@@ -73,7 +79,18 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 					logServerError('api/discord', `command ${interaction.data?.name} failed`, error);
 					return { content: 'Something went wrong. Try again shortly.' };
 				})
-				.then((message) => editOriginalResponse(applicationId, interaction.token, message))
+				.then(async (message) => {
+					// Discord answers a refused edit (an expired token, bad content, a rate
+					// limit) without an error being thrown, and the user is left on "thinking".
+					const result = await editOriginalResponse(applicationId, interaction.token, message);
+					if (!result.ok) {
+						logServerError(
+							'api/discord',
+							`follow-up refused (${result.status}) for ${interaction.data?.name}`,
+							result.detail ?? ''
+						);
+					}
+				})
 				.catch((error) => logServerError('api/discord', 'failed to send follow-up', error))
 		);
 		response = json({
@@ -84,6 +101,6 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 
 	// On Cloudflare the work must be registered or it is cancelled once we respond.
 	const work = Promise.all(background);
-	if (platform?.context?.waitUntil) platform.context.waitUntil(work);
+	if (platform?.ctx?.waitUntil) platform.ctx.waitUntil(work);
 	return response;
 };

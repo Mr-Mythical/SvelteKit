@@ -5,6 +5,8 @@
 import { dungeons } from '$lib/types/dungeons';
 import { KEYSTONE_SCORING, scoreFormula } from './keystoneCalculations';
 import type { BestRun } from './goalPlan';
+import { round1 } from './util';
+import { realmSlug } from '$lib/realm';
 
 /** Milestones are every 100 score, starting at 500. */
 export function nextMilestone(score: number): number {
@@ -22,10 +24,6 @@ export interface DungeonRow {
 	/** The next key worth running here: time this level for `nextGain` score. */
 	nextLevel: number | null;
 	nextGain: number;
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 /**
@@ -147,8 +145,7 @@ export function findGearFixes(pieces: GearCheckPiece[]): GearFix[] {
 
 /** Profile URL path for a character; parts are lowercased and encoded. */
 export function characterPath(region: string, realm: string, name: string): string {
-	const slug = realm.trim().toLowerCase().replace(/\s+/g, '-').replace(/'/g, '');
-	return `/character/${encodeURIComponent(region.toLowerCase())}/${encodeURIComponent(slug)}/${encodeURIComponent(name.trim().toLowerCase())}`;
+	return `/character/${encodeURIComponent(region.toLowerCase())}/${encodeURIComponent(realmSlug(realm))}/${encodeURIComponent(name.trim().toLowerCase())}`;
 }
 
 /**

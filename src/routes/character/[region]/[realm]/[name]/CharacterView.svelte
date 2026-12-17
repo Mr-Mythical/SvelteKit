@@ -42,6 +42,9 @@
 	import ScoreColor from '../../../../../components/scoreColor.svelte';
 	import type { ArmoryCharacterResponse } from '$lib/gearing/armory';
 	import { rankLine } from '$lib/calculations/characterRanks';
+	import { MAX_TARGET_SCORE, MIN_TARGET_SCORE } from '$lib/calculations/calculatorState';
+	import { WEEK_MS } from '$lib/calculations/titleCutoff';
+	import { longDate } from '$lib/ui/dates';
 	import { shortHash } from '$lib/calculations/shortHash';
 
 	import type { PageData } from './$types';
@@ -52,6 +55,8 @@
 	const profile = $derived(data.profile);
 	const armory = $derived(profile.data.armory);
 	const score = $derived(profile.data.score);
+	/** The score as the header shows it; goals and milestones go by this, so they never disagree with it. */
+	const shownScore = $derived(Math.round(score));
 	const runs = $derived(profile.data.runs);
 	const key = $derived(profile.key);
 
@@ -72,9 +77,11 @@
 		`https://raider.io/characters/${key.region}/${encodeURIComponent(key.realm)}/${encodeURIComponent(armory.name)}`
 	);
 
-	const milestone = $derived(nextMilestone(score));
+	const milestone = $derived(nextMilestone(shownScore));
 	const titleScore = (n: number) =>
 		n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+	/** A distance still to go, whole and rounded up, as Discord's /plan writes it. */
+	const gapScore = (n: number) => Math.max(1, Math.ceil(n)).toLocaleString('en-US');
 	const plan = $derived.by(() => {
 		// Plan on the run-sum scale: listed runs and the official score can differ slightly.
 		const runTotal = runs.reduce((sum, r) => sum + r.score, 0);
@@ -86,6 +93,7 @@
 	const enchantFixes = $derived(fixes.filter((f) => f.issue === 'missing_enchant'));
 	const socketFixes = $derived(fixes.filter((f) => f.issue === 'empty_sockets'));
 	const fixesBySlot = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value the $derived rebuilds
 		const map = new Map<string, GearFix[]>();
 		for (const fix of fixes) map.set(fix.slot, [...(map.get(fix.slot) ?? []), fix]);
 		return map;
@@ -93,13 +101,17 @@
 
 	const history = $derived(profile.history);
 	const pace = $derived.by(() => {
-		// Needs a few weeks of history before a pace means anything.
-		if (history.length < 3) return null;
+		if (history.length < 2) return null;
 		const first = history[0];
 		const last = history[history.length - 1];
-		const weeks = history.length - 1;
+		// Weeks that passed, not rows: a week is only stored when the character
+		// was looked up, so rows can be weeks apart.
+		const weeks = Math.round((Date.parse(last.weekStart) - Date.parse(first.weekStart)) / WEEK_MS);
+		// Needs a few weeks of history before a pace means anything.
+		if (!(weeks >= 2)) return null;
 		const perWeek = (last.score - first.score) / weeks;
-		if (perWeek <= 0) return null;
+		// Under half a point a week would print as '+0 a week'.
+		if (perWeek < 0.5) return null;
 		return { perWeek, weeksToMilestone: Math.ceil((milestone - score) / perWeek) };
 	});
 
@@ -189,37 +201,70 @@
 	let now = $state(Date.now());
 	let refreshing = $state(false);
 	const ageMs = $derived(now - new Date(profile.fetchedAt).getTime());
-	const canRefresh = $derived(ageMs >= data.refreshAfterMs);
+	// A page whose Mythic+ part failed saved nothing, so the server would fetch
+	// again on any visit anyway: no wait before Refresh.
+	const canRefresh = $derived(
+		profile.data.mythicPlusUnavailable === true || ageMs >= data.refreshAfterMs
+	);
+	const refreshMinutes = $derived(Math.round(data.refreshAfterMs / 60000));
 
 	// A stored copy that is due for a fetch comes as it is (`refreshDue`), so
 	// the page is there at once. The page then asks for the fetch itself, once
 	// for each character, and shows what comes back.
 	const characterId = $derived(memberKey(key));
 	let askedFor = '';
-	/** The character whose fetch has ended, and how. */
-	let settled = $state<{ id: string; failed: boolean } | null>(null);
+	/**
+	 * The character whose fetch has ended, and how. `gone` holds the server's
+	 * message when Battle.net answered that there is no such character (renamed,
+	 * moved or deleted), which is not Battle.net failing.
+	 */
+	let settled = $state<{ id: string; failed: boolean; gone: string | null } | null>(null);
 	const awaitingRefresh = $derived(profile.refreshDue && settled?.id !== characterId);
 	const refreshFailed = $derived(settled?.id === characterId && settled.failed);
+	const refreshGone = $derived(settled?.id === characterId ? settled.gone : null);
+	/** What the toolbar says after "Updated …": why the copy is as old as it is, or when it can be refreshed. */
+	const refreshNote = $derived(
+		refreshing
+			? 'checking Battle.net for changes'
+			: refreshGone
+				? `${refreshGone} This is the last saved copy.`
+				: profile.data.mythicPlusUnavailable
+					? // Nothing was saved before, so there is no older copy to point to.
+						'Battle.net did not return the Mythic+ score just now'
+					: profile.stale || refreshFailed
+						? 'Battle.net did not respond, so this is the last saved copy'
+						: !canRefresh
+							? `can be refreshed again ${refreshMinutes} minutes after an update`
+							: ''
+	);
 
 	async function refreshInBackground(id: string, path: string) {
 		refreshing = true;
 		let failed = true;
+		let gone: string | null = null;
 		try {
 			const response = await fetch(`${path}?/refresh`, {
 				method: 'POST',
 				body: new FormData(),
 				headers: { 'x-sveltekit-action': 'true' }
 			});
-			if (deserialize(await response.text()).type === 'success') {
+			const result = deserialize(await response.text());
+			if (result.type === 'success') {
 				await invalidateAll();
 				failed = false;
+			} else if (
+				result.type === 'failure' &&
+				result.status === 404 &&
+				typeof result.data?.message === 'string'
+			) {
+				gone = result.data.message;
 			}
 		} catch (error) {
 			logClientError('characterProfile', 'background refresh failed', error);
 		} finally {
 			refreshing = false;
 			now = Date.now();
-			settled = { id, failed };
+			settled = { id, failed, gone };
 		}
 	}
 
@@ -240,13 +285,12 @@
 		return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 	}
 
-	function shortDate(iso: string): string {
-		return new Date(iso).toLocaleDateString(undefined, {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'short'
-		});
-	}
+	/**
+	 * This week's gain as the page prints it, a whole number. A gain under
+	 * half a point would read '+0' or '-0', so the line is left out then, as
+	 * on the share card.
+	 */
+	const weekGain = $derived(profile.week ? Math.round(profile.week.gain) : 0);
 
 	// ---- Farm picks (browser only: the DPS model loads after the page) ------------
 
@@ -255,11 +299,17 @@
 	let gameData = $state.raw<LoadedGameData | null>(null);
 
 	const viewer = $derived(data.viewer);
-	let goalTarget = $state<number | null>(null);
-	const goalValue = $derived(goalTarget ?? viewer.goal?.targetScore ?? milestone);
+	/** What is typed in the goal box, as typed: an emptied box stays empty while editing. */
+	let goalText = $state<string | null>(null);
+	const goalValue = $derived(goalText ?? String(viewer.goal?.targetScore ?? milestone));
+	/** The range the server accepts, the same as the calculator's. */
+	const MIN_GOAL = MIN_TARGET_SCORE;
 
 	/** Shared result handling for the small owner forms. */
-	function formResult(success: string | ((data: Record<string, unknown>) => string)) {
+	function formResult(
+		success: string | ((data: Record<string, unknown>) => string),
+		onSuccess?: () => void
+	) {
 		return () =>
 			async ({
 				result,
@@ -268,11 +318,18 @@
 				result: { type: string; data?: Record<string, unknown> };
 				update: (opts?: { reset?: boolean }) => Promise<void>;
 			}) => {
+				// An error (the server failed, or the request never got there) would
+				// swap the whole page for the error page: a toast says it instead.
+				if (result.type === 'error') {
+					toast.error("That didn't go through. Try again in a minute.");
+					return;
+				}
 				await update({ reset: false });
 				if (result.type === 'failure') {
 					const message = result.data?.message;
 					toast.error(typeof message === 'string' ? message : 'That did not work. Try again.');
 				} else if (result.type === 'success') {
+					onSuccess?.();
 					toast.success(typeof success === 'string' ? success : success(result.data ?? {}));
 				}
 			};
@@ -368,13 +425,13 @@
 		<div class="score-block">
 			<p class="score-label">Mythic+ score</p>
 			<p class="score tabular">
-				{#if profile.data.hasMythicPlus}<ScoreColor {score}>{score.toFixed(0)}</ScoreColor
-					>{:else}—{/if}
+				{#if profile.data.hasMythicPlus}<ScoreColor {score}>{shownScore}</ScoreColor>{:else}—{/if}
 			</p>
-			{#if profile.week}
-				<p class="week tabular" class:week--down={profile.week.gain < 0}>
-					{profile.week.gain > 0 ? '+' : ''}{profile.week.gain.toFixed(0)}
-					{profile.week.fromReset ? 'this week' : `since ${shortDate(profile.week.since)}`}
+			{#if profile.week && weekGain !== 0}
+				<!-- longDate: the site's fixed format and time zone, so the server and every browser write the same date. -->
+				<p class="week tabular" class:week--down={weekGain < 0}>
+					{weekGain > 0 ? '+' : ''}{weekGain}
+					{profile.week.fromReset ? 'this week' : `since ${longDate(profile.week.since)}`}
 				</p>
 			{/if}
 			{#if ranks}
@@ -394,9 +451,7 @@
 
 	<div class="toolbar">
 		<p class="updated">
-			Updated {ago(ageMs)}{#if refreshing}
-				{' '}· checking Battle.net for changes{:else if profile.stale || refreshFailed}
-				{' '}· Battle.net did not respond, so this is the last saved copy{/if}
+			Updated {ago(ageMs)}{refreshNote ? ` · ${refreshNote}` : ''}
 		</p>
 		<div class="actions">
 			<form
@@ -405,6 +460,12 @@
 				use:enhance={() => {
 					refreshing = true;
 					return async ({ result, update }) => {
+						if (result.type === 'error') {
+							// The request never got an answer: keep the page, say so.
+							refreshing = false;
+							toast.error('Could not refresh. Try again shortly.');
+							return;
+						}
 						await update();
 						refreshing = false;
 						now = Date.now();
@@ -423,7 +484,9 @@
 					type="submit"
 					class="btn btn-ghost"
 					disabled={!canRefresh || refreshing}
-					title={canRefresh ? 'Fetch the latest data' : 'Data is less than 5 minutes old'}
+					title={canRefresh
+						? 'Fetch the latest data'
+						: `Data is less than ${refreshMinutes} minutes old`}
 				>
 					<RefreshIcon class="h-4 w-4" />
 					{refreshing ? 'Refreshing…' : 'Refresh'}
@@ -459,42 +522,49 @@
 				class="owner-row"
 				method="POST"
 				action="?/setGoal"
-				use:enhance={formResult('Goal saved.')}
+				use:enhance={formResult(
+					(d) => (d.goalRemoved ? 'Goal removed.' : 'Goal saved.'),
+					() => (goalText = null)
+				)}
 			>
 				<span class="owner-label">Score goal</span>
 				<div class="owner-body">
-					{#if viewer.goal}
-						<span class="tabular">
-							<strong
-								><ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor
-								></strong
+					{#if viewer.goalUnknown}
+						<!-- The goals could not be read: offering 'Track goal' would act as if there were none. -->
+						<span class="muted">Could not load your goals right now.</span>
+					{:else}
+						{#if viewer.goal}
+							<span class="tabular">
+								<strong
+									><ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor
+									></strong
+								>
+								<!-- The raw score, as the saved goal, Discord and the dashboard use: 2999.6 has not reached 3000. -->
+								{#if score < viewer.goal.targetScore}
+									· {gapScore(viewer.goal.targetScore - score)} to go
+								{:else}
+									· reached
+								{/if}
+							</span>
+						{/if}
+						<input
+							class="control control--short tabular"
+							type="number"
+							name="target"
+							min={MIN_GOAL}
+							max={MAX_TARGET_SCORE}
+							step="1"
+							aria-label="Target score"
+							value={goalValue}
+							oninput={(e) => (goalText = e.currentTarget.value)}
+						/>
+						<button class="btn" type="submit">{viewer.goal ? 'Change' : 'Track goal'}</button>
+						{#if viewer.goal}
+							<!-- Removing ignores the target box, so its checks do not apply. -->
+							<button class="btn btn-quiet" type="submit" formaction="?/removeGoal" formnovalidate
+								>Remove</button
 							>
-							{#if score < viewer.goal.targetScore}
-								· {Math.ceil(viewer.goal.targetScore - score)} to go
-							{:else}
-								· reached
-							{/if}
-						</span>
-					{/if}
-					<input
-						class="control control--short tabular"
-						type="number"
-						name="target"
-						min="100"
-						max="5000"
-						step="1"
-						aria-label="Target score"
-						value={goalValue}
-						oninput={(e) => (goalTarget = Number(e.currentTarget.value))}
-					/>
-					<button class="btn" type="submit">{viewer.goal ? 'Change' : 'Track goal'}</button>
-					{#if viewer.goal}
-						<button
-							class="btn btn-quiet"
-							type="submit"
-							formaction="?/removeGoal"
-							onclick={() => (goalTarget = null)}>Remove</button
-						>
+						{/if}
 					{/if}
 				</div>
 			</form>
@@ -514,6 +584,9 @@
 								>{viewer.discord.reminders ? 'Turn off' : 'Turn on'}</button
 							>
 						</form>
+					{:else if viewer.discord === null}
+						<!-- This block is for signed-in visitors, where null means the link could not be read. -->
+						<span class="muted">Could not load your Discord link right now.</span>
 					{:else}
 						<span class="muted">
 							Get your goals in a weekly Discord message: run <code>/link</code> in the
@@ -537,7 +610,7 @@
 						<span class="muted">
 							{viewer.hidden
 								? 'Hidden: only you can see this page.'
-								: 'Public: anyone with the link can see this page.'}
+								: 'Public: anyone can see this page, and it can appear in search and rankings.'}
 						</span>
 						<input type="hidden" name="hidden" value={viewer.hidden ? '0' : '1'} />
 						<button class="btn btn-quiet" type="submit"
@@ -576,7 +649,9 @@
 			<li class="next-item">
 				<span class="next-kind">Keys</span>
 				<p class="next-text">
-					{#if !profile.data.hasMythicPlus}
+					{#if profile.data.mythicPlusUnavailable}
+						Battle.net did not return the Mythic+ score just now. Refresh in a minute.
+					{:else if !profile.data.hasMythicPlus}
 						No Mythic+ runs this season yet. Any timed +2 adds score.
 					{:else if firstStep}
 						Run <strong>{firstStep.dungeon} +{firstStep.toLevel}</strong> next for
@@ -598,13 +673,15 @@
 						<span class="muted">Scoring season loot…</span>
 					{:else if topPick}
 						Farm <strong>{topPick.encounterName}</strong>
+						<!-- eslint-disable-next-line svelte/no-useless-mustaches -- Svelte trims a plain space at the start of a block -->
 						<span class="muted">({topPick.instanceName})</span> first.{#if topPick.item}{' '}
 							Best drop: {topPick.item.name},
 							<span class="tabular">{formatDelta(topPick.bestDps)}</span> DPS.{/if}
 					{:else if farm?.kind === 'unavailable'}
 						<span class="muted">{farm.reason}</span>
 					{:else}
-						No season drop beats the current gear on the Hero track.
+						No season drop beats the current gear on the {farm?.kind === 'ok' ? farm.track : 'Hero'}
+						track.
 					{/if}
 				</p>
 			</li>
@@ -620,14 +697,16 @@
 							>, the top 0.1% in
 							{regionLabel}. Stay there until the season ends.
 						{:else}
-							<span class="tabular">{Math.round(data.title.gap).toLocaleString('en-US')}</span>
+							<!-- Rounded up: a gap of 0.3 is '1 below', never '0' while not in range. -->
+							<span class="tabular">{gapScore(data.title.gap)}</span>
 							below the season title cutoff of
 							<span class="tabular"
 								><ScoreColor score={data.title.cutoff}>{titleScore(data.title.cutoff)}</ScoreColor
 								></span
-							>{#if data.title.projectedGap !== null}, about <span class="tabular"
-									>{Math.round(data.title.projectedGap).toLocaleString('en-US')}</span
-								> below where it is heading{/if}.
+							>{#if data.title.projectedGap !== null && data.title.projectedGap > 0}, about <span
+									class="tabular">{gapScore(data.title.projectedGap)}</span
+								> below where it is heading{:else if data.title.projectedGap !== null}, but above
+								where it is heading{/if}.
 						{/if}
 						<a class="next-link" href={`/week?region=${key.region}`} data-track-label="week"
 							>Title cutoff this week</a
@@ -689,8 +768,8 @@
 									+{row.level}{#if row.upgrades === 0}
 										<span class="muted over-time">over time</span>
 									{:else if row.upgrades > 1}
-										<span class="chests" aria-label={`${row.upgrades} chests`}
-											>{'★'.repeat(row.upgrades)}</span
+										<span class="chests" aria-hidden="true">{'★'.repeat(row.upgrades)}</span><span
+											class="sr-only">, {row.upgrades} chests</span
 										>
 									{/if}
 								{/if}
@@ -735,6 +814,7 @@
 								<div class="farm-copy">
 									<p class="farm-boss">{pick.encounterName}</p>
 									<p class="muted">
+										<!-- eslint-disable-next-line svelte/no-useless-mustaches -- Svelte trims the leading space of a block -->
 										{pick.instanceName}{#if pick.item}{' · '}best drop {pick.item.name} ({pick.item.slotLabel.toLowerCase()}){/if}
 									</p>
 								</div>
@@ -749,7 +829,10 @@
 				{:else if farm?.kind === 'unavailable'}
 					<p class="muted">{farm.reason}</p>
 				{:else}
-					<p class="muted">No season drop beats the current gear on the Hero track.</p>
+					<p class="muted">
+						No season drop beats the current gear on the {farm?.kind === 'ok' ? farm.track : 'Hero'}
+						track.
+					</p>
 				{/if}
 			</div>
 
@@ -790,10 +873,12 @@
 		</div>
 
 		{#if viewer.owner}
+			<!-- Its inputs are saved per character; +page.svelte rebuilds this
+			     whole view for each character, so the planner starts fresh too. -->
 			<OwnerGearPlanner
 				{gameData}
 				character={armory as ArmoryCharacterResponse}
-				storageKey={memberKey(key)}
+				storageKey={characterId}
 			/>
 		{/if}
 	</section>
@@ -867,7 +952,7 @@
 							></span>
 							{mate.displayName}
 							<span class="chip-count tabular"
-								>{mate.runs.toLocaleString()} {mate.runs === 1 ? 'key' : 'keys'}</span
+								>{mate.runs.toLocaleString('en-US')} {mate.runs === 1 ? 'key' : 'keys'}</span
 							>
 						</a>
 					</li>

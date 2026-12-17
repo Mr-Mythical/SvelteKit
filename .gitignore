@@ -5,9 +5,13 @@
 /.netlify
 /build
 /.cache
+# Any env file (.env, .env.local, .env.production...): Vite loads them all and
+# they hold database URLs and secrets.
 /.env
-/.env.*.local
-/.toml
+/.env.*
+# Templates that document the variables hold no secrets and stay tracked.
+!/.env.example
+!/.env.test
 /.dev.vars
 /.wrangler
 /.desloppify
@@ -21,6 +25,11 @@
 
 # Saved Wowhead page dumps (offline reference only; not app source)
 /wh-*.html
+
+# Local tool output and page snapshots saved at the root (test logs, sitemap copies)
+/*-out*.txt
+/check-output.txt
+/sitemap-*.xml
 
 # Logs
 logs
@@ -40,4 +49,4 @@ yarn-error.log*
 
 # System files
 .DS_Store
-Thumbs.db.dev.vars
+Thumbs.db

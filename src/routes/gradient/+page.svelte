@@ -35,6 +35,7 @@
 	import { currentScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { accountChanged } from '$lib/account/accountStore.svelte';
 	import { gradientSharePath } from '$lib/calculations/characterProfile';
+	import { LEADERBOARD_SIZE } from '$lib/calculations/gradientLeaderboard';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
 	import type { PageData } from './$types';
@@ -111,11 +112,13 @@
 				if (progress.remaining === 0 || progress.updated + progress.failed === 0) break;
 			}
 			if (asked && updated === 0 && failed === 0) nothingDue = true;
-			if (updated > 0) accountChanged();
 		} catch (error) {
 			refreshFailed = true;
 			logClientError('gradient', 'score refresh failed', error);
 		} finally {
+			// Also after a later batch failed: the scores that did change reach the
+			// header menu, /profile and /week.
+			if (updated > 0) accountChanged();
 			now = Date.now();
 			checking = false;
 		}
@@ -185,6 +188,11 @@
 	const share = $derived(data.profile?.public ? data.profile.main : null);
 
 	const steps = $derived(bar ? ladder(bar) : []);
+	/** How many times the lowest stretch the highest is worth, from the ladder itself. */
+	const topToBottom = $derived.by(() => {
+		const worths = steps.map((step) => step.worth).filter((worth) => worth > 0);
+		return worths.length ? Math.round(Math.max(...worths) / Math.min(...worths)) : null;
+	});
 
 	// --- The leaderboard of public profiles.
 	/** Rows shown before "Show all". */
@@ -201,7 +209,9 @@
 	const shownLeaders = $derived(showAllLeaders ? leaders : leaders.slice(0, LEADERBOARD_SHOWN));
 	const yourPlace = $derived(leaders.find((entry) => entry.you) ?? null);
 	/** The lowest gradient on a full list: what it takes to get on. */
-	const lastPlace = $derived(leaders.length >= 100 ? leaders[leaders.length - 1] : null);
+	const lastPlace = $derived(
+		leaders.length >= LEADERBOARD_SIZE ? leaders[leaders.length - 1] : null
+	);
 </script>
 
 <SEO title={PAGE_SEO.gradient.title} description={PAGE_SEO.gradient.description} />
@@ -591,8 +601,8 @@
 		{#if bar}
 			<h3 class="sub-title">What a full bar takes</h3>
 			<p class="section-lede">
-				One character at the top of each stretch. The highest stretch is worth four times the
-				lowest.
+				One character at the top of each stretch.{#if topToBottom}
+					The highest stretch is worth about {topToBottom} times the lowest.{/if}
 			</p>
 			<div class="table-wrap">
 				<table class="ladder">
@@ -612,7 +622,7 @@
 											class="swatch"
 											style:background-image={barGradient(bar, step.from, step.to)}
 										></span></span
-									>
+									><span class="sr-only">Stretch {i + 1} of {steps.length}</span>
 								</td>
 								<td class="range">{whole(step.fromScore)} to {whole(step.toScore)}</td>
 								<td class="num worth">{points(step.worth)}</td>

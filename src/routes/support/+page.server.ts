@@ -1,9 +1,10 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail } from '@sveltejs/kit';
 import { BADGE_PREFERENCE, deletePatreonLink, getPatreonLink } from '$lib/db/patreonLinks';
-import { getUserProfile, setUserPreference } from '$lib/db/users';
+import { getPreferences } from '$lib/db/publicProfiles';
+import { setUserPreference } from '$lib/db/users';
 import { getPatreonConfig } from '$lib/server/patreon';
-import { refreshSupporterStatus } from '$lib/server/supporter';
+import { checkSupporterStatus } from '$lib/server/supporter';
 import { badgeShown, forgetSupporterBadges } from '$lib/server/supporterBadges';
 import { logServerError } from '$lib/server/logger';
 
@@ -19,15 +20,15 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	if (!session?.user?.id) return { ...base, connected: false, isSupporter: false, showBadge: true };
 
 	try {
-		const [link, profile] = await Promise.all([
+		const [link, preferences] = await Promise.all([
 			getPatreonLink(session.user.id),
-			getUserProfile(session.user.id)
+			getPreferences(session.user.id)
 		]);
 		return {
 			...base,
 			connected: !!link,
 			isSupporter: link?.isSupporter ?? false,
-			showBadge: badgeShown(profile?.preferences)
+			showBadge: badgeShown(preferences)
 		};
 	} catch (error) {
 		logServerError('support', 'failed to load patreon link', error);
@@ -43,9 +44,31 @@ export const actions: Actions = {
 		try {
 			const link = await getPatreonLink(session.user.id);
 			if (!link) return fail(400, { message: 'Connect Patreon first.' });
-			const isSupporter = await refreshSupporterStatus(link);
+			const check = await checkSupporterStatus(link);
+			// Patreon did not answer: nothing changed, and trying again later can work.
+			if (check.kind === 'unavailable') {
+				return fail(503, { message: 'Could not reach Patreon. Try again shortly.' });
+			}
 			forgetSupporterBadges();
-			return { rechecked: true, isSupporter };
+			// Without a message the page would look the same as before the click.
+			if (check.kind === 'unauthorized') {
+				// Patreon revoked the site's access; retrying never fixes that, so the
+				// page shows it as an error and offers no "Check again".
+				return {
+					rechecked: true,
+					isSupporter: false,
+					reconnect: true,
+					message:
+						'Patreon no longer lets this site read your pledge. Disconnect Patreon and connect it again.'
+				};
+			}
+			if (check.isSupporter) return { rechecked: true, isSupporter: true };
+			return {
+				rechecked: true,
+				isSupporter: false,
+				message:
+					'Patreon shows no active pledge on this account. If you just pledged, try again in a few minutes.'
+			};
 		} catch (error) {
 			logServerError('support', 'recheck failed', error);
 			return fail(500, { message: 'Could not reach Patreon. Try again shortly.' });

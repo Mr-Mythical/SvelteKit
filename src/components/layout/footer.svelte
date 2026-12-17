@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { DISCORD_URL } from '$lib/data/addons';
+	import { DISCORD_URL, PATREON_URL } from '$lib/data/addons';
 	import {
 		ADDONS_PAGE,
 		BOSS_GUIDES,
@@ -38,7 +38,7 @@
 
 	const community = [
 		{ href: 'https://github.com/Mr-Mythical/SvelteKit', label: 'GitHub', external: true },
-		{ href: 'https://www.patreon.com/MrMythical', label: 'Patreon', external: true },
+		{ href: PATREON_URL, label: 'Patreon', external: true },
 		{ href: DISCORD_URL, label: 'Join Discord', external: true }
 	];
 </script>

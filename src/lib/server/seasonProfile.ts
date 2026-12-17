@@ -10,6 +10,8 @@ import { seasonDungeon, SEASON_DUNGEONS } from '$lib/data/season';
 import { specById } from '$lib/data/specIds';
 import { dungeons } from '$lib/types/dungeons';
 import type { GameDataGet } from './leaderboards';
+import { shareInFlight } from './memoryCache';
+import { obj, num, round1, type JsonObject } from '$lib/calculations/util';
 
 export interface SeasonProfile {
 	score: number;
@@ -27,22 +29,8 @@ export type SeasonLookup =
 	/** Rate limit, outage or timeout: try again later. */
 	| { status: 'error' };
 
-type Obj = Record<string, unknown>;
-
-function obj(value: unknown): Obj | null {
-	return value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : null;
-}
-
-function num(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
 function str(value: unknown): string | null {
 	return typeof value === 'string' && value ? value : null;
-}
-
-function round1(n: number): number {
-	return Math.round(n * 10) / 10;
 }
 
 const normalized = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -75,7 +63,7 @@ export function parseCurrentSeasonId(json: unknown): number | null {
 }
 
 /** Who a run member is: `character` on profile runs, `profile` on leaderboards. */
-function memberIs(member: Obj | null, name: string, realm: string | null): boolean {
+function memberIs(member: JsonObject | null, name: string, realm: string | null): boolean {
 	const who = obj(member?.character) ?? obj(member?.profile);
 	const memberName = str(who?.name);
 	if (!memberName || memberName.toLowerCase() !== name) return false;
@@ -149,7 +137,8 @@ const SEASON_CACHE_MS = 60 * 60 * 1000;
 /**
  * The current Mythic+ season of a region and its start, cached for an hour
  * per isolate. The start only matters for the season's first week, so a
- * failed read of it leaves it null instead of failing.
+ * failed read of it leaves it null instead of failing. Callers of one
+ * request that ask together (a team's five members) share one read.
  */
 export async function currentSeason(
 	region: string,
@@ -158,6 +147,14 @@ export async function currentSeason(
 ): Promise<CurrentSeason | null> {
 	const cached = seasonCache.find((c) => c.region === region && now - c.at < SEASON_CACHE_MS);
 	if (cached) return cached.season;
+	return shareInFlight(`season:${region}`, () => readSeason(region, gameData, now));
+}
+
+async function readSeason(
+	region: string,
+	gameData: GameDataGet,
+	now: number
+): Promise<CurrentSeason | null> {
 	const id = parseCurrentSeasonId(await gameData('/data/wow/mythic-keystone/season/index'));
 	if (id === null) return null;
 	let startsAt: Date | null = null;
@@ -172,15 +169,6 @@ export async function currentSeason(
 	const season = { id, startsAt };
 	seasonCache = [...seasonCache.filter((c) => c.region !== region), { region, season, at: now }];
 	return season;
-}
-
-/** Current Mythic+ season id for a region (see currentSeason). */
-export async function currentSeasonId(
-	region: string,
-	gameData: GameDataGet,
-	now = Date.now()
-): Promise<number | null> {
-	return (await currentSeason(region, gameData, now))?.id ?? null;
 }
 
 /** Test hook. */

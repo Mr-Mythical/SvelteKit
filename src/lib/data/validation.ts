@@ -45,10 +45,41 @@ export const VALIDATION_METRIC_COPY = {
 	},
 	gap_error: {
 		label: 'Gap error',
-		hint: 'How far off the predicted DPS difference is from the sim. That is the +X DPS you see when comparing two items, as a percent of your DPS.'
+		hint: 'How far off the predicted DPS difference is from the sim. That is the +X DPS you see when comparing two items, as a percentage of your DPS.'
 	},
 	dps_read_error: {
 		label: 'DPS read error',
 		hint: 'At one gear set with no swap, how far off is the predicted DPS number from a full sim?'
 	}
 } as const;
+
+/**
+ * One place for how many decimals each validation figure shows, so the home
+ * page, the addons page and the validation section cannot drift apart.
+ * Gap errors are tiny (often under 0.1%), so they need three decimals to
+ * tell runs apart; the other two figures read fine with fewer.
+ */
+export const VALIDATION_DIGITS = {
+	upgradePicks: 1,
+	gapError: 3,
+	dpsRead: 2
+} as const;
+
+function formatPct(value: number, digits: number): string {
+	return `${value.toFixed(digits)}%`;
+}
+
+/** Upgrade picks agreement, e.g. 97.3%. */
+export function formatUpgradePicks(value: number): string {
+	return formatPct(value, VALIDATION_DIGITS.upgradePicks);
+}
+
+/** Gap (upgrade size) error, e.g. 0.042%. */
+export function formatGapError(value: number): string {
+	return formatPct(value, VALIDATION_DIGITS.gapError);
+}
+
+/** DPS read error, e.g. 0.85%. */
+export function formatDpsReadError(value: number): string {
+	return formatPct(value, VALIDATION_DIGITS.dpsRead);
+}

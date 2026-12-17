@@ -18,18 +18,27 @@ const QUERY = `
 	}
 `;
 
+/**
+ * Warcraft Logs answers a null report (and can leave out the graph) for a
+ * report it will not show, so every level is read as optional.
+ */
 interface DamageGraphData {
 	reportData: {
-		report: { graph: { data: { series: Series[] } } };
-	};
+		report: { graph: { data?: { series?: Series[] } | null } | null } | null;
+	} | null;
 }
 
-export const POST: RequestHandler = ({ request }) =>
+function seriesOf(data: DamageGraphData): Series[] {
+	return data.reportData?.report?.graph?.data?.series ?? [];
+}
+
+export const POST: RequestHandler = ({ request, platform }) =>
 	handleWclFightRequest<DamageGraphData, { seriesData: Series[] }>(request, {
 		query: QUERY,
 		operation: 'api/damage-events',
 		fetchErrorMessage: 'Failed to fetch damage data from API.',
+		platform,
 		transform: (data) => ({
-			seriesData: data.reportData.report.graph.data.series.filter((s) => s.name === 'Total')
+			seriesData: seriesOf(data).filter((s) => s.name === 'Total')
 		})
 	});

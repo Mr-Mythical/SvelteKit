@@ -156,6 +156,59 @@ describe('character plans', () => {
 		expect(plan.rows[0].delta).toBeGreaterThan(0);
 	});
 
+	/** An export with one Hero-track staff in the vault, plus any extra vault entries. */
+	function vaultExport(profileKey: string, extraVault: unknown[] = []): string {
+		const scoring = characterScoring(data, character)!;
+		const staff = seasonLoot.items.find((it) => {
+			const e = itemDb.items[String(it.itemId)];
+			return (
+				e?.itemClass === 2 &&
+				e.itemSubclass === 10 &&
+				!character.equipped.some((p) => p.itemId === it.itemId)
+			);
+		})!;
+		const hero = staff.tracks.Hero!;
+		const resolved = resolveItemStats(itemDb, staff.itemId, {
+			itemLevel: hero.ilvl,
+			bonusIds: hero.bonusIds
+		});
+		return JSON.stringify({
+			schemaVersion: 1,
+			profileKey,
+			stats: scoring.stats,
+			equipped: scoring.state.equipped,
+			bags: [],
+			vault: [
+				{
+					itemId: staff.itemId,
+					name: staff.name,
+					equipLoc: staff.equipLoc,
+					ilvl: hero.ilvl,
+					source: 'vault',
+					stats: resolved.stats
+				},
+				...extraVault
+			]
+		});
+	}
+
+	it("uses the character's spec when the export names a profile the model lacks", () => {
+		const scoring = characterScoring(data, character)!;
+		const plan = vaultPlan(data, vaultExport('MID1_Mage_Fire'), scoring.spec);
+		expect(plan.kind).toBe('ok');
+		if (plan.kind !== 'ok') return;
+		expect(plan.rows).toHaveLength(1);
+	});
+
+	it('says when the export had vault entries it could not read', () => {
+		const scoring = characterScoring(data, character)!;
+		const plan = vaultPlan(data, vaultExport(scoring.spec, [{ name: 'Broken' }]), scoring.spec);
+		expect(plan.kind).toBe('ok');
+		if (plan.kind !== 'ok') return;
+		expect(plan.rows).toHaveLength(1);
+		expect(plan.warnings).toContain('Skipped 1 Great Vault item the export could not read.');
+	});
+
 	it('explains an export without vault items', () => {
 		const plan = vaultPlan(
 			data,

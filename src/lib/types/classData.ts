@@ -1,4 +1,16 @@
-export const classSpecAbilities = {
+import type { Ability } from '$lib/types/bossData';
+
+/** A healer spec's raid cooldowns, drawn as overlays on the damage chart. */
+export interface SpecCooldowns {
+	Major: Ability[];
+	Minor: Ability[];
+}
+
+/**
+ * Healer cooldowns by class, then spec. Typed so an empty Minor list is still
+ * an Ability list, and callers need no casts.
+ */
+export const classSpecAbilities: Record<string, Record<string, SpecCooldowns>> = {
 	Druid: {
 		Restoration: {
 			Major: [
@@ -62,7 +74,7 @@ export const classSpecAbilities = {
 				{ name: 'Evangelism', id: 246287 },
 				{ name: 'Power Word: Barrier', id: 62618 }
 			],
-			Minor: [{ name: 'Uppies', id: 421453 }]
+			Minor: [{ name: 'Ultimate Penitence', id: 421453 }]
 		}
 	},
 	Shaman: {

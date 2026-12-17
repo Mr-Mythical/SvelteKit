@@ -2,9 +2,8 @@ import type { PageServerLoad } from './$types';
 import { parseScores, scoresText } from '$lib/calculations/gradientView';
 import { loadAccountScores, type ScoredCharacter } from '$lib/server/accountScores';
 import { loadOwnProfile } from '$lib/server/account';
-import { gradientBar } from '$lib/calculations/gradient';
-import { loadGradientLeaderboard } from '$lib/server/gradientLeaderboard';
 import { logServerError } from '$lib/server/logger';
+import { sessionUserId } from '$lib/server/hiddenCharacter';
 
 export interface GradientAccount {
 	/** Highest score first. */
@@ -31,34 +30,38 @@ export type GradientProfile = {
 const MAX_LINK_LENGTH = 400;
 
 /**
- * Signed in: the account's characters with their scores, and its public
- * profile: whether it is public and the main whose page shares the gradient. For everyone: the
- * scores a shared link carries (`?scores=3250,2900`), as the try-it field
- * shows them ("3250, 2900"). Null when the link carries none. And the
- * leaderboard of public profiles, with the viewer's own entry marked.
+ * For everyone: the scores a shared link carries (`?scores=3250,2900`), as the
+ * try-it field shows them ("3250, 2900"), or null when the link carries none.
+ * Signed in: the account's characters with their scores (GradientAccount) and
+ * its public profile (GradientProfile). The leaderboard comes from
+ * +layout.server.ts.
+ *
+ * The page reloads this data after each batch of a score refresh
+ * (`app:gradient`). Such a reload is a data request, and it reads the session
+ * itself: `parent()` would run the layouts' loads (session, supporter status,
+ * score colours, leaderboard) again on every reload. On a data request that
+ * also runs the gradient layout (moving here from another page), the two share
+ * one lookup, as hooks.server.ts (`shareSessionLookup`) makes every session
+ * call of a request one. A full page load runs the layouts anyway, so it
+ * takes the session from them.
  */
-export const load: PageServerLoad = async ({ parent, depends, url, platform }) => {
+export const load: PageServerLoad = async ({ locals, depends, url, isDataRequest, parent }) => {
 	depends('app:account');
 	depends('app:gradient');
 	const inLink = url.searchParams.get('scores')?.slice(0, MAX_LINK_LENGTH);
 	const linked = scoresText(parseScores(inLink)) || null;
-	const { session, scoreTiers } = await parent();
-	const userId = session?.user?.id ?? null;
-	const leaderboard = loadGradientLeaderboard({
-		bar: gradientBar(scoreTiers),
-		viewerId: userId,
-		waitUntil: (promise) => platform?.context?.waitUntil(promise)
-	});
+	const userId = isDataRequest
+		? await sessionUserId(locals)
+		: ((await parent()).session?.user?.id ?? null);
 	if (!userId) {
 		return {
 			account: null as GradientAccount | null,
 			loadFailed: false,
 			linked,
-			profile: null as GradientProfile,
-			leaderboard: await leaderboard
+			profile: null as GradientProfile
 		};
 	}
-	const [loaded, profile, board] = await Promise.all([
+	const [loaded, profile] = await Promise.all([
 		loadAccountScores(userId).then(
 			(account: GradientAccount) => ({ account, loadFailed: false }),
 			(error) => {
@@ -66,12 +69,11 @@ export const load: PageServerLoad = async ({ parent, depends, url, platform }) =
 				return { account: null as GradientAccount | null, loadFailed: true };
 			}
 		),
-		loadOwnProfile(userId),
-		leaderboard
+		loadOwnProfile(userId)
 	]);
 	const own: GradientProfile = profile && {
 		public: profile.public,
 		main: profile.main && { name: profile.main.name, href: profile.main.href }
 	};
-	return { ...loaded, linked, profile: own, leaderboard: board };
+	return { ...loaded, linked, profile: own };
 };

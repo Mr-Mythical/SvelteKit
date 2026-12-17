@@ -10,7 +10,7 @@ export interface KeystoneBreakdown {
  * The values mirror Blizzard's published Mythic+ scoring formula:
  *   - A timed run at +2 is worth `BASE_SCORE_AT_LEVEL_2` (155).
  *   - Each subsequent key level adds `SCORE_PER_LEVEL_INCREMENT` (15).
- *   - Levels listed in `AFFIX_BREAKPOINTS` add an extra +15 the first time
+ *   - Levels listed in `AFFIX_BREAKPOINT_LEVELS` add an extra +15 the first time
  *     they apply (new affix slot unlock).
  *   - Time bonuses: 1-chest = +0, 2-chest = +7.5, 3-chest = +15.
  *   - The "fast path" branch in `computeRunLevelsForScore` kicks in at
@@ -31,7 +31,10 @@ export const KEYSTONE_SCORING = {
 	} as const,
 	/** Above this target score, distribute keys via the upper-bracket search. */
 	FAST_PATH_TARGET: 1240,
-	/** Highest key level the search will explore. */
+	/**
+	 * Highest key level the search will explore (inclusive). Targets above
+	 * 8 × scoreFormula(30) = 5,080 are planned as every dungeon at this level.
+	 */
 	MAX_LEVEL_SEARCH: 30
 } as const;
 
@@ -76,7 +79,14 @@ export function scoreFormula(keyLevel: number, stars: number = 1): number {
 	return parScore + timeAdjustment;
 }
 
-// Returns the exact run levels array following component logic
+/**
+ * One key level per dungeon whose timed scores add up to at least
+ * `targetScore`, using at most two neighbouring levels. Below
+ * `FAST_PATH_TARGET` it lays out +2 keys until the target is met (0 for the
+ * dungeons not needed). A target above what every dungeon at
+ * `MAX_LEVEL_SEARCH` gives is laid out as every dungeon at that level, the
+ * most the search goes to, rather than as no plan at all.
+ */
 export function computeRunLevelsForScore(
 	targetScore: number,
 	dungeonCount: number = DUNGEON_COUNT
@@ -88,7 +98,7 @@ export function computeRunLevelsForScore(
 	let runScore: number;
 
 	if (targetScore >= KEYSTONE_SCORING.FAST_PATH_TARGET) {
-		for (let i = 0; i < KEYSTONE_SCORING.MAX_LEVEL_SEARCH; i++) {
+		for (let i = 0; i <= KEYSTONE_SCORING.MAX_LEVEL_SEARCH; i++) {
 			runScore = Math.round(scoreFormula(i, 1));
 			if (scorePerDungeon === runScore) {
 				for (let j = 0; j < dungeonCount; j++) result.push(i);
@@ -108,23 +118,24 @@ export function computeRunLevelsForScore(
 				return result;
 			}
 		}
-	} else {
-		let remainingScore = targetScore;
-		for (let i = 0; i < dungeonCount; i++) {
-			if (remainingScore > 0) {
-				remainingScore -= KEYSTONE_SCORING.BASE_SCORE_AT_LEVEL_2;
-				result.push(KEYSTONE_SCORING.MIN_TIMED_LEVEL);
-			} else {
-				result.push(0);
-			}
-		}
+		// Above every level searched: the highest plan the search can offer.
+		for (let j = 0; j < dungeonCount; j++) result.push(KEYSTONE_SCORING.MAX_LEVEL_SEARCH);
 		return result;
 	}
 
+	let remainingScore = targetScore;
+	for (let i = 0; i < dungeonCount; i++) {
+		if (remainingScore > 0) {
+			remainingScore -= KEYSTONE_SCORING.BASE_SCORE_AT_LEVEL_2;
+			result.push(KEYSTONE_SCORING.MIN_TIMED_LEVEL);
+		} else {
+			result.push(0);
+		}
+	}
 	return result;
 }
 
-// Converts run levels to a compact breakdown by level
+/** The planned run levels as how many keys of each level, lowest level first. */
 export function calculateKeystoneBreakdown(
 	targetScore: number,
 	dungeonCount: number = DUNGEON_COUNT

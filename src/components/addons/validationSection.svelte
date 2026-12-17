@@ -1,9 +1,16 @@
 <script lang="ts">
 	import type { ValidationExport, ValidationSpecDisplay } from '$lib/data/validation';
-	import { VALIDATION_METRIC_COPY } from '$lib/data/validation';
+	import {
+		VALIDATION_METRIC_COPY,
+		formatDpsReadError,
+		formatGapError,
+		formatUpgradePicks
+	} from '$lib/data/validation';
 
 	interface Props {
-		data: ValidationExport;
+		// Only the fields shown here: the page load empties by_spec (the rows come
+		// through `specs`), so this must not read it.
+		data: Pick<ValidationExport, 'overall' | 'checked_label' | 'is_full_run'>;
 		specs: ValidationSpecDisplay[];
 	}
 
@@ -11,8 +18,8 @@
 
 	const overall = $derived(data.overall);
 
-	function fmtPct(value: number, digits = 0): string {
-		return `${value.toFixed(digits)}%`;
+	function fmtCount(value: number): string {
+		return value.toLocaleString('en-GB');
 	}
 
 	function picksTone(value: number): 'good' | 'ok' | 'low' {
@@ -36,7 +43,7 @@
 			{#if data.is_full_run}
 				· full run
 			{/if}
-			· {overall.spec_count} specs · {overall.scored_pairs} scored pairs
+			· {overall.spec_count} specs · {fmtCount(overall.scored_pairs)} scored pairs
 		</p>
 	</div>
 
@@ -44,18 +51,18 @@
 		<div class="metric" role="listitem">
 			<p class="metric-label">{VALIDATION_METRIC_COPY.upgrade_picks.label}</p>
 			<p class="metric-value" data-tone={picksTone(overall.upgrade_picks_pct)}>
-				{fmtPct(overall.upgrade_picks_pct, 1)}
+				{formatUpgradePicks(overall.upgrade_picks_pct)}
 			</p>
 			<p class="metric-hint">{VALIDATION_METRIC_COPY.upgrade_picks.hint}</p>
 		</div>
 		<div class="metric" role="listitem">
 			<p class="metric-label">{VALIDATION_METRIC_COPY.gap_error.label}</p>
-			<p class="metric-value">{fmtPct(overall.upgrade_size_error_pct, 3)}</p>
+			<p class="metric-value">{formatGapError(overall.upgrade_size_error_pct)}</p>
 			<p class="metric-hint">{VALIDATION_METRIC_COPY.gap_error.hint}</p>
 		</div>
 		<div class="metric" role="listitem">
 			<p class="metric-label">{VALIDATION_METRIC_COPY.dps_read_error.label}</p>
-			<p class="metric-value">{fmtPct(overall.dps_read_error_pct, 2)}</p>
+			<p class="metric-value">{formatDpsReadError(overall.dps_read_error_pct)}</p>
 			<p class="metric-hint">{VALIDATION_METRIC_COPY.dps_read_error.hint}</p>
 		</div>
 	</div>
@@ -80,13 +87,13 @@
 								<span class="spec-label">{row.label}</span>
 							</td>
 							<td data-tone={picksTone(row.upgrade_picks_pct)}>
-								{fmtPct(row.upgrade_picks_pct, 1)}
+								{formatUpgradePicks(row.upgrade_picks_pct)}
 							</td>
-							<td>{fmtPct(row.upgrade_size_error_pct, 3)}</td>
-							<td>{fmtPct(row.dps_read_error_pct, 2)}</td>
+							<td>{formatGapError(row.upgrade_size_error_pct)}</td>
+							<td>{formatDpsReadError(row.dps_read_error_pct)}</td>
 							<td class="pairs">
-								{row.n_scored_pairs}{#if row.n_tie_pairs > 0}
-									<span class="ties">+{row.n_tie_pairs} ties</span>
+								{fmtCount(row.n_scored_pairs)}{#if row.n_tie_pairs > 0}
+									<span class="ties">+{fmtCount(row.n_tie_pairs)} ties</span>
 								{/if}
 							</td>
 						</tr>

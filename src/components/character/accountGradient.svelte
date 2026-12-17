@@ -49,6 +49,14 @@
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 	/** A link the browser would not copy, shown to copy by hand. */
 	let uncopied = $state<string | null>(null);
+	/**
+	 * Read out by screen readers. The region is always on the page, and only its
+	 * text changes: a live region added with its text already in it is often
+	 * not announced.
+	 */
+	const status = $derived(
+		copied ? 'Link copied.' : checking ? "Checking this account's characters on Battle.net…" : ''
+	);
 
 	/** The owner's link to this page whose preview is the gradient. */
 	async function copyShareLink() {
@@ -134,8 +142,8 @@
 					{#if alone}
 						from the only max-level character on this account
 					{:else}
-						from all {shown.characters} max-level characters on this account{#if shown.isMain}, with
-							this one as the main{:else}. Main:
+						from {shown.characters === 2 ? 'both' : `all ${shown.characters}`} max-level characters on
+						this account{#if shown.isMain}, with this one as the main{:else}. Main:
 							<a
 								class="main"
 								href={shown.main.href}
@@ -170,8 +178,9 @@
 				{/if}
 			{/if}
 			{#if checking}
-				<p class="own" aria-live="polite">Checking this account's characters on Battle.net…</p>
+				<p class="own" aria-hidden="true">Checking this account's characters on Battle.net…</p>
 			{/if}
+			<p class="sr-only" role="status" aria-live="polite">{status}</p>
 		</div>
 	</section>
 {/if}
