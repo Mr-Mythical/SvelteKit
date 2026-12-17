@@ -157,9 +157,15 @@ describe('the score goal on a character page', () => {
 		expect(screen.queryByText('Could not load your goals right now.')).toBeNull();
 	});
 
-	it('counts what is left from the score the header shows', () => {
-		// 2999.6 shows as 3000, so a goal of 3000 is reached.
+	it('judges a goal on the raw score, as the saved goal, Discord and the dashboard do', () => {
+		// 2999.6 shows as 3000 in the header but has not reached a goal of 3000.
 		show(profileData('Aldwyn', { score: 2999.6 }));
+		expect(screen.getByText(/· 1 to go/)).toBeInTheDocument();
+		expect(screen.queryByText(/· reached/)).toBeNull();
+	});
+
+	it('says a goal is reached once the raw score gets there', () => {
+		show(profileData('Aldwyn', { score: 3000 }));
 		expect(screen.getByText(/· reached/)).toBeInTheDocument();
 		expect(screen.queryByText(/to go/)).toBeNull();
 	});

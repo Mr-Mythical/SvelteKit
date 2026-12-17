@@ -96,14 +96,6 @@ export async function checkSupporterStatus(link: PatreonLink): Promise<Supporter
 }
 
 /**
- * checkSupporterStatus without the reason: true when the user counts as a
- * supporter after the re-check.
- */
-export async function refreshSupporterStatus(link: PatreonLink): Promise<boolean> {
-	return (await checkSupporterStatus(link)).isSupporter;
-}
-
-/**
  * True while a background re-check of this user should not start: one is
  * already running in this isolate, or the last one failed less than
  * FAILED_RECHECK_BACKOFF_MS ago. The badge list uses it to pass over such

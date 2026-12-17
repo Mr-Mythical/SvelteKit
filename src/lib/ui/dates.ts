@@ -29,3 +29,21 @@ export function longDate(value: DateInput, timeZone = 'UTC'): string {
 export function monthName(value: DateInput, timeZone = 'UTC'): string {
 	return toDate(value).toLocaleDateString('en-GB', { month: 'short', timeZone });
 }
+
+/**
+ * A time zone for each region, so a date that belongs to a region (such as
+ * its weekly reset) reads as the day its players know. KR and TW reset at
+ * 23:00 UTC on Wednesday, which is already Thursday morning there. The zone
+ * is fixed per region, so the server and every browser still write the same
+ * day. An unknown region falls back to UTC.
+ */
+const REGION_TIME_ZONES: Record<string, string> = {
+	us: 'America/New_York',
+	eu: 'Europe/Paris',
+	kr: 'Asia/Seoul',
+	tw: 'Asia/Taipei'
+};
+
+export function regionTimeZone(region: string): string {
+	return REGION_TIME_ZONES[region.toLowerCase()] ?? 'UTC';
+}

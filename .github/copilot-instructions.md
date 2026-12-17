@@ -44,5 +44,5 @@ Never put real players' names or BattleTags in code, tests or logs. Use made-up 
 - `npm run lint:js`: ESLint.
 - `npm run check`: `svelte-kit sync` and svelte-check. CI fails on warnings too.
 - `npm run test:run`: Vitest. `npm run test:coverage` adds coverage, as CI does.
-- `node --test scripts/run-scheduled-jobs.test.mjs`: tests for the scheduled-jobs runner.
+- `node --test scripts/run-scheduled-jobs.test.mjs scripts/usage-report-days.test.mjs scripts/build-item-icons.test.mjs`: tests for the Node scripts, as CI runs them (Vitest only collects `src/**`). The item-icon test fails when `static/gearing/item-icons-v1.json` is out of date.
 - `npm run build`: production build into `build/`. `npm run wrangler` serves it locally.

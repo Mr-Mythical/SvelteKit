@@ -39,6 +39,24 @@ describe('ScreenshotCarousel', () => {
 		expect(position()).toBe('2 / 3');
 	});
 
+	it('keeps stepping on the same interval and wraps round to the first slide', async () => {
+		render(ScreenshotCarousel, { shots });
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(position()).toBe('2 / 3');
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(position()).toBe('3 / 3');
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(position()).toBe('1 / 3');
+	});
+
+	it('plays on from the slide picked by hand once play is pressed', async () => {
+		render(ScreenshotCarousel, { shots });
+		await fireEvent.click(screen.getByRole('button', { name: 'Next screenshot' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Play the slideshow' }));
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(position()).toBe('3 / 3');
+	});
+
 	it('has a pause button that stops and restarts the slides', async () => {
 		render(ScreenshotCarousel, { shots });
 		const pause = screen.getByRole('button', { name: 'Pause the slideshow' });

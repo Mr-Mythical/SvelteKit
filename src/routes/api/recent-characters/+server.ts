@@ -6,7 +6,6 @@ import { handleApiError, logServerWarn } from '$lib/server/logger';
 import { parseJsonBody, parseRecentCharacterBody } from '$lib/server/requestBody';
 import { getOrRefreshBlizzardAccessToken } from '$lib/auth/blizzardTokenCache';
 import { discardBody, fetchWithTimeout, withAppTokenRetry } from '$lib/server/scoreSources';
-import { isRegion } from '$lib/calculations/regions';
 import { isRealmSlug, realmSlug } from '$lib/realm';
 import { canonicalRealmSlug } from '$lib/server/realmSlug';
 import { RECENT_CHARACTERS_MAX } from '$lib/recentLimits';
@@ -133,8 +132,9 @@ export const GET: RequestHandler = async ({ locals }) => {
  * POST /api/recent-characters  { characterName, realm, region }
  *
  * Saves an endgame character to the signed-in player's recent list.
- * - 400 for a region outside us/eu/kr/tw or a realm that cannot be a slug,
- *   checked before the region is put into the Battle.net host name.
+ * - 400 for a region outside us/eu/kr/tw (refused by the body parser) or a
+ *   realm that cannot be a slug, checked before the region is put into the
+ *   Battle.net host name.
  * - 404 when Battle.net has no such character, 422 below the level limit.
  * - 502 only when Battle.net itself fails, the one case where the browser
  *   keeps the character locally until the API is back.
@@ -147,8 +147,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const parsed = await parseJsonBody(request, parseRecentCharacterBody);
 		if (parsed instanceof Response) return parsed;
 		const characterName = normalizeCharacterName(parsed.characterName);
-		const region = normalizeRegion(parsed.region);
-		if (!isRegion(region)) return apiError('Unknown region', 400);
+		// The parser only lets us/eu/kr/tw through, already lowercased.
+		const { region } = parsed;
 		const realm = normalizeRealm(region, parsed.realm);
 		if (!characterName || !isRealmSlug(realm)) return apiError('Invalid request body', 400);
 

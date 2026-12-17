@@ -147,6 +147,27 @@ describe('loadDashboard', () => {
 		});
 	});
 
+	it('keeps the known score without a summary when Mythic+ could not be loaded', async () => {
+		profiles.loadCharacterProfile.mockResolvedValue({
+			...profile(0),
+			data: {
+				armory: {},
+				score: 0,
+				runs: [],
+				hasMythicPlus: false,
+				mythicPlusUnavailable: true
+			},
+			stale: true
+		});
+		const dashboard = await loadDashboard('u1', NOW);
+		expect(dashboard.main).toMatchObject({
+			key: 'eu:tarren-mill:thrall',
+			score: 2533,
+			summary: null,
+			stale: true
+		});
+	});
+
 	it('has no main without characters', async () => {
 		charactersDb.getStoredCharacters.mockResolvedValue([]);
 		const dashboard = await loadDashboard('u1', NOW);

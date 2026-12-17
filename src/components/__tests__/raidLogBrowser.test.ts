@@ -109,6 +109,18 @@ describe('LogBrowserResult', () => {
 		expect(screen.getAllByText(/No logs found matching your criteria/)).toHaveLength(1);
 	});
 
+	it('says what a list without filters of its own has when it is empty', () => {
+		render(LogBrowserResult, {
+			props: {
+				searched: true,
+				bare: true,
+				emptyText: 'No public kills with this healer comp yet.'
+			}
+		});
+		expect(screen.getByText('No public kills with this healer comp yet.')).toBeInTheDocument();
+		expect(screen.queryByText(/broadening/)).not.toBeInTheDocument();
+	});
+
 	it('reports a failed search as a failure', () => {
 		render(LogBrowserResult, {
 			props: { searched: true, error: 'Logs could not be loaded. Try again in a moment.' }

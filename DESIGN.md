@@ -194,7 +194,7 @@ The scale ratio is `1.333` (a perfect fourth) between steps, which is wider than
 
 **This system is flat by default.** Surfaces sit at rest on a single plane. Depth is conveyed through tonal layering (card background is one lightness step off the page background), full-perimeter borders (`1px hsl(var(--border))`), and typographic weight — not shadow.
 
-Shadows appear only in two places: (a) popover, dropdown-menu, and dialog components at runtime, inherited from bits-ui / shadcn defaults (`0 10px 15px -3px rgba(0 0 0 / 0.1)` or similar); (b) the existing `shadow-md` used on some homepage cards, which is legacy and should be retired during any `$impeccable polish` pass in favor of the tonal card background alone.
+Shadows appear only in two places: (a) popover and dialog components at runtime (a dropdown menu, if one is added back, follows the same rule), inherited from bits-ui / shadcn defaults (`0 10px 15px -3px rgba(0 0 0 / 0.1)` or similar); (b) the existing `shadow-md` used on some homepage cards, which is legacy and should be retired during any `$impeccable polish` pass in favor of the tonal card background alone.
 
 Do not introduce new shadow vocabulary on hover, focus, or elevation. The mental model is: _surfaces do not float_. Interactive states are expressed via background shift and ring, not lift.
 
@@ -246,7 +246,7 @@ The component vocabulary comes from shadcn-svelte built on bits-ui 2, customized
 
 ### Charts (Signature)
 
-The raid visualization charts are a signature component. They use `chart.js` via `svelte-chartjs`. They draw on a fixed dark panel in both themes: `chartCanvasPlugin` (`src/lib/ui/chartCanvasPlugin.ts`) paints a `#333333` background, and the average and damage charts use `#FFF9F5` text, `#444444` and `#555555` grid lines and a `#4299e1` blue average line, set in the components rather than read from the theme tokens. The panel does not follow the One Hue Rule or light/dark parity; that is how the charts are built today, not a rule for new components. No 3D, no gradients.
+The raid visualization charts are a signature component. They use `chart.js` via `svelte-chartjs`. The average and damage charts draw on a fixed dark panel in both themes: `backgroundColorPlugin` (`src/lib/ui/chartCanvasPlugin.ts`) paints a `#333333` background, and they use `#FFF9F5` text, `#444444` and `#555555` grid lines and a `#4299e1` blue average line, set in the components rather than read from the theme tokens. That panel does not follow the One Hue Rule or light/dark parity; that is how those two charts are built today, not a rule for new components. The small boss preview charts on `/raid`, `/raid/boss` and the home page (`bossPreviewChart`) have no axes or panel and sit on the themed background. No 3D, no gradients.
 
 Each chart sets Chart.js's `animation` option from `chartAnimation()` (`src/lib/ui/reducedMotion.ts`), so charts draw without animating when `prefers-reduced-motion` is set, as the reduced-motion rule below asks.
 
@@ -259,7 +259,7 @@ Each chart sets Chart.js's `animation` option from `chartAnimation()` (`src/lib/
 - **Do** tint every neutral toward the rose/crimson hue. Backgrounds, borders, and muted text all carry a hint of warmth.
 - **Do** rely on tonal separation and borders for depth. Flat is the default.
 - **Do** use `--progress` (Jade Progress) for success and progress states only. Its difference from the rose family is the signal.
-- **Do** preserve light/dark parity. The product feels the same in either mode. (The raid charts' fixed dark panel does not yet, see Charts.)
+- **Do** preserve light/dark parity. The product feels the same in either mode. (The average and damage charts' fixed dark panel does not yet, see Charts.)
 - **Do** honor `prefers-reduced-motion` on every animated transition.
 - **Do** keep the focus ring warm (Ember Ring). Blue focus rings are foreign to this system.
 

@@ -126,6 +126,9 @@
 	let session = $derived(page.data.session);
 
 	onMount(async () => {
+		// Both lists belong to a signed-in account; a signed-out visitor would
+		// only get a 401 from each, so skip the requests.
+		if (!session) return;
 		// Load Battle.net characters first to ensure deduplication is correct on first render
 		await myWowCharacters.init();
 		await recentCharacters.init();

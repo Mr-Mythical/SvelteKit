@@ -139,8 +139,13 @@ describe('support page recheck', () => {
 	it('tells the visitor to reconnect when Patreon revoked access', async () => {
 		patreonDb.getPatreonLink.mockResolvedValue(LINK);
 		supporter.checkSupporterStatus.mockResolvedValue({ isSupporter: false, kind: 'unauthorized' });
-		const result = (await act('recheck')) as { rechecked: boolean; message?: string };
+		const result = (await act('recheck')) as {
+			rechecked: boolean;
+			reconnect?: boolean;
+			message?: string;
+		};
 		expect(result.rechecked).toBe(true);
+		expect(result.reconnect).toBe(true);
 		expect(result.message).toMatch(/Disconnect Patreon and connect it again/);
 	});
 

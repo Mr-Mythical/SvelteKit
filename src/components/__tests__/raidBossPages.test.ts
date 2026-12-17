@@ -151,6 +151,12 @@ describe('boss index page', () => {
 		expect(screen.queryByText(/now has the same phase walkthrough/)).not.toBeInTheDocument();
 	});
 
+	it('says the curves come from Heroic and Mythic logs, as the Heroic preview charts do', () => {
+		render(BossIndex, { props: { data: { raids: groupedBosses() } as never } });
+		expect(screen.getByText(/from public Heroic and Mythic logs/)).toBeInTheDocument();
+		expect(screen.queryByText(/from public Mythic logs/)).not.toBeInTheDocument();
+	});
+
 	it('builds its keywords from the raids it lists', () => {
 		const raids = groupedBosses();
 		render(BossIndex, { props: { data: { raids } as never } });

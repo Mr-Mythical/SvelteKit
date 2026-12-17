@@ -1,5 +1,5 @@
-// Only the parts the comboboxes use. The generated Loading, Separator,
-// Shortcut and LinkItem parts were removed because nothing imported them;
+// Only the parts the comboboxes use. The generated Dialog, Loading,
+// Separator, Shortcut and LinkItem parts were removed because nothing imported them;
 // add them back with the shadcn-svelte CLI if a new command menu needs them.
 import Root from './command.svelte';
 import Empty from './command-empty.svelte';

@@ -28,7 +28,8 @@ describe('character sitemap', () => {
 
 	it('keeps a file small enough to build within a request’s CPU time', () => {
 		expect(URLS_PER_FILE).toBe(2000);
-		expect(sitemapFileCount(0)).toBe(0);
+		// An index always lists one file, even before any character has a score.
+		expect(sitemapFileCount(0)).toBe(1);
 		expect(sitemapFileCount(1)).toBe(1);
 		expect(sitemapFileCount(2000)).toBe(1);
 		expect(sitemapFileCount(5000)).toBe(3);

@@ -3,10 +3,12 @@
  * so they can be tested on their own.
  */
 
+import { SEASON_LOOT_SEASON } from './versions';
+
 /**
  * The season's display name from its slug in the season loot file:
  * "midnight-s2" → "Midnight Season 2". Null when the slug has another shape,
- * so the caller can fall back to plain words such as "this season".
+ * so the caller can fall back to another name (see seasonLootName).
  */
 export function seasonDisplayName(slug: string | null | undefined): string | null {
 	const match = /^([a-z]+(?:-[a-z]+)*)-s(\d{1,2})$/.exec((slug ?? '').trim().toLowerCase());
@@ -22,6 +24,16 @@ export function seasonDisplayName(slug: string | null | undefined): string | nul
 }
 
 const SMALL_WORDS = new Set(['of', 'the', 'and']);
+
+/**
+ * The season's name for the page copy, as in "rank Midnight Season 2 loot".
+ * Before the loot file loads (and in the server HTML) it is the season the
+ * published file covers. The last fallback is possessive, so the sentences it
+ * goes into still read: "rank this season's dungeon and raid loot".
+ */
+export function seasonLootName(slug: string | null | undefined): string {
+	return seasonDisplayName(slug) ?? seasonDisplayName(SEASON_LOOT_SEASON) ?? "this season's";
+}
 
 /**
  * The page's address for a loaded character, so a reload or a shared link

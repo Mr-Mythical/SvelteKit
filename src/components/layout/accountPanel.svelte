@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { signOut } from '@auth/sveltekit/client';
 	import Shield from '@lucide/svelte/icons/shield';
 	import Users from '@lucide/svelte/icons/users';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -11,14 +10,8 @@
 	import ScoreColor from '../scoreColor.svelte';
 	import { classColorVar } from '$lib/ui/classColors';
 	import { logClientError } from '$lib/clientLog';
-	import {
-		account,
-		accountChanged,
-		forgetAccount,
-		loadAccount
-	} from '$lib/account/accountStore.svelte';
-	import { recentCharacters } from '$lib/stores/recentCharacters';
-	import { recentReports } from '$lib/stores/recentReports';
+	import { account, accountChanged, loadAccount } from '$lib/account/accountStore.svelte';
+	import { signOutAndForget } from '$lib/account/signOut';
 
 	interface Props {
 		battletag: string;
@@ -67,12 +60,7 @@
 	async function handleSignOut() {
 		signingOut = true;
 		try {
-			forgetAccount();
-			// The recent lists can hold an offline copy in localStorage. Drop it
-			// now so the next person on a shared computer never sees it.
-			recentCharacters.clear();
-			recentReports.clear();
-			await signOut();
+			await signOutAndForget();
 		} catch (error) {
 			logClientError('accountPanel', 'sign out failed', error);
 			signingOut = false;

@@ -17,7 +17,7 @@
 	} from 'chart.js';
 	import type { Chart as ChartInstance, ChartData, ChartOptions, Plugin } from 'chart.js';
 	import { backgroundColorPlugin } from '$lib/ui/chartCanvasPlugin';
-	import { createChartZoom, loadZoomPlugin } from '$lib/ui/chartZoom';
+	import { createChartZoom, formatZoomLabel, loadZoomPlugin } from '$lib/ui/chartZoom';
 	import { chartAnimation } from '$lib/ui/reducedMotion';
 	import { logClientError } from '$lib/clientLog';
 	import { RaidDifficulty, type ChartDifficulty } from '$lib/raidDifficulty';
@@ -72,7 +72,7 @@
 	let error: string | null = $state(null);
 	let activeFetchId = 0;
 
-	let zoomLabel = $state('Zoom 100%');
+	let zoomLabel = $state(formatZoomLabel(1));
 	let zoomAnnouncement = $state('');
 	let chartInstance = $state<ChartInstance<'line' | 'bar'> | null>(null);
 	let zoomStatus = $state<'loading' | 'ready' | 'failed'>('loading');
@@ -257,6 +257,9 @@
 		loading = true;
 		error = null;
 		chartData = { labels: [], datasets: [] };
+		// The new chart mounts fully zoomed out, so the label must say so too.
+		zoomLabel = formatZoomLabel(1);
+		zoomAnnouncement = '';
 		try {
 			const [averages, deathRecords] = await Promise.all([
 				loadDamageAverage(id, diffId),

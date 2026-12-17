@@ -55,7 +55,7 @@
 		gearingCharacterUrl,
 		farmRankOutcome,
 		searchNoUpgradeMessage,
-		seasonDisplayName
+		seasonLootName
 	} from '$lib/gearing/gearingPage';
 	import { configureWowheadTooltips } from '$lib/ui/wowheadTooltips';
 	import { logClientError } from '$lib/clientLog';
@@ -170,8 +170,8 @@
 	const expandedFarmBosses = new SvelteSet<string>();
 	/** Read by the always-present live region, so screen readers hear changes. */
 	let liveMessage = $state('');
-	/** The season's name from the loot file, e.g. "Midnight Season 2". */
-	const seasonName = $derived(seasonDisplayName(seasonLoot?.season) ?? 'this season');
+	/** The season's name, e.g. "Midnight Season 2": from the loot file once it loads, and in the server HTML. */
+	const seasonName = $derived(seasonLootName(seasonLoot?.season));
 
 	const classSpecs = $derived(
 		model && loadedCharacter?.characterClass

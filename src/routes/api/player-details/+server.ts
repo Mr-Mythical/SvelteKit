@@ -4,6 +4,7 @@ import { apiError } from '$lib/server/apiResponses';
 import {
 	executeWclQuery,
 	isMissingReport,
+	isReportCode,
 	keptWclAnswer,
 	answerAndKeep,
 	logWclError,
@@ -40,7 +41,10 @@ interface PlayerDetailsData {
 function parsePlayerDetailsBody(body: unknown): { code: string; fightID: number } | null {
 	if (!body || typeof body !== 'object') return null;
 	const { code, fightID } = body as Record<string, unknown>;
-	if (typeof code !== 'string' || !code || typeof fightID !== 'number') return null;
+	// The same checks as the per-fight routes, so a bad value gets a 400 here
+	// instead of a 502 from Warcraft Logs, and never lands in a cache key.
+	if (!isReportCode(code)) return null;
+	if (typeof fightID !== 'number' || !Number.isInteger(fightID) || fightID < 0) return null;
 	return { code, fightID };
 }
 

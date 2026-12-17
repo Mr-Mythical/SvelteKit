@@ -34,18 +34,20 @@ export async function executeWclQuery<T>(
 ): Promise<T> {
 	const payload = JSON.stringify({ query, variables });
 	// A 401 (revoked or rotated app token) gets a new token and one more try.
-	const response = await withAppTokenRetry(getOrRefreshAccessToken, (accessToken) =>
-		fetchWithTimeout(
-			WCL_GRAPHQL_URL,
-			{
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-					Authorization: `Bearer ${accessToken}`
+	const response = await asTransportError(() =>
+		withAppTokenRetry(getOrRefreshAccessToken, (accessToken) =>
+			fetchWithTimeout(
+				WCL_GRAPHQL_URL,
+				{
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${accessToken}`
+					},
+					body: payload
 				},
-				body: payload
-			},
-			WCL_TIMEOUT_MS
+				WCL_TIMEOUT_MS
+			)
 		)
 	);
 
@@ -60,7 +62,9 @@ export async function executeWclQuery<T>(
 		);
 	}
 
-	const body = (await response.json()) as { data?: T; errors?: unknown };
+	const body = await asTransportError(
+		() => response.json() as Promise<{ data?: T; errors?: unknown }>
+	);
 
 	if (body.errors) {
 		throw new WclQueryError('WCL returned GraphQL errors', 'graphql', body.errors);
@@ -73,15 +77,36 @@ export async function executeWclQuery<T>(
 	return body.data;
 }
 
+/**
+ * Run one step of a Warcraft Logs request and turn a rejection that is not
+ * already a {@link WclQueryError} (a timeout, a dropped connection, a body
+ * that is not JSON) into one, so routes answer it as an upstream failure
+ * (502) rather than as a bug in this site (500).
+ */
+async function asTransportError<R>(step: () => Promise<R>): Promise<R> {
+	try {
+		return await step();
+	} catch (error) {
+		if (error instanceof WclQueryError) throw error;
+		const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+		throw new WclQueryError('WCL request failed', 'http', reason);
+	}
+}
+
+/** Warcraft Logs report codes are short and alphanumeric (16 characters today). */
+const REPORT_CODE = /^[A-Za-z0-9]{1,32}$/;
+
+/** True for a string shaped like a Warcraft Logs report code. */
+export function isReportCode(value: unknown): value is string {
+	return typeof value === 'string' && REPORT_CODE.test(value);
+}
+
 export interface FightRequestBody {
 	fightID: number;
 	code: string;
 	startTime: number;
 	endTime: number;
 }
-
-/** Warcraft Logs report codes are short and alphanumeric (16 characters today). */
-const REPORT_CODE = /^[A-Za-z0-9]{1,32}$/;
 
 function isTime(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -100,8 +125,7 @@ export function parseFightRequestBody(body: unknown): FightRequestBody | null {
 		typeof fightID !== 'number' ||
 		!Number.isInteger(fightID) ||
 		fightID < 0 ||
-		typeof code !== 'string' ||
-		!REPORT_CODE.test(code) ||
+		!isReportCode(code) ||
 		!isTime(startTime) ||
 		!isTime(endTime) ||
 		endTime < startTime

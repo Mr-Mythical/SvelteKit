@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { invalidate } from '$app/navigation';
+import { signOut } from '@auth/sveltekit/client';
+import { recentCharacters } from '$lib/stores/recentCharacters';
+import { recentReports } from '$lib/stores/recentReports';
 import type { AccountCharacter, AccountSummary } from '$lib/account/types';
 import Page from '../+page.svelte';
 
@@ -342,5 +345,26 @@ describe('the account page, without a profile to show', () => {
 				/Signing in also puts the gradient of your account on your characters' pages, with your main character as your public profile\. You can make it private here\./
 			)
 		).toBeInTheDocument();
+	});
+});
+
+describe('the account page, signing out', () => {
+	it('shows the BattleTag from the session name', () => {
+		show(pageData(own()));
+		const tag = document.querySelector('.tag-number');
+		expect(tag).toHaveTextContent('#1234');
+		expect(tag?.parentElement).toHaveTextContent('Thrall#1234');
+	});
+
+	it('clears both recent lists, offline copies included, like the menu does', async () => {
+		const clearCharacters = vi.spyOn(recentCharacters, 'clear');
+		const clearReports = vi.spyOn(recentReports, 'clear');
+		show(pageData(own()));
+
+		await fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+
+		expect(clearCharacters).toHaveBeenCalledTimes(1);
+		expect(clearReports).toHaveBeenCalledTimes(1);
+		expect(signOut).toHaveBeenCalledWith({ redirectTo: '/' });
 	});
 });

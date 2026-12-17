@@ -73,7 +73,8 @@
 	});
 
 	onMount(() => {
-		void myWowCharacters.init();
+		// The roster belongs to a signed-in account; signed out, the API only answers 401.
+		if (session) void myWowCharacters.init();
 	});
 
 	onDestroy(() => {

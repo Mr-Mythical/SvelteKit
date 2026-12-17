@@ -8,9 +8,13 @@ const mocks = vi.hoisted(() => ({
 	saveScoreGoal: vi.fn(),
 	deleteScoreGoal: vi.fn(),
 	isCharacterHidden: vi.fn(),
+	hiddenAmong: vi.fn(),
 	getStoredCharacters: vi.fn()
 }));
 vi.mock('$lib/db/characterSnapshots', () => ({ isCharacterHidden: mocks.isCharacterHidden }));
+vi.mock('$lib/db/publicProfiles', () => ({ hiddenAmong: mocks.hiddenAmong }));
+// The shared hidden-page rule asks for a client; the queries are mocked.
+vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 vi.mock('$lib/data/myWow/userCharacters', () => ({
 	getStoredCharacters: mocks.getStoredCharacters
 }));
@@ -69,6 +73,7 @@ beforeEach(() => {
 	mocks.saveScoreGoal.mockResolvedValue('saved');
 	mocks.checkCharacter.mockResolvedValue({ status: 'ok', profile: { score: 2600 } });
 	mocks.isCharacterHidden.mockResolvedValue(false);
+	mocks.hiddenAmong.mockResolvedValue(new Set());
 	mocks.getStoredCharacters.mockResolvedValue([]);
 });
 
@@ -228,11 +233,10 @@ describe('score goals on a hidden character', () => {
 		expect(await response.json()).toEqual({
 			error: "This character's owner has hidden their page."
 		});
-		expect(mocks.isCharacterHidden).toHaveBeenCalledWith({
-			region: 'eu',
-			realm: 'tarren-mill',
-			name: 'testchar'
-		});
+		expect(mocks.isCharacterHidden).toHaveBeenCalledWith(
+			{ region: 'eu', realm: 'tarren-mill', name: 'testchar' },
+			expect.anything()
+		);
 		expect(mocks.checkCharacter).not.toHaveBeenCalled();
 		expect(mocks.saveScoreGoal).not.toHaveBeenCalled();
 	});
@@ -241,7 +245,7 @@ describe('score goals on a hidden character', () => {
 		mocks.isCharacterHidden.mockResolvedValue(true);
 		mocks.getStoredCharacters.mockResolvedValue([OWNED]);
 		expect((await post(GOAL)).status).toBe(200);
-		expect(mocks.getStoredCharacters).toHaveBeenCalledWith('user-1');
+		expect(mocks.getStoredCharacters.mock.calls[0][0]).toBe('user-1');
 		expect(mocks.saveScoreGoal).toHaveBeenCalled();
 	});
 
@@ -257,5 +261,33 @@ describe('score goals on a hidden character', () => {
 		expect(response.status).toBe(200);
 		expect(mocks.checkCharacter).not.toHaveBeenCalled();
 		expect(mocks.recordGoalScore).not.toHaveBeenCalled();
+	});
+
+	it("leaves another player's hidden character out of the goal list", async () => {
+		mocks.listScoreGoals.mockResolvedValue([
+			goalRow(1, 0, 'Shownchar'),
+			goalRow(2, 0, 'Hiddenchar')
+		]);
+		mocks.hiddenAmong.mockResolvedValue(new Set(['eu:tarren-mill:hiddenchar']));
+		const response = (await GET({ locals } as unknown as GetEvent)) as Response;
+		const body = (await response.json()) as { goals: { characterName: string }[] };
+		expect(body.goals.map((g) => g.characterName)).toEqual(['Shownchar']);
+		expect(JSON.stringify(body)).not.toContain('Hiddenchar');
+	});
+
+	it("keeps the owner's own goal on their hidden character", async () => {
+		mocks.listScoreGoals.mockResolvedValue([goalRow(1, 0, 'Testchar')]);
+		mocks.hiddenAmong.mockResolvedValue(new Set(['eu:tarren-mill:testchar']));
+		mocks.getStoredCharacters.mockResolvedValue([OWNED]);
+		const response = (await GET({ locals } as unknown as GetEvent)) as Response;
+		const body = (await response.json()) as { goals: { characterName: string }[] };
+		expect(body.goals.map((g) => g.characterName)).toEqual(['Testchar']);
+	});
+
+	it('fails closed when the hidden check cannot be made', async () => {
+		mocks.listScoreGoals.mockResolvedValue([goalRow(1, 0, 'Hiddenchar')]);
+		mocks.hiddenAmong.mockRejectedValue(new Error('database down'));
+		const response = (await GET({ locals } as unknown as GetEvent)) as Response;
+		expect(response.status).toBe(500);
 	});
 });

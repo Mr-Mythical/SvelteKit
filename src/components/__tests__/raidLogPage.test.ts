@@ -66,6 +66,7 @@ function stubApi(
 		fightsBody?: unknown;
 		averages?: Record<string, unknown>;
 		deaths?: unknown[];
+		browseLogsStatus?: number;
 	} = {}
 ) {
 	const calls: { url: string; body: Record<string, unknown> | null }[] = [];
@@ -90,7 +91,11 @@ function stubApi(
 			return json(answer ?? []);
 		}
 		if (url === '/api/death-events') return json({ deathEvents: options.deaths ?? [] });
-		if (url === '/api/browse-logs') return json({ logs: [], total: 0, page: 1, limit: 5 });
+		if (url === '/api/browse-logs') {
+			const status = options.browseLogsStatus ?? 200;
+			if (status !== 200) return json({ error: 'Internal error' }, status);
+			return json({ logs: [], total: 0, page: 1, limit: 5 });
+		}
 		return json({});
 	});
 	return calls;
@@ -291,6 +296,28 @@ describe('raid log page', () => {
 		expect(chart).toHaveAttribute('data-difficulty', 'none');
 		expect(screen.getAllByText('Normal').length).toBeGreaterThan(0);
 		expect(calls.some((call) => call.url.startsWith('/api/damage-average'))).toBe(false);
+	});
+
+	it('says plainly when no public kill has the healer comp of the pull', async () => {
+		stubApi([fight({ id: 1 })]);
+		pageMock.params = { reportcode: 'CcCcCcCcCcCcCcC7' };
+		render(LogPage);
+		navigate('CcCcCcCcCcCcCcC7', 1);
+		expect(
+			await screen.findByText('No public kills with this healer comp yet.')
+		).toBeInTheDocument();
+		expect(screen.queryByText(/broadening your search/)).toBeNull();
+	});
+
+	it('reports a failed similar comps lookup as a failure, not as none found', async () => {
+		stubApi([fight({ id: 1 })], { browseLogsStatus: 500 });
+		pageMock.params = { reportcode: 'CcCcCcCcCcCcCcC8' };
+		render(LogPage);
+		navigate('CcCcCcCcCcCcCcC8', 1);
+		expect(
+			await screen.findByText('Similar kills could not be loaded. Try again in a moment.')
+		).toHaveAttribute('role', 'alert');
+		expect(screen.queryByText('No public kills with this healer comp yet.')).toBeNull();
 	});
 
 	it('pluralises the death count', async () => {

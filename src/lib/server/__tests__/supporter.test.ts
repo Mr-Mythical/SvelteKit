@@ -15,8 +15,7 @@ import {
 	clearRecheckState,
 	FAILED_RECHECK_BACKOFF_MS,
 	getSupporterStatus,
-	recheckHeldBack,
-	refreshSupporterStatus
+	recheckHeldBack
 } from '../supporter';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -121,22 +120,20 @@ describe('recheckHeldBack', () => {
 	});
 });
 
-describe('refreshSupporterStatus', () => {
+describe('checkSupporterStatus', () => {
 	it('always asks Patreon when called directly, even during a back-off', async () => {
 		patreon.fetchPatreonIdentity.mockResolvedValue({ kind: 'error' });
-		await refreshSupporterStatus(link());
-		await refreshSupporterStatus(link());
+		await checkSupporterStatus(link());
+		await checkSupporterStatus(link());
 		expect(patreon.fetchPatreonIdentity).toHaveBeenCalledTimes(2);
 	});
 
 	it('counts a thrown error as a failure for the back-off', async () => {
 		patreon.fetchPatreonIdentity.mockRejectedValueOnce(new Error('timeout'));
-		await expect(refreshSupporterStatus(link())).rejects.toThrow('timeout');
+		await expect(checkSupporterStatus(link())).rejects.toThrow('timeout');
 		expect((await view()).started).toBe(0);
 	});
-});
 
-describe('checkSupporterStatus', () => {
 	it('says Patreon answered, with its answer', async () => {
 		patreon.fetchPatreonIdentity.mockResolvedValue({
 			kind: 'ok',

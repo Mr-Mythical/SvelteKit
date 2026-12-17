@@ -16,6 +16,13 @@ describe('privacy page: third parties and the addon export', () => {
 		expect(text).not.toMatch(/Google Fonts/);
 	});
 
+	it('names Raider.IO, whose server the This Week page loads affix icons from', () => {
+		// mythicWeek.ts only lets affix icons come from cdn.raiderio.net.
+		const text = articleText(render(PrivacyPage).container);
+		expect(text).toMatch(/affix icons straight from Raider\.IO's server \(cdn\.raiderio\.net\)/);
+		expect(text).toMatch(/likewise receives your IP address and browser details/);
+	});
+
 	it('says the RestedXP banner is an affiliate link sent without a referrer', () => {
 		const text = articleText(render(PrivacyPage).container);
 		expect(text).toMatch(/not supporters also see a banner that is a RestedXP affiliate/);

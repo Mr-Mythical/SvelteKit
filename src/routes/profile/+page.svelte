@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { invalidate } from '$app/navigation';
-	import { signIn, signOut } from '@auth/sveltekit/client';
-	import type { Session } from '@auth/core/types';
+	import { signIn } from '@auth/sveltekit/client';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -19,15 +18,15 @@
 	import { memberKey } from '$lib/calculations/teamPlan';
 	import { logClientError } from '$lib/clientLog';
 	import { track } from '$lib/analytics/client';
-	import { accountChanged, forgetAccount } from '$lib/account/accountStore.svelte';
+	import { accountChanged } from '$lib/account/accountStore.svelte';
+	import { signOutAndForget } from '$lib/account/signOut';
 	import type { PageData } from './$types';
-
-	type AppSession = Session & { user?: { battletag?: string } & NonNullable<Session['user']> };
 
 	let { data }: { data: PageData } = $props();
 
-	const session = $derived(data.session as AppSession | null | undefined);
-	const battletag = $derived(session?.user?.battletag ?? session?.user?.name ?? '');
+	const session = $derived(data.session);
+	// The BattleTag is the session user's name (see src/auth.d.ts).
+	const battletag = $derived(session?.user?.name ?? '');
 	const tagName = $derived(battletag.split('#')[0]);
 	const tagNumber = $derived(battletag.split('#')[1] ?? '');
 	const account = $derived(data.account);
@@ -55,8 +54,7 @@
 	async function handleSignOut() {
 		signingOut = true;
 		try {
-			forgetAccount();
-			await signOut({ redirectTo: '/' });
+			await signOutAndForget({ redirectTo: '/' });
 		} catch (error) {
 			logClientError('profile', 'sign out failed', error);
 			signingOut = false;

@@ -3,6 +3,14 @@ import realmsData from '$lib/types/realms.json';
 
 vi.mock('$lib/db/scoreGoals', () => ({ listScoreGoals: vi.fn(async () => []) }));
 vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));
+const privacy = vi.hoisted(() => ({
+	hiddenAmong: vi.fn(async () => new Set<string>()),
+	getStoredCharacters: vi.fn(async () => [])
+}));
+vi.mock('$lib/db/publicProfiles', () => ({ hiddenAmong: privacy.hiddenAmong }));
+vi.mock('$lib/data/myWow/userCharacters', () => ({
+	getStoredCharacters: privacy.getStoredCharacters
+}));
 
 import { formSchema } from '../schema';
 import { load } from '../+page.server';
@@ -105,5 +113,16 @@ describe('rating calculator load', () => {
 		expect(listScoreGoals).not.toHaveBeenCalled();
 		await run('', 'user-1');
 		expect(listScoreGoals).toHaveBeenCalledWith('user-1');
+	});
+
+	it("leaves out a goal on another player's hidden character", async () => {
+		const goal = (characterName: string) =>
+			({ region: 'eu', realm: 'tarren-mill', characterName }) as never;
+		vi.mocked(listScoreGoals).mockResolvedValueOnce([goal('Shownchar'), goal('Hiddenchar')]);
+		privacy.hiddenAmong.mockResolvedValueOnce(new Set(['eu:tarren-mill:hiddenchar']));
+		const { result } = await run('', 'user-1');
+		expect((result.goals as { characterName: string }[]).map((g) => g.characterName)).toEqual([
+			'Shownchar'
+		]);
 	});
 });

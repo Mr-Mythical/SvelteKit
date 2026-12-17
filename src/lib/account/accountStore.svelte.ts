@@ -1,7 +1,7 @@
 /**
  * The signed-in account's characters, teams and guilds, loaded on first need
  * (the profile menu is hovered, focused or opened, or a page such as /week
- * mounts) and shared by every user on the page.
+ * mounts) and shared by every component on the page that shows it.
  * Browser only: nothing is loaded during server rendering.
  */
 import type { AccountSummary } from './types';

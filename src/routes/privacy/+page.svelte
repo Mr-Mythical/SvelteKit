@@ -42,14 +42,18 @@
 
 		<p class="mt-4">
 			The raid pages (<code>/raid/…</code>) and the gearing page (<code>/gearing</code>) load
-			Wowhead's tooltip script from <code>wow.zamimg.com</code> so item and spell names show Wowhead's
-			tooltips, and show item and spell icons from the same server. Like any website your browser loads
-			files from, Wowhead receives your IP address and browser details when it does.
+			Wowhead's tooltip script from <code>wow.zamimg.com</code> so item and spell names show
+			Wowhead's tooltips, and show item and spell icons from the same server. Like any website your
+			browser loads files from, Wowhead receives your IP address and browser details when it does.
+			The This Week page (<code>/week</code>) shows affix icons straight from Raider.IO's server (<code
+				>cdn.raiderio.net</code
+			>), which likewise receives your IP address and browser details.
 		</p>
 		<p class="mt-4">
 			If you sign in with Battle.net and save a score goal, we store the character, your target, and
 			that character's Mythic+ score over time so we can show your progress. Removing a goal deletes
-			it.
+			it. A goal on someone else's character whose owner hides its page is no longer shown to you,
+			on the site or in Discord.
 		</p>
 
 		<p class="mt-4">

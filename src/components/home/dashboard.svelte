@@ -38,6 +38,11 @@
 	 * below reads and writes it, and must not re-run because of that.
 	 */
 	let reload = { reset: '', tries: 0, lastAt: 0, spread: 0 };
+	/**
+	 * The reset the reloads gave up on, so the note stops promising a load
+	 * that will not come. Kept apart from `reload` because the page shows it.
+	 */
+	let gaveUpOn = $state<string | null>(null);
 
 	onMount(() => {
 		now = Date.now();
@@ -66,7 +71,11 @@
 		let cancelled = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const schedule = () => {
-			if (cancelled || reload.reset !== reset || reload.tries >= MAX_RELOADS) return;
+			if (cancelled || reload.reset !== reset) return;
+			if (reload.tries >= MAX_RELOADS) {
+				gaveUpOn = reset;
+				return;
+			}
 			const due =
 				reload.tries === 0 ? Date.parse(reset) + reload.spread : reload.lastAt + RELOAD_RETRY_MS;
 			timer = setTimeout(
@@ -243,6 +252,8 @@
 					<p class="tile-note">
 						{#if now === null}
 							Resets {shortDate(summary.week.nextReset)}
+						{:else if weekOver && gaveUpOn === summary.week.nextReset}
+							The week has reset. Reload the page for the new week.
 						{:else if weekOver}
 							The week has reset. Loading the new week…
 						{:else}

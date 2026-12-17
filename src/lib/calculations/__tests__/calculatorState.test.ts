@@ -176,6 +176,14 @@ describe('rowsFromParam', () => {
 	});
 });
 
+describe('a fresh calculator', () => {
+	it('starts from the season dungeons with one star, unplayed', () => {
+		const rows = new Dungeons().runs;
+		expect(rows.map((r) => r.dungeon)).toEqual(dungeons.map((d) => d.value));
+		expect(rows.every((r) => r.num_keystone_upgrades === 1 && r.mythic_level === 0)).toBe(true);
+	});
+});
+
 describe('assignDungeon', () => {
 	it('swaps dungeons when the picked one is already on another row', () => {
 		const rows = new Dungeons().runs;

@@ -4,18 +4,10 @@
 // normalized data objects and *do not* import any Svelte stores or UI helpers
 // (toast / popup state). Callers in the component layer wire the result into
 // stores or UI feedback as appropriate.
-import { dungeonCount, dungeons, Dungeons, type Run } from '$lib/types/dungeons';
+import { dungeonCount, dungeons, type Run } from '$lib/types/dungeons';
 
 /** One row of the calculator: the same shape as the calculator's own `Run`. */
 export type DungeonRun = Run;
-
-/**
- * The calculator's starting rows: every season dungeon, unplayed, with the
- * one-star default the rest of the calculator uses.
- */
-export function emptyDungeonRuns(): DungeonRun[] {
-	return new Dungeons().runs;
-}
 
 /**
  * Battle.net lists only the dungeons a character has run. The other rows get

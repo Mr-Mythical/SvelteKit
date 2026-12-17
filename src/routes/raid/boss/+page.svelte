@@ -38,7 +38,7 @@
 		<h1 class="page-title">Boss quick guides and damage profiles.</h1>
 		<p class="page-lede">
 			Heroic and Mythic plans for Midnight raid bosses, with per-second damage curves and death
-			clusters from public Mythic logs as soon as those kills exist.
+			clusters from public Heroic and Mythic logs as soon as those kills exist.
 		</p>
 	</header>
 

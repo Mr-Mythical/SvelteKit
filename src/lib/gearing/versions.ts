@@ -20,6 +20,13 @@ export const SEASON_LOOT_ARTIFACT_VERSION = 1;
  * Current Season EJ + availability filter (no prior-season / non-gear).
  */
 export const SEASON_LOOT_CACHE_TOKEN = '8-midnight-s2-ej';
+/**
+ * The season slug inside the published season-loot file. The file only loads
+ * in the browser, so the page names the season from this in its server HTML
+ * (what crawlers and visitors without JavaScript read). A test checks it
+ * against the file, so a new file without a new slug here fails.
+ */
+export const SEASON_LOOT_SEASON = 'midnight-s2';
 export const TIER_SETS_ARTIFACT_VERSION = 1;
 export const ITEM_DB_CACHE_TOKEN = '8-midnight-s2-wago';
 export const TIER_SETS_CACHE_TOKEN = '3-midnight-s2';

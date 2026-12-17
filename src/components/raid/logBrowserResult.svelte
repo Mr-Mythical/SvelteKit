@@ -34,6 +34,12 @@
 		searched?: boolean;
 		/** Set when the last search failed, so it is not reported as "no logs found". */
 		error?: string;
+		/**
+		 * What an answered search with no logs says. The default suits the
+		 * search form above it; a list with no filters of its own (the log
+		 * page's similar comps) has nothing to broaden and says so plainly.
+		 */
+		emptyText?: string;
 		onpageChange?: (detail: { page: number }) => void;
 		onanalyzeLog?: (log: BrowsedLog) => void;
 	}
@@ -51,6 +57,7 @@
 		bare = false,
 		searched = true,
 		error = '',
+		emptyText = 'No logs found matching your criteria. Try broadening your search.',
 		onpageChange,
 		onanalyzeLog
 	}: Props = $props();
@@ -143,9 +150,7 @@
 			</div>
 		{/if}
 	{:else if searched}
-		<p class="text-muted-foreground py-4 text-center">
-			No logs found matching your criteria. Try broadening your search.
-		</p>
+		<p class="text-muted-foreground py-4 text-center">{emptyText}</p>
 	{:else}
 		<p class="text-muted-foreground py-4 text-center">
 			Pick a boss, a pull length or healers above, then search.

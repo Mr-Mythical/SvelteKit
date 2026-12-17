@@ -407,12 +407,6 @@ function bonusItemLevelParts(
 	return { level, offset };
 }
 
-/** Item level from bonus IDs, or null when no bonus sets an absolute level. */
-export function resolveItemLevelFromBonuses(db: ItemDbJson, bonusIds: number[]): number | null {
-	const { level, offset } = bonusItemLevelParts(db, bonusIds);
-	return level == null ? null : level + offset;
-}
-
 /**
  * Item level from bonus IDs, falling back to the item's base level. Offset-only
  * bonuses (no absolute level) apply to that base level.

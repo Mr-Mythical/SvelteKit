@@ -70,6 +70,8 @@ Apply `drizzle/user/0015_drop_unneeded_indexes.sql` (three indexes the site does
 
 `drizzle/user/0020_unused_indexes_and_tokens.sql` drops six indexes no query uses (its header has a query to check them first), empties the Battle.net token columns of `user_profiles` that the site no longer reads or writes, and stops with an error if the database's `lower()` does not lowercase accented letters as JavaScript does (the Gradient Grinder leaderboard depends on that). The site works before and after it.
 
+`drizzle/user/0021_raid_constraint_names.sql` changes nothing in the database: it only brings drizzle-kit's snapshot in line with the names the raid tables already have (its header says why). Apply it like the others so the migration history stays complete.
+
 `src/lib/db/__tests__/sql.integration.test.ts` runs the database modules' SQL against a real Postgres when `TEST_DATABASE_URL` is set: a server where the tests may create and drop a database, never production. It creates a database, applies every migration in `drizzle/user`, and drops it again. CI runs it against a throwaway Postgres 16.
 
 ```bash
@@ -173,7 +175,7 @@ while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
 
 Discord only delivers the DM to users who share a server with the bot and allow DMs from it.
 
-Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with the same secret posts last week's biggest gains and the top scores to every channel set up with `/guild-post set`, once per week per channel. A channel's post waits until every max-level member of its guild has been looked up since the reset, since that first lookup closes last week's score, or until 12 hours after the reset, whichever comes first. Call it every hour after each reset, after the guild refresh job below, and repeat while `"remaining": true` (10 channels per call; `&limit=` up to 20). A channel Discord refuses for good (the bot can't post there) is skipped for the week with its error in `discord_guild_posts.last_error`; after a rate limit or outage it gets one more try on the next scheduled call (`last_error` is `retry_http_<status>` meanwhile, and the response has `"retryLater": true`).
+Weekly guild post: `POST /api/discord/guild-weekly?region=<us|eu|kr|tw>` with the same secret posts last week's biggest gains and the top scores to every channel set up with `/guild-post set`, once per week per channel. A channel's post waits until every max-level member of its guild has been looked up since the reset, since that first lookup closes last week's score, or until 12 hours after the reset, whichever comes first. Call it every hour after each reset, after the guild refresh job below, and repeat while `"remaining": true` (10 channels per call; `&limit=` up to 20). A channel the bot can no longer post in (Discord answers 403 or 404: the bot was removed or lost its permissions, or the channel is gone) has its weekly post removed and counted in `"removed"`; it does not come back on its own, and a server admin has to run `/guild-post set` again. The same happens when the guild is no longer stored. Any other refusal skips the channel for the week, with its error in `discord_guild_posts.last_error`. After a rate limit or outage the channel gets one more try on the next scheduled call (`last_error` is `retry_http_<status>` meanwhile, and the response has `"retryLater": true`); a second failure skips it for the week.
 
 ## Player collection
 

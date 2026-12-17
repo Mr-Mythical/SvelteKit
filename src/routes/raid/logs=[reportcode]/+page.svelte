@@ -67,8 +67,11 @@
 	let averageDamageTimeline: { time_seconds: number; avg: number }[] = $state([]);
 	let similarLogs: BrowsedLog[] = $state([]);
 	let totalSimilarLogs = $state(0);
+	/** Set when the similar comps lookup failed, so it is not shown as "none found". */
+	let similarLogsError = $state('');
 	let currentSimilarPage = $state(1);
 	const similarLogsItemsPerPage = 5;
+	const SIMILAR_LOGS_FAILED = 'Similar kills could not be loaded. Try again in a moment.';
 
 	let reportTitle: string | undefined = $state();
 	let reportOwner: ReportOwner | undefined = $state();
@@ -458,6 +461,7 @@
 		averageDamageTimeline = [];
 		similarLogs = [];
 		totalSimilarLogs = 0;
+		similarLogsError = '';
 		loadingSimilarLogs = false;
 		averageRequestId += 1;
 		similarRequestId += 1;
@@ -491,6 +495,7 @@
 	async function fetchSimilarLogs(params: BrowseLogsParams) {
 		const requestId = ++similarRequestId;
 		loadingSimilarLogs = true;
+		similarLogsError = '';
 		currentSimilarPage = params.page ?? 1;
 		const cacheKey = buildBrowseLogsCacheKey(params);
 		try {
@@ -519,12 +524,14 @@
 			} else {
 				similarLogs = [];
 				totalSimilarLogs = 0;
+				similarLogsError = SIMILAR_LOGS_FAILED;
 			}
 		} catch (err) {
 			if (requestId !== similarRequestId) return;
 			logClientError('raid/logs', 'browse-logs fetch failed', err);
 			similarLogs = [];
 			totalSimilarLogs = 0;
+			similarLogsError = SIMILAR_LOGS_FAILED;
 		} finally {
 			if (requestId === similarRequestId) loadingSimilarLogs = false;
 		}
@@ -754,6 +761,8 @@
 								titleClass="text-xl font-semibold"
 								bare={true}
 								searched={true}
+								error={similarLogsError}
+								emptyText="No public kills with this healer comp yet."
 								onpageChange={handleSimilarLogsPageChange}
 								onanalyzeLog={(log) => analyzeLogFromBrowse(log)}
 							/>

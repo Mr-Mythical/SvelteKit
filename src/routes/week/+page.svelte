@@ -14,6 +14,7 @@
 	import { account, loadAccount } from '$lib/account/accountStore.svelte';
 	import { track } from '$lib/analytics/client';
 	import { longDate } from '$lib/ui/dates';
+	import { hideBrokenImages } from '$lib/actions/hideBrokenImages';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -101,18 +102,11 @@
 	<section class="section" aria-labelledby="affixes-heading">
 		<h2 class="section-title" id="affixes-heading">This week's affixes</h2>
 		{#if summary.affixes}
-			<ul class="affixes">
+			<ul class="affixes" use:hideBrokenImages>
 				{#each summary.affixes as affix (affix.id)}
 					<li class="affix">
 						{#if affix.iconUrl}
-							<img
-								class="affix-icon"
-								src={affix.iconUrl}
-								alt=""
-								width="40"
-								height="40"
-								onerror={(event) => ((event.currentTarget as HTMLImageElement).hidden = true)}
-							/>
+							<img class="affix-icon" src={affix.iconUrl} alt="" width="40" height="40" />
 						{/if}
 						<div class="affix-text">
 							{#if affix.wowheadUrl}

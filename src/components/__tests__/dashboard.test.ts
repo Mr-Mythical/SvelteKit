@@ -246,6 +246,18 @@ describe('Dashboard', () => {
 			expect(invalidate).toHaveBeenCalledTimes(3);
 		});
 
+		it('stops promising the new week once the reloads give up', async () => {
+			const { container } = render(Dashboard, { dashboard: dashboard() });
+			const notes = () => [...container.querySelectorAll('.tile-note')].map(text);
+			expect(notes()).toContain('The week has reset. Loading the new week…');
+			// Three reloads that bring nothing new (the load fails or the server
+			// still has the old week).
+			await vi.advanceTimersByTimeAsync(15_000 + 2 * 60_000);
+			expect(invalidate).toHaveBeenCalledTimes(3);
+			expect(notes()).toContain('The week has reset. Reload the page for the new week.');
+			expect(notes()).not.toContain('The week has reset. Loading the new week…');
+		});
+
 		it('stops once the new week has arrived', async () => {
 			const { rerender, container } = render(Dashboard, { dashboard: dashboard() });
 			await vi.advanceTimersByTimeAsync(15_000);

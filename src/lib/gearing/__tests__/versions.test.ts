@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
 	ITEM_DB_ARTIFACT_VERSION,
 	MODEL_ARTIFACT_VERSION,
 	SEASON_LOOT_ARTIFACT_VERSION,
+	SEASON_LOOT_PATH,
+	SEASON_LOOT_SEASON,
 	TIER_SETS_ARTIFACT_VERSION,
 	artifactUrl,
 	formatArtifactLabel,
@@ -11,6 +16,8 @@ import {
 	seasonLootFetchUrl,
 	tierSetsFetchUrl
 } from '../versions';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 describe('gearing artifact versioning', () => {
 	it('builds cache-busted model, item-db, and tier-sets URLs', () => {
@@ -40,5 +47,15 @@ describe('gearing artifact versioning', () => {
 				wowBuild: '12.1.0'
 			})
 		).toBe('model v6 · item-db v1 · midnight-s2 · build 12.1.0');
+	});
+
+	it('names the season the published loot file covers', () => {
+		// The page names the season from this before the file loads.
+		const file = JSON.parse(
+			readFileSync(join(here, '../../../../static', SEASON_LOOT_PATH), 'utf8')
+		) as {
+			season: string;
+		};
+		expect(SEASON_LOOT_SEASON).toBe(file.season);
 	});
 });

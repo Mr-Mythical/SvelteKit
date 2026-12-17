@@ -114,9 +114,11 @@ describe('the Gradient Grinder layout load', () => {
 describe('moving to the Gradient Grinder from another page', () => {
 	it('looks the session up once for the layout and the page together', async () => {
 		const parent = vi.fn(async () => ({ session: SESSION, scoreTiers: null }));
-		const auth = vi.fn(async () => SESSION);
-		// One request: SvelteKit hands every load the same locals.
-		const locals = { auth };
+		const lookup = vi.fn(async () => SESSION);
+		// One request: SvelteKit hands every load the same locals, whose auth()
+		// hooks.server.ts (shareSessionLookup) has made one shared lookup.
+		let pending: Promise<typeof SESSION> | undefined;
+		const locals = { auth: () => (pending ??= lookup()) };
 		const common = { parent, isDataRequest: true, locals, platform: undefined };
 		await Promise.all([
 			layoutLoad(common as unknown as LayoutEvent),
@@ -127,7 +129,7 @@ describe('moving to the Gradient Grinder from another page', () => {
 			} as unknown as PageEvent)
 		]);
 		expect(parent).not.toHaveBeenCalled();
-		expect(auth).toHaveBeenCalledTimes(1);
+		expect(lookup).toHaveBeenCalledTimes(1);
 		expect(accountScores.loadAccountScores).toHaveBeenCalledWith('u1');
 	});
 });

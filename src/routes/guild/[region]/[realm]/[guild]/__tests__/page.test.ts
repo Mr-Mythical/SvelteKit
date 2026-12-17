@@ -542,10 +542,10 @@ describe('the guild page, small gains and dates', () => {
 		expect(cells.at(-1)).toBe('—');
 	});
 
-	it('writes the reset day in British English and UTC, so it is the same on the server and in any browser', () => {
+	it('writes the reset day in British English and the region time zone, so it is the same on the server and in any browser', () => {
 		// The EU reset on Wednesday 04:00 UTC is still Tuesday in America. The
 		// test runner's time zone can't be changed from here, so the options are
-		// checked: every day the page writes is in UTC.
+		// checked: every day the page writes is in the region's fixed zone.
 		const dates = vi.spyOn(Date.prototype, 'toLocaleDateString');
 		render(Page, {
 			props: {
@@ -554,7 +554,7 @@ describe('the guild page, small gains and dates', () => {
 					view: {
 						...view,
 						leaderboard: [
-							{ ...entry('Jaina', 2900, 30), gainSince: new Date('2026-12-03T23:30:00Z') }
+							{ ...entry('Jaina', 2900, 30), gainSince: new Date('2026-12-03T20:30:00Z') }
 						]
 					}
 				} as never
@@ -566,8 +566,29 @@ describe('the guild page, small gains and dates', () => {
 		expect(weekdays.length).toBeGreaterThanOrEqual(2);
 		for (const [locale, options] of weekdays) {
 			expect(locale).toBe('en-GB');
-			expect(options?.timeZone).toBe('UTC');
+			expect(options?.timeZone).toBe('Europe/Paris');
 		}
+	});
+
+	it('writes a KR reset on the Thursday its players know, not the Wednesday it is in UTC', () => {
+		// KR resets at 23:00 UTC on Wednesday, 08:00 on Thursday in Seoul.
+		render(Page, {
+			props: {
+				data: {
+					...pageData([]),
+					key: { region: 'kr', realm: 'azshara', slug: 'pugs-anonymous' },
+					weekStart: new Date('2026-12-02T23:00:00Z'),
+					view: {
+						...view,
+						leaderboard: [
+							{ ...entry('Jaina', 2900, 30), gainSince: new Date('2026-12-03T23:30:00Z') }
+						]
+					}
+				} as never
+			}
+		});
+		expect(screen.getByText(/Since\s+the reset on\s+Thu 3 Dec/)).toBeInTheDocument();
+		expect(screen.getByText('since Fri')).toBeInTheDocument();
 	});
 });
 

@@ -556,10 +556,18 @@ describe('/team', () => {
 			'No saved team has the code `k7m2qp`'
 		);
 		teamsDb.getSavedTeam.mockResolvedValueOnce(saved);
+		runs.failing = new Set(['thrall', 'jaina']);
+		const outage = (await reply(handleCommand(command('team', { code: 'k7m2qp' })))).content;
+		expect(outage).toContain('Could not look up anyone on **Tuesday crew** right now');
+		expect(outage).toContain('Try again in a minute.');
+	});
+
+	it('does not ask to try again when no member can be found', async () => {
+		teamsDb.getSavedTeam.mockResolvedValueOnce(saved);
 		runs.fetchCharacterRuns.mockResolvedValue(null);
-		expect((await reply(handleCommand(command('team', { code: 'k7m2qp' })))).content).toContain(
-			'Could not look up anyone on **Tuesday crew**'
-		);
+		const content = (await reply(handleCommand(command('team', { code: 'k7m2qp' })))).content;
+		expect(content).toContain('None of the characters on **Tuesday crew** could be found.');
+		expect(content).not.toContain('Try again');
 	});
 });
 

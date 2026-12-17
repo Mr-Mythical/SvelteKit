@@ -12,7 +12,9 @@ import { logServerError } from '$lib/server/logger';
 /**
  * One page of character URLs, highest scores first. Reading and writing up to
  * URLS_PER_FILE rows is the costly part of a request, so the file is kept in
- * Cloudflare's cache. A 404 (thrown) and a 503 are not kept.
+ * Cloudflare's cache. A 404 (thrown) and a 503 are not kept. Page 1 is an
+ * empty urlset when no character has a score yet, since the index always
+ * lists it.
  */
 export const GET: RequestHandler = (event) =>
 	cachedSitemap(event, async () => {
@@ -24,7 +26,7 @@ export const GET: RequestHandler = (event) =>
 
 		try {
 			const rows = await sitemapCharacters(offset, Math.min(URLS_PER_FILE, limit - offset), limit);
-			if (rows.length === 0) error(404, 'Not Found');
+			if (rows.length === 0 && page > 1) error(404, 'Not Found');
 			return new Response(characterUrlsetXml(rows), { headers: XML_HEADERS });
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err) throw err;

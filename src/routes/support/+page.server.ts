@@ -52,10 +52,12 @@ export const actions: Actions = {
 			forgetSupporterBadges();
 			// Without a message the page would look the same as before the click.
 			if (check.kind === 'unauthorized') {
-				// Patreon revoked the site's access; retrying never fixes that.
+				// Patreon revoked the site's access; retrying never fixes that, so the
+				// page shows it as an error and offers no "Check again".
 				return {
 					rechecked: true,
 					isSupporter: false,
+					reconnect: true,
 					message:
 						'Patreon no longer lets this site read your pledge. Disconnect Patreon and connect it again.'
 				};

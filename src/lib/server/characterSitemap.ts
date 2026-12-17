@@ -20,8 +20,7 @@ const HARD_MAX = 500_000;
 
 /**
  * CHARACTER_SITEMAP_MAX, or 5,000. Set 0 to leave characters out: the index
- * then has no file to list, and as an empty sitemap index is not valid, its
- * route answers 404.
+ * route then answers 404 without asking the database.
  */
 export function sitemapCharacterLimit(): number {
 	const raw = env.CHARACTER_SITEMAP_MAX;
@@ -29,15 +28,21 @@ export function sitemapCharacterLimit(): number {
 	return Number.isFinite(value) ? Math.min(HARD_MAX, Math.max(0, Math.floor(value))) : DEFAULT_MAX;
 }
 
-/** How many sitemap files list this many characters. */
+/**
+ * How many sitemap files list this many characters: at least one, as a
+ * sitemap index needs one <sitemap>. With no character yet, file 1 is an
+ * empty urlset, so the index answers 200 and is kept in Cloudflare's cache
+ * instead of a 404 that would count the characters again on every fetch.
+ * The guild sitemap does the same.
+ */
 export function sitemapFileCount(characters: number): number {
-	return Math.ceil(Math.max(0, characters) / URLS_PER_FILE);
+	return Math.max(1, Math.ceil(Math.max(0, characters) / URLS_PER_FILE));
 }
 
 /**
  * The index of sitemap files `/sitemaps/<name>-1.xml` to `<name>-<files>.xml`
  * (characters unless named). The protocol needs at least one <sitemap> in an
- * index, so with no file the route answers 404 instead.
+ * index, so callers pass at least 1.
  */
 export function sitemapIndexXml(files: number, name = 'characters'): string {
 	const entries = Array.from(

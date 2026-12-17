@@ -208,7 +208,7 @@
 			{
 				"name": "overlay-popover",
 				"value": "0 10px 15px -3px rgba(10, 4, 0, 0.10), 0 4px 6px -4px rgba(10, 4, 0, 0.08)",
-				"purpose": "Bits-ui popover and dropdown-menu only. Overlays that genuinely lift off the page."
+				"purpose": "Bits-ui popover only (and a dropdown menu, if one is added back). Overlays that genuinely lift off the page."
 			},
 			{
 				"name": "overlay-dialog",

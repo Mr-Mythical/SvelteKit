@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dungeonCount, dungeons } from '$lib/types/dungeons';
-import { emptyDungeonRuns, fetchRuns, fetchWowSummary } from '../characterData';
+import { fetchRuns, fetchWowSummary } from '../characterData';
 
 const fetchMock = vi.fn();
 
@@ -75,13 +75,5 @@ describe('fetchWowSummary', () => {
 			kind: 'ok',
 			summary: { name: 'Testmage' }
 		});
-	});
-});
-
-describe('emptyDungeonRuns', () => {
-	it('starts from the season dungeons with one star, like a fresh calculator', () => {
-		const rows = emptyDungeonRuns();
-		expect(rows.map((r) => r.dungeon)).toEqual(dungeons.map((d) => d.value));
-		expect(rows.every((r) => r.num_keystone_upgrades === 1 && r.mythic_level === 0)).toBe(true);
 	});
 });

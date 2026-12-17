@@ -52,6 +52,10 @@ describe('POST /api/player-details', () => {
 
 	it('refuses a bad body and a body over the size cap before asking Warcraft Logs', async () => {
 		expect((await call({ code: '', fightID: 3 })).status).toBe(400);
+		expect((await call({ code: 'not a code!', fightID: 3 })).status).toBe(400);
+		expect((await call({ code: 'A'.repeat(33), fightID: 3 })).status).toBe(400);
+		expect((await call({ ...BODY, fightID: 1.5 })).status).toBe(400);
+		expect((await call({ ...BODY, fightID: -1 })).status).toBe(400);
 		expect((await call('not json')).status).toBe(400);
 		expect((await call({ ...BODY, pad: 'x'.repeat(40 * 1024) })).status).toBe(413);
 		expect(fetchMock).not.toHaveBeenCalled();

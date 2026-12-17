@@ -71,6 +71,33 @@ describe('AverageChart', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
+	it('shows 100% again after moving to another boss while zoomed in', async () => {
+		vi.mocked(fetch).mockImplementation((input) =>
+			String(input).includes('damage-average') ? okJson(averages) : okJson([])
+		);
+		const view = render(AverageChart, { props: { encounterId: 1 } });
+		await screen.findByRole('img');
+		const zoomed = { data: { labels: Array.from({ length: 10 }, (_, i) => i) } };
+		await vi.waitFor(() => {
+			const options = lastChart.options as {
+				plugins?: { zoom?: { zoom?: { onZoomComplete?: (ctx: unknown) => void } } };
+			};
+			const onZoomComplete = options.plugins?.zoom?.zoom?.onZoomComplete;
+			expect(onZoomComplete).toBeTypeOf('function');
+			// A quarter of the nine-second range in view: 225%.
+			onZoomComplete?.({ chart: { ...zoomed, scales: { x: { min: 0, max: 4 } } } });
+		});
+		const label = () => document.querySelector('.zoom-label')?.textContent;
+		const announced = () => document.querySelector('.zoom-controls [aria-live]')?.textContent;
+		await vi.waitFor(() => expect(label()).toBe('Zoom 225%'));
+		expect(announced()).toBe('Zoom 225%');
+
+		await view.rerender({ encounterId: 2 });
+		await screen.findByRole('img');
+		expect(label()).toBe('Zoom 100%');
+		expect(announced()).toBe('');
+	});
+
 	it('drops a late answer for a boss the visitor has left', async () => {
 		let resolveFirst!: (response: Response) => void;
 		vi.mocked(fetch).mockImplementation((input) => {

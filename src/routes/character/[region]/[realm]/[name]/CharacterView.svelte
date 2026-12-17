@@ -539,8 +539,9 @@
 									><ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor
 									></strong
 								>
-								{#if shownScore < viewer.goal.targetScore}
-									· {viewer.goal.targetScore - shownScore} to go
+								<!-- The raw score, as the saved goal, Discord and the dashboard use: 2999.6 has not reached 3000. -->
+								{#if score < viewer.goal.targetScore}
+									· {gapScore(viewer.goal.targetScore - score)} to go
 								{:else}
 									· reached
 								{/if}
@@ -872,14 +873,13 @@
 		</div>
 
 		{#if viewer.owner}
-			<!-- One planner per character: its inputs are saved per character. -->
-			{#key characterId}
-				<OwnerGearPlanner
-					{gameData}
-					character={armory as ArmoryCharacterResponse}
-					storageKey={characterId}
-				/>
-			{/key}
+			<!-- Its inputs are saved per character; +page.svelte rebuilds this
+			     whole view for each character, so the planner starts fresh too. -->
+			<OwnerGearPlanner
+				{gameData}
+				character={armory as ArmoryCharacterResponse}
+				storageKey={characterId}
+			/>
 		{/if}
 	</section>
 

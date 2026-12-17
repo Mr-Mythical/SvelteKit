@@ -2,7 +2,7 @@ import type { LayoutServerLoad } from './$types';
 import { gradientBar } from '$lib/calculations/gradient';
 import { loadGradientLeaderboard } from '$lib/server/gradientLeaderboard';
 import { getScoreTiersWithin } from '$lib/server/raiderioSeason';
-import { requestSession } from '$lib/server/requestSession';
+import { sessionUserId } from '$lib/server/hiddenCharacter';
 
 /** As long as the root layout waits for the score colours. */
 const SCORE_COLOURS_WAIT_MS = 400;
@@ -21,20 +21,21 @@ const SCORE_COLOURS_WAIT_MS = 400;
  * the root layout's data is kept in the browser and its load does not run
  * unless something asks for it, and `parent()` would ask: that is a session
  * lookup, a supporter lookup and the score colours, and the page would look
- * the session up a second time. So this load reads the session through
- * requestSession, which the page shares, and the colours itself.
+ * the session up a second time. So this load reads the session itself (every
+ * session call of a request is one lookup, see hooks.server.ts
+ * `shareSessionLookup`, so the page shares it) and the colours itself.
  */
 export const load: LayoutServerLoad = async ({ parent, platform, isDataRequest, locals }) => {
-	const [session, scoreTiers] = isDataRequest
+	const [viewerId, scoreTiers] = isDataRequest
 		? await Promise.all([
-				requestSession(locals),
+				sessionUserId(locals),
 				getScoreTiersWithin(SCORE_COLOURS_WAIT_MS, platform)
 			])
-		: await parent().then((data) => [data.session, data.scoreTiers] as const);
+		: await parent().then((data) => [data.session?.user?.id ?? null, data.scoreTiers] as const);
 	return {
 		leaderboard: await loadGradientLeaderboard({
 			bar: gradientBar(scoreTiers),
-			viewerId: session?.user?.id ?? null,
+			viewerId,
 			waitUntil: (promise) => platform?.ctx?.waitUntil(promise)
 		})
 	};

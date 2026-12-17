@@ -5,9 +5,8 @@ import { handleApiError, logServerWarn } from '$lib/server/logger';
 import { parseJsonBody, parseScoreGoalBody } from '$lib/server/requestBody';
 import { checkCharacter } from '$lib/server/characterRuns';
 import { characterKeyFrom } from '$lib/server/characterProfile';
-import { ownsCharacter } from '$lib/server/characterViewer';
-import { isCharacterHidden, type CharacterKey } from '$lib/db/characterSnapshots';
-import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
+import { hiddenFromVisitor } from '$lib/server/hiddenCharacter';
+import { visibleGoals } from '$lib/server/visibleGoals';
 import {
 	deleteScoreGoal,
 	getScoreGoalRows,
@@ -55,14 +54,12 @@ type ScoreLookup =
 const HIDDEN = "This character's owner has hidden their page.";
 
 /**
- * True when the character's page is hidden and the user does not own it.
- * Such a character is not there for anyone but its owner: a goal would show
- * its class and score on the calculator and in Discord. The roster is read
- * only for a hidden character.
+ * The user's goals as they may see them: a goal on a character whose owner
+ * hid its page since it was saved is left out, as on the calculator and in
+ * Discord.
  */
-async function hiddenFromUser(key: CharacterKey, userId: string): Promise<boolean> {
-	if (!(await isCharacterHidden(key))) return false;
-	return !ownsCharacter(await getStoredCharacters(userId), key);
+async function goalList(userId: string, now?: Date) {
+	return visibleGoals(userId, await listScoreGoals(userId, now));
 }
 
 /**
@@ -81,7 +78,8 @@ async function lookUpScore(
 ): Promise<ScoreLookup> {
 	const key = characterKeyFrom(region, realm, characterName);
 	if (!key) return { status: 'none' };
-	if (await hiddenFromUser(key, userId)) return { status: 'hidden' };
+	// A goal would show the character's class and score on the calculator and in Discord.
+	if (await hiddenFromVisitor(key, async () => userId)) return { status: 'hidden' };
 	const check = await checkCharacter(key, { now });
 	if (check.status === 'ok') return { status: 'ok', score: check.profile.score };
 	return { status: check.status === 'none' ? 'none' : 'error' };
@@ -90,7 +88,8 @@ async function lookUpScore(
 /**
  * GET /api/score-goals
  *
- * The signed-in user's goals. Up to MAX_REFRESHES_PER_READ stale scores,
+ * The signed-in user's goals, without those on another player's hidden
+ * character. Up to MAX_REFRESHES_PER_READ stale scores,
  * picked at random, are refreshed from Battle.net first, which is also what
  * records weekly progress. A failed refresh keeps the stored score rather
  * than failing the request.
@@ -121,7 +120,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 			})
 		);
 
-		return apiOk({ goals: await listScoreGoals(userId, now), maxGoals: MAX_GOALS_PER_USER });
+		return apiOk({ goals: await goalList(userId, now), maxGoals: MAX_GOALS_PER_USER });
 	} catch (error) {
 		return handleApiError('api/score-goals', error, 'Failed to load score goals');
 	}
@@ -175,7 +174,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			return apiError(`You can track up to ${MAX_GOALS_PER_USER} goals`, 409);
 		}
 
-		return apiOk({ goals: await listScoreGoals(userId), maxGoals: MAX_GOALS_PER_USER });
+		return apiOk({ goals: await goalList(userId), maxGoals: MAX_GOALS_PER_USER });
 	} catch (error) {
 		return handleApiError('api/score-goals', error, 'Failed to save score goal');
 	}

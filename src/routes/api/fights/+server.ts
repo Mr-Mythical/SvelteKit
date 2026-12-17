@@ -4,6 +4,7 @@ import { apiError, apiOk } from '$lib/server/apiResponses';
 import {
 	executeWclQuery,
 	isMissingReport,
+	isReportCode,
 	logWclError,
 	REPORT_NOT_FOUND,
 	WclQueryError,
@@ -44,9 +45,6 @@ interface FightsData {
 	reportData: { report: FightsAndReportInfoResponse | null } | null;
 }
 
-/** Warcraft Logs report codes are short and alphanumeric (16 characters today). */
-const REPORT_CODE = /^[A-Za-z0-9]{1,32}$/;
-
 /**
  * How long a report's fight list is kept in Cloudflare's cache. A report
  * that is still being live-logged gains fights, so this stays short; it is
@@ -57,7 +55,7 @@ const FIGHTS_CACHE_S = 60;
 function parseFightsBody(body: unknown): { code: string } | null {
 	if (!body || typeof body !== 'object') return null;
 	const code = (body as Record<string, unknown>).code;
-	return typeof code === 'string' && REPORT_CODE.test(code) ? { code } : null;
+	return isReportCode(code) ? { code } : null;
 }
 
 /** The cache key for a report: an address of this site, since the cache keys by URL. */

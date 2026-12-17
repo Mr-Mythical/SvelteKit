@@ -5,8 +5,10 @@ import {
 	gearingCharacterUrl,
 	searchNoUpgradeMessage,
 	seasonDisplayName,
+	seasonLootName,
 	type FarmEmptyState
 } from '../gearingPage';
+import { SEASON_LOOT_SEASON } from '../versions';
 
 describe('seasonDisplayName', () => {
 	it('turns the season slug into its name', () => {
@@ -20,6 +22,18 @@ describe('seasonDisplayName', () => {
 		expect(seasonDisplayName('')).toBeNull();
 		expect(seasonDisplayName('midnight')).toBeNull();
 		expect(seasonDisplayName('s2')).toBeNull();
+	});
+});
+
+describe('seasonLootName', () => {
+	it('names the season from the loot file once it loads', () => {
+		expect(seasonLootName('the-war-within-s3')).toBe('The War Within Season 3');
+	});
+
+	it('names the published season before the file loads, so the server HTML has it', () => {
+		expect(seasonLootName(undefined)).toBe(seasonDisplayName(SEASON_LOOT_SEASON));
+		expect(seasonLootName(null)).not.toBe("this season's");
+		expect(seasonLootName('odd-slug')).toBe(seasonDisplayName(SEASON_LOOT_SEASON));
 	});
 });
 

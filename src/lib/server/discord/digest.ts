@@ -4,15 +4,13 @@
  */
 import { planKeysForGoal, weekStartFor } from '$lib/calculations/goalPlan';
 import { WEEK_MS } from '$lib/calculations/titleCutoff';
-import { getStoredCharacters } from '$lib/data/myWow/userCharacters';
 import { getCharacterWeeks } from '$lib/db/characterSnapshots';
-import { hiddenAmong } from '$lib/db/publicProfiles';
 import { getGoalWeek, getScoreGoalRows, recordGoalScore } from '$lib/db/scoreGoals';
 import { checkCharacter, planTargetFor, runsFromProfile } from '$lib/server/characterRuns';
 import { characterKeyFrom } from '$lib/server/characterProfile';
-import { ownsCharacter } from '$lib/server/characterViewer';
 import { logServerWarn } from '$lib/server/logger';
 import { realmName } from '$lib/server/siteSearch';
+import { visibleGoals } from '$lib/server/visibleGoals';
 import type { GoalLine } from './format';
 
 /**
@@ -71,30 +69,6 @@ function byClosestToTarget(a: GoalRow, b: GoalRow): number {
 	if (reachedA !== reachedB) return reachedA ? 1 : -1;
 	if (reachedA) return 0;
 	return a.targetScore - a.currentScore - (b.targetScore - b.currentScore);
-}
-
-/**
- * The goals the user may see: a goal on a character whose owner hid its page
- * is left out unless the user owns that character, as a hidden page is never
- * shown to anyone else. Both checks fail closed (they throw), before any
- * lookup, so nothing of a hidden character is shown when they can't be made.
- */
-async function visibleGoals(userId: string, rows: GoalRow[]): Promise<GoalRow[]> {
-	const keyed = rows.map((row) => ({
-		row,
-		key: characterKeyFrom(row.region, row.realm, row.characterName)
-	}));
-	const keys = keyed.flatMap(({ key }) => (key ? [key] : []));
-	if (keys.length === 0) return rows;
-	const hidden = await hiddenAmong(keys);
-	const isHidden = (key: (typeof keyed)[number]['key']) =>
-		key !== null && hidden.has(`${key.region}:${key.realm}:${key.name}`);
-	if (!keyed.some(({ key }) => isHidden(key))) return rows;
-	// Only read the roster when a goal is on a hidden character.
-	const stored = await getStoredCharacters(userId);
-	return keyed
-		.filter(({ key }) => !isHidden(key) || ownsCharacter(stored, key!))
-		.map(({ row }) => row);
 }
 
 export async function buildGoalDigest(userId: string, options: DigestOptions): Promise<GoalDigest> {

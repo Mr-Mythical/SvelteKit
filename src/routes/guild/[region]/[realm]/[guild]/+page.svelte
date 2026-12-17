@@ -14,7 +14,7 @@
 	import { gradientShape, points } from '$lib/calculations/gradientView';
 	import type { GuildPlayer } from '$lib/calculations/guildPlayers';
 	import { classColorVar } from '$lib/ui/classColors';
-	import { longDate } from '$lib/ui/dates';
+	import { longDate, regionTimeZone } from '$lib/ui/dates';
 	import { currentScoreTiers } from '$lib/ui/scoreTiers.svelte';
 	import { track } from '$lib/analytics/client';
 	import { logClientError } from '$lib/clientLog';
@@ -117,16 +117,20 @@
 		return first > reset ? { date: first, firstVisit: true } : { date: reset, firstVisit: false };
 	});
 
-	// Dates as the rest of the site writes them (British, in UTC): the server
-	// and every browser write the same day, so the text does not change when
-	// the page hydrates, and a reset at 04:00 UTC is not shown as the day before.
+	// Dates in British order and in the guild's region time zone: the zone is
+	// fixed, so the server and every browser write the same day and the text
+	// does not change when the page hydrates. A region's own zone, not UTC,
+	// because KR and TW reset at 23:00 UTC on Wednesday, which is Thursday
+	// morning for their players.
+	const timeZone = $derived(regionTimeZone(data.key.region));
+
 	function dayLabel(date: Date): string {
-		return longDate(date);
+		return longDate(date, timeZone);
 	}
 
 	/** For a gain that counts from a later first check than the reset. */
 	function sinceLabel(date: Date): string {
-		const day = new Date(date).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+		const day = new Date(date).toLocaleDateString('en-GB', { weekday: 'short', timeZone });
 		return `since ${day}`;
 	}
 

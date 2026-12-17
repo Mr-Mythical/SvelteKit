@@ -76,9 +76,17 @@ describe('GET /sitemaps/characters-<page>.xml', () => {
 		expect(collection.sitemapCharacters).not.toHaveBeenCalled();
 	});
 
-	it('answers 404 for a file with no characters', async () => {
+	it('answers file 1 with an empty urlset when no character has a score yet', async () => {
+		// The index always lists file 1, so it must not be a 404.
 		collection.sitemapCharacters.mockResolvedValue([]);
-		await expect(get('1')).rejects.toMatchObject({ status: 404 });
+		const response = await get('1');
+		expect(response.status).toBe(200);
+		expect(await response.text()).not.toContain('<url>');
+	});
+
+	it('answers 404 for a later file with no characters', async () => {
+		collection.sitemapCharacters.mockResolvedValue([]);
+		await expect(get('2')).rejects.toMatchObject({ status: 404 });
 	});
 
 	it('answers 503 when the characters cannot be read', async () => {
@@ -108,7 +116,7 @@ describe('GET /sitemaps/characters-<page>.xml', () => {
 		collection.sitemapCharacters.mockRejectedValue(new Error('database down'));
 		expect((await get('1', platform)).status).toBe(503);
 		collection.sitemapCharacters.mockResolvedValue([]);
-		await expect(get('1', platform)).rejects.toMatchObject({ status: 404 });
+		await expect(get('2', platform)).rejects.toMatchObject({ status: 404 });
 		expect(put).not.toHaveBeenCalled();
 	});
 });

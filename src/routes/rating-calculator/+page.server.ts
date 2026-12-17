@@ -6,6 +6,7 @@ import { formSchema } from './schema.js';
 import { scoreLandingSeo } from '$lib/data/seoCopy';
 import { listScoreGoals, type ScoreGoal } from '$lib/db/scoreGoals';
 import { logServerError } from '$lib/server/logger';
+import { visibleGoals } from '$lib/server/visibleGoals';
 import { parseScoreParam } from '$lib/calculations/calculatorState';
 
 export const load: PageServerLoad = async (event) => {
@@ -32,7 +33,8 @@ export const load: PageServerLoad = async (event) => {
 	const { session } = await event.parent();
 	if (session?.user?.id) {
 		try {
-			goals = await listScoreGoals(session.user.id);
+			// A goal on another player's character hidden since is left out, as everywhere else.
+			goals = await visibleGoals(session.user.id, await listScoreGoals(session.user.id));
 		} catch (error) {
 			logServerError('rating-calculator', 'failed to load score goals', error);
 		}

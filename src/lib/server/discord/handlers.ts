@@ -456,6 +456,13 @@ function teamCommand(interaction: Interaction): CommandResult {
 				return parsed ? capitalize(parsed.name) : key;
 			};
 			if (members.length === 0) {
+				// Only a failed lookup is worth trying again; a team whose characters
+				// are all gone (or hidden) would get the same answer in a minute.
+				if (failed.length === 0) {
+					return {
+						content: `None of the characters on **${cleanText(team.name)}** could be found. They may have been renamed, moved or deleted.\n<${url}>`
+					};
+				}
 				return {
 					content: `Could not look up anyone on **${cleanText(team.name)}** right now. Try again in a minute.\n<${url}>`
 				};

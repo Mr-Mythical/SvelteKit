@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import {
 	characterPath,
 	currentRaidSummaries,
@@ -23,7 +23,6 @@ import {
 import { loadCharacterCommunity } from '$lib/server/characterCommunity';
 import {
 	getCharacterSnapshot,
-	isCharacterHidden,
 	setCharacterHidden,
 	type CharacterKey
 } from '$lib/db/characterSnapshots';
@@ -45,6 +44,9 @@ import { loadCharacterAccount } from '$lib/server/publicProfile';
 import { logServerError } from '$lib/server/logger';
 import { realmName } from '$lib/server/siteSearch';
 import { sitemapCharacterLimit } from '$lib/server/characterSitemap';
+// The one hidden-page rule the API routes use too: a hidden character is not
+// there for anyone but its owner, so actions on its page answer as the page does.
+import { hiddenFromVisitor, sessionUserId } from '$lib/server/hiddenCharacter';
 
 const NOT_FOUND =
 	'No character by that name on that realm. Check the spelling and the region, or the character may have been renamed or moved.';
@@ -91,11 +93,6 @@ async function crawlerOptions(
 	return (await sitemapListing(key)) === 'unlisted'
 		? { storedOnly: true }
 		: { freshForMs: CRAWLER_FRESH_FOR_MS };
-}
-
-async function sessionUserId(event: RequestEvent): Promise<string | null> {
-	const session = await (event.locals.auth?.() ?? event.locals.getSession?.());
-	return session?.user?.id ?? null;
 }
 
 export const load: PageServerLoad = async (event) => {
@@ -213,21 +210,6 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
-/**
- * True when the character's page is hidden and the signed-in visitor (if any)
- * does not own it. Such a character is not there for anyone but its owner, so
- * actions on its page answer as the page does.
- */
-async function hiddenFromVisitor(
-	key: CharacterKey,
-	visitor: () => Promise<string | null>
-): Promise<boolean> {
-	if (!(await isCharacterHidden(key))) return false;
-	// The session is read only for a hidden page.
-	const userId = await visitor();
-	return !userId || !ownsCharacter(await getStoredCharacters(userId), key);
-}
-
 /** Runs an action's database work; a failure is a toast on the page, not the error page. */
 async function saving<T>(action: string, work: () => Promise<T>) {
 	try {
@@ -242,7 +224,7 @@ export const actions: Actions = {
 	refresh: async (event) => {
 		const key = keyFor(event.params);
 		try {
-			if (await hiddenFromVisitor(key, () => sessionUserId(event))) {
+			if (await hiddenFromVisitor(key, () => sessionUserId(event.locals))) {
 				return fail(404, { message: HIDDEN });
 			}
 			const profile = await loadCharacterProfile(key, { refresh: true });
@@ -257,7 +239,7 @@ export const actions: Actions = {
 
 	setGoal: async (event) => {
 		const key = keyFor(event.params);
-		const userId = await sessionUserId(event);
+		const userId = await sessionUserId(event.locals);
 		if (!userId) return fail(401, { message: 'Sign in to track a goal.' });
 
 		const target = Number((await event.request.formData()).get('target'));
@@ -293,7 +275,7 @@ export const actions: Actions = {
 
 	removeGoal: async (event) => {
 		const key = keyFor(event.params);
-		const userId = await sessionUserId(event);
+		const userId = await sessionUserId(event.locals);
 		if (!userId) return fail(401, { message: 'Sign in first.' });
 		return saving('removeGoal', async () => {
 			const goal = (await getScoreGoalRows(userId)).find(
@@ -306,7 +288,7 @@ export const actions: Actions = {
 
 	setHidden: async (event) => {
 		const key = keyFor(event.params);
-		const userId = await sessionUserId(event);
+		const userId = await sessionUserId(event.locals);
 		if (!userId) return fail(401, { message: 'Sign in first.' });
 		const hidden = (await event.request.formData()).get('hidden') === '1';
 		return saving('setHidden', async () => {
@@ -320,7 +302,7 @@ export const actions: Actions = {
 	},
 
 	reminders: async (event) => {
-		const userId = await sessionUserId(event);
+		const userId = await sessionUserId(event.locals);
 		if (!userId) return fail(401, { message: 'Sign in first.' });
 		const enabled = (await event.request.formData()).get('enabled') === '1';
 		return saving('reminders', async () => {

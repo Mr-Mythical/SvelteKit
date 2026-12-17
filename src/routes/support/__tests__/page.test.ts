@@ -30,6 +30,24 @@ describe('/support page', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
+	it('shows revoked Patreon access as an error, without offering to check again', () => {
+		const message =
+			'Patreon no longer lets this site read your pledge. Disconnect Patreon and connect it again.';
+		renderSupport({ rechecked: true, isSupporter: false, reconnect: true, message });
+		const note = screen.getByText(message);
+		expect(note).toHaveAttribute('role', 'alert');
+		expect(note).toHaveClass('note--error');
+		expect(screen.queryByText(/Just pledged\? Check again/)).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Disconnect Patreon' })).toBeInTheDocument();
+	});
+
+	it('offers to check again when the recheck found no pledge', () => {
+		renderSupport({ rechecked: true, isSupporter: false, message: 'No pledge.' });
+		expect(screen.getByText(/Just pledged\? Check again/)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
+	});
+
 	it('shows a failed action as an error', () => {
 		const message = 'Could not reach Patreon. Try again shortly.';
 		renderSupport({ message });

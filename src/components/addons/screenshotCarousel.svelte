@@ -81,9 +81,10 @@
 	});
 
 	$effect(() => {
+		// One interval runs while autoplay is on. Moving by hand pauses the
+		// slides (userPaused) rather than restarting a timer, so the interval
+		// does not need to restart after each slide change.
 		if (!autoplay) return;
-		// Re-run when the slide changes so manual nav resets the timer.
-		void index;
 		const id = window.setInterval(() => {
 			direction = 1;
 			index = (index + 1) % count;

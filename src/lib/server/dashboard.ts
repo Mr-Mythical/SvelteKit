@@ -102,14 +102,18 @@ export async function loadDashboard(userId: string, now: Date = new Date()): Pro
 	]);
 
 	const goal = goalFor(goals, main);
-	const summary = character
+	// When Battle.net's Mythic+ lookup failed and nothing was stored, the score
+	// and runs are unknown, not zero. Treat that like a failed load so the
+	// dashboard points to the character page instead of showing a 0 score.
+	const usable = character && !character.data.mythicPlusUnavailable ? character : null;
+	const summary = usable
 		? summarizeMain({
 				region: main.region,
-				score: character.data.score,
-				runs: character.data.runs,
-				weekRuns: character.data.weekRuns ?? [],
-				hasMythicPlus: character.data.hasMythicPlus,
-				weekGain: character.week?.gain ?? null,
+				score: usable.data.score,
+				runs: usable.data.runs,
+				weekRuns: usable.data.weekRuns ?? [],
+				hasMythicPlus: usable.data.hasMythicPlus,
+				weekGain: usable.week?.gain ?? null,
 				goal,
 				cutoffs: title?.cutoffs ?? null,
 				trend: title?.trend ?? null,
@@ -119,7 +123,7 @@ export async function loadDashboard(userId: string, now: Date = new Date()): Pro
 
 	dashboard.main = {
 		...main,
-		score: character ? character.data.score : main.score,
+		score: usable ? usable.data.score : main.score,
 		summary,
 		stale: character?.stale ?? false
 	};

@@ -36,6 +36,8 @@ const snapshots = vi.hoisted(() => ({
 vi.mock('$lib/db/characterSnapshots', () => snapshots);
 const rosters = vi.hoisted(() => ({ getStoredCharacters: vi.fn() }));
 vi.mock('$lib/data/myWow/userCharacters', () => rosters);
+// The shared hidden-page rule asks for a client; the queries above are mocked.
+vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
 const goals = vi.hoisted(() => ({
 	deleteScoreGoal: vi.fn(),
 	getScoreGoalRows: vi.fn(),

@@ -53,10 +53,15 @@ describe('GET /sitemaps/characters.xml', () => {
 		expect(await files(response)).toBe(3);
 	});
 
-	it('answers 404 when no character has a score yet', async () => {
-		// An index with no file in it is not a valid sitemap.
+	it('lists file 1 and keeps the answer when no character has a score yet', async () => {
+		// An index with no file in it is not valid, and a 404 is not cached, so
+		// every crawler fetch would count the characters again.
 		collection.countSitemapCharacters.mockResolvedValue(0);
-		await expect(get()).rejects.toMatchObject({ status: 404 });
+		const { platform, put } = platformWith();
+		const response = await get(platform);
+		expect(response.status).toBe(200);
+		expect(await files(response)).toBe(1);
+		expect(put).toHaveBeenCalledWith(URL_, expect.any(Response));
 	});
 
 	it('answers 404 without asking the database when the sitemap is turned off', async () => {

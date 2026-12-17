@@ -177,6 +177,53 @@ describe('handleWclFightRequest', () => {
 		);
 	});
 
+	it('answers 502 when Warcraft Logs never answers', async () => {
+		vi.useFakeTimers();
+		try {
+			// A fetch that hangs until the timeout aborts it.
+			const hanging = vi.fn(
+				(_url: string, init?: RequestInit) =>
+					new Promise<Response>((_resolve, reject) => {
+						init?.signal?.addEventListener('abort', () =>
+							reject(new DOMException('The operation was aborted.', 'AbortError'))
+						);
+					})
+			);
+			vi.stubGlobal('fetch', hanging);
+			const pending = handleWclFightRequest(post(good), options);
+			await vi.advanceTimersByTimeAsync(10_000);
+			const response = await pending;
+			expect(response.status).toBe(502);
+			expect(await response.json()).toEqual({ error: 'Failed to fetch' });
+			expect(warn).toHaveBeenCalledWith(
+				'[api/cast-events] WCL request failed',
+				expect.objectContaining({ detail: expect.stringContaining('AbortError') })
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('answers 502 when the connection to Warcraft Logs fails', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				throw new TypeError('fetch failed');
+			})
+		);
+		const response = await handleWclFightRequest(post(good), options);
+		expect(response.status).toBe(502);
+	});
+
+	it('answers 502 when Warcraft Logs answers something that is not JSON', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('<html>Bad gateway</html>', { status: 200 }))
+		);
+		const response = await handleWclFightRequest(post(good), options);
+		expect(response.status).toBe(502);
+	});
+
 	it('answers 404 without logging for a private or missing report', async () => {
 		vi.stubGlobal(
 			'fetch',
