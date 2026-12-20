@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { replaceState } from '$app/navigation';
+	import { latestUrl, replaceUrl } from '$lib/ui/replaceUrl';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
 	import WowheadScripts from '../../components/wowheadScripts.svelte';
@@ -786,7 +786,9 @@
 			invalidateSeasonSearch();
 			liveMessage = `Loaded ${result.character.name}.`;
 			// A reload or a shared link brings back this character.
-			replaceState(gearingCharacterUrl(new URL(window.location.href), asked), {});
+			replaceUrl(gearingCharacterUrl(latestUrl(), asked)).catch((err) =>
+				logClientError('gearing', 'Failed to update URL', err)
+			);
 			await tick();
 		} catch (err) {
 			armoryError = err instanceof Error ? err.message : 'Armory load failed';
@@ -1409,9 +1411,9 @@
 																</h3>
 																<span class="farm-stats">
 																	<span class="farm-stat">
-																		<span class="farm-stat-label" aria-hidden="true"
-																			>Top boss EV</span
-																		>
+																		<span class="farm-stat-label" aria-hidden="true">
+																			Top boss EV
+																		</span>
 																		<span class="sr-only">Expected value of the best boss</span>
 																		<span
 																			class="result-delta"

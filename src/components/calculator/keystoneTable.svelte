@@ -45,7 +45,8 @@
 	import GoalPrompt, { type SaveGoal } from './goalPrompt.svelte';
 	import type { ScoreGoal } from '$lib/db/scoreGoals';
 	import ScoreColor from '../scoreColor.svelte';
-	import { replaceState, afterNavigate } from '$app/navigation';
+	import { afterNavigate } from '$app/navigation';
+	import { latestUrl, replaceUrl } from '$lib/ui/replaceUrl';
 	import { page } from '$app/state';
 	import { currentState } from '$lib/data/currentState';
 	import { onDestroy, onMount } from 'svelte';
@@ -134,16 +135,14 @@
 	onDestroy(flushSave);
 
 	function updateAndSaveUrl(currentUrl: URL, context: string) {
-		try {
-			replaceState(currentUrl.pathname + currentUrl.search, {});
+		replaceUrl(currentUrl).catch((err) =>
+			logClientError('keystoneTable', `Failed to update URL for ${context}`, err)
+		);
 
-			// An empty state is saved too, so clearing every row by hand is not
-			// undone by the next visit.
-			if (page.data.session?.user) {
-				scheduleSave(withoutTeamParams(currentUrl.search));
-			}
-		} catch (err) {
-			logClientError('keystoneTable', `Failed to update URL for ${context}`, err);
+		// An empty state is saved too, so clearing every row by hand is not
+		// undone by the next visit.
+		if (page.data.session?.user) {
+			scheduleSave(withoutTeamParams(currentUrl.search));
 		}
 	}
 
@@ -151,7 +150,7 @@
 		return `${char.characterName}-${char.region}-${char.realm}`;
 	}
 
-	function characterFromParams(params: URLSearchParams): CharacterRef | null {
+	function characterFromParams(params: Pick<URLSearchParams, 'get'>): CharacterRef | null {
 		const characterName = params.get('char');
 		const region = params.get('region');
 		const realm = params.get('realm');
@@ -251,7 +250,7 @@
 		if (isLoadingFromUrl || isResetting || typeof window === 'undefined') return;
 
 		try {
-			const currentUrl = new URL(window.location.href);
+			const currentUrl = latestUrl();
 			// Clear other parameters
 			currentUrl.searchParams.delete('runs');
 			currentUrl.searchParams.delete('score');
@@ -282,7 +281,7 @@
 		try {
 			const compactData = encodeRuns($dungeonData.runs);
 
-			const currentUrl = new URL(window.location.href);
+			const currentUrl = latestUrl();
 
 			// Clear other parameters when switching to runs mode (single parameter constraint)
 			currentUrl.searchParams.delete('char');
@@ -312,7 +311,7 @@
 		if (isLoadingFromUrl || isResetting || typeof window === 'undefined') return;
 
 		try {
-			const currentUrl = new URL(window.location.href);
+			const currentUrl = latestUrl();
 			// Clear character parameters when switching to score mode
 			currentUrl.searchParams.delete('char');
 			currentUrl.searchParams.delete('region');
@@ -364,7 +363,7 @@
 	}
 
 	function hasCalculatorParams(): boolean {
-		const params = new URLSearchParams(window.location.search);
+		const params = latestUrl().searchParams;
 		return ['char', 'region', 'realm', 'runs', 'score'].some((name) => params.has(name));
 	}
 
@@ -377,8 +376,8 @@
 				if (savedParams) {
 					isLoadingFromUrl = true;
 					try {
-						const search = withTeamParamsFrom(savedParams, window.location.search);
-						replaceState(`${window.location.pathname}?${search}`, {});
+						const search = withTeamParamsFrom(savedParams, latestUrl().search);
+						await replaceUrl(`${window.location.pathname}?${search}`);
 
 						const params = new URLSearchParams(savedParams);
 						const char = characterFromParams(params);
@@ -453,7 +452,7 @@
 
 	async function shareRuns() {
 		try {
-			await navigator.clipboard.writeText(window.location.href);
+			await navigator.clipboard.writeText(latestUrl().href);
 			track('share_link');
 			toast.success('Link copied.');
 		} catch (err) {
@@ -574,13 +573,15 @@
 		lastUrlScore = '';
 
 		if (typeof window !== 'undefined') {
-			const currentUrl = new URL(window.location.href);
+			const currentUrl = latestUrl();
 			currentUrl.searchParams.delete('runs');
 			currentUrl.searchParams.delete('char');
 			currentUrl.searchParams.delete('region');
 			currentUrl.searchParams.delete('realm');
 			currentUrl.searchParams.delete('score');
-			replaceState(currentUrl.pathname + currentUrl.search, {});
+			replaceUrl(currentUrl).catch((err) =>
+				logClientError('keystoneTable', 'Failed to update URL after reset', err)
+			);
 
 			// Persist a cleared state so saved-state restore doesn't resurrect
 			// previous runs/character after reset.
@@ -930,15 +931,19 @@
 					</div>
 					{#if characterLinks}
 						<nav class="character-links" aria-label="More for this character">
-							<a class="character-link" href={characterLinks.character} data-track-label="character"
-								>Character page</a
+							<a
+								class="character-link"
+								href={characterLinks.character}
+								data-track-label="character"
 							>
-							<a class="character-link" href={characterLinks.gearing} data-track-label="gearing"
-								>Gear to farm</a
-							>
-							<a class="character-link" href={characterLinks.team} data-track-label="team"
-								>Plan with my group</a
-							>
+								Character page
+							</a>
+							<a class="character-link" href={characterLinks.gearing} data-track-label="gearing">
+								Gear to farm
+							</a>
+							<a class="character-link" href={characterLinks.team} data-track-label="team">
+								Plan with my group
+							</a>
 						</nav>
 					{/if}
 					{#if onSaveGoal && $activeCharacter && importedScore !== null}

@@ -20,7 +20,7 @@ vi.mock('$lib/db/characterSnapshots', () => snapshots);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => db }));
 vi.mock('$lib/server/og/characterCard', () => card);
 vi.mock('$lib/server/raiderioSeason', () => season);
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('$lib/server/privateEnv', () => ({ env }));
 
 import { GET } from '../+server';
 import { readOnly } from '$lib/server/__tests__/readOnlyResponse';

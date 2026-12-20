@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { base } from '$app/paths';
 	import { Chart } from 'svelte-chartjs';
 	import annotationPlugin from 'chartjs-plugin-annotation';
 	import {
@@ -599,7 +598,7 @@
 					borderColor: abilityColors[event.abilityGameID] || 'rgba(0, 0, 0, 0.8)',
 					borderWidth: 2,
 					label: {
-						content: getAbilityIcon(`${base}/icons/${event.abilityGameID}.webp`),
+						content: getAbilityIcon(`/icons/${event.abilityGameID}.webp`),
 						display: true,
 						position: 'end',
 						yAdjust: healerOffsets.get(event.sourceID) ?? 20,
@@ -615,7 +614,7 @@
 			.map((event): AnnotationOptions => {
 				const xValue = toTimelineIndex(event.timestamp);
 				const group = bossAbilityGroupById.get(event.abilityGameID);
-				const iconUrl = group?.iconUrl || `${base}/icons/${event.abilityGameID}.webp`;
+				const iconUrl = group?.iconUrl || `/icons/${event.abilityGameID}.webp`;
 				return {
 					type: 'line',
 					xMin: xValue,
@@ -715,7 +714,7 @@
 						}}
 					/>
 					<img
-						src={abilityGroup.iconUrl || `${base}/icons/${abilityGroup.primaryId}.webp`}
+						src={abilityGroup.iconUrl || `/icons/${abilityGroup.primaryId}.webp`}
 						alt=""
 						width="26"
 						height="26"
@@ -745,23 +744,29 @@
 				onclick={() => chartZoom.zoomOut(chartInstance)}
 				disabled={zoomStatus !== 'ready'}
 				title="Zoom out"
-				aria-label="Zoom out">−</button
+				aria-label="Zoom out"
 			>
+				−
+			</button>
 			<span class="zoom-label">{zoomLabel}</span>
 			<button
 				class="zoom-btn"
 				onclick={() => chartZoom.zoomIn(chartInstance)}
 				disabled={zoomStatus !== 'ready'}
 				title="Zoom in"
-				aria-label="Zoom in">+</button
+				aria-label="Zoom in"
 			>
+				+
+			</button>
 			<button
 				class="zoom-btn zoom-reset"
 				onclick={() => chartZoom.resetZoom(chartInstance)}
 				disabled={zoomStatus !== 'ready'}
 				title="Reset zoom"
-				aria-label="Reset zoom">↺</button
+				aria-label="Reset zoom"
 			>
+				↺
+			</button>
 			<span class="sr-only" aria-live="polite">{zoomAnnouncement}</span>
 		</div>
 	{/if}

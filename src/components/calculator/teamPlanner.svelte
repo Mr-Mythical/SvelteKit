@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { replaceState } from '$app/navigation';
+	import { latestUrl, replaceUrl } from '$lib/ui/replaceUrl';
 	import { toast } from 'svelte-sonner';
 	import ArrowUp from '@lucide/svelte/icons/chevron-up';
 	import ArrowDown from '@lucide/svelte/icons/chevron-down';
@@ -125,18 +125,14 @@
 	function syncUrl() {
 		// A saved team's short link is its URL.
 		if (saved) return;
-		try {
-			const url = new URL(window.location.href);
-			url.searchParams.delete(MEMBER_PARAM);
-			url.searchParams.delete(LEVEL_PARAM);
-			for (const key of keys) url.searchParams.append(MEMBER_PARAM, key);
-			if (levelChosen && level !== null && keys.length > 0) {
-				url.searchParams.set(LEVEL_PARAM, String(level));
-			}
-			replaceState(url.pathname + url.search + url.hash, {});
-		} catch (error) {
-			logClientError('teamPlanner', 'Failed to update URL', error);
+		const url = latestUrl();
+		url.searchParams.delete(MEMBER_PARAM);
+		url.searchParams.delete(LEVEL_PARAM);
+		for (const key of keys) url.searchParams.append(MEMBER_PARAM, key);
+		if (levelChosen && level !== null && keys.length > 0) {
+			url.searchParams.set(LEVEL_PARAM, String(level));
 		}
+		replaceUrl(url).catch((error) => logClientError('teamPlanner', 'Failed to update URL', error));
 	}
 
 	/**
@@ -311,9 +307,9 @@
 							>
 								{capitalize(member.name)}
 							</a>
-							<span class="member-meta tabular"
-								><ScoreColor score={member.score}>{member.score.toFixed(0)}</ScoreColor></span
-							>
+							<span class="member-meta tabular">
+								<ScoreColor score={member.score}>{member.score.toFixed(0)}</ScoreColor>
+							</span>
 						{:else if missing.includes(key)}
 							<span class="member-name">{describeKey(key)}</span>
 							<span class="member-meta">not found</span>

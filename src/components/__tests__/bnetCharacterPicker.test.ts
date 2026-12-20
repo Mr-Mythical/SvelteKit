@@ -26,7 +26,7 @@ vi.mock('$lib/data/myWowCharacters', async (importOriginal) => ({
 	}
 }));
 vi.mock('svelte-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn(async () => {}) }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn(async () => {}) }));
 vi.mock('$lib/clientLog', () => ({ logClientError: vi.fn() }));
 
 import BnetCharacterPicker from '../gearing/bnetCharacterPicker.svelte';

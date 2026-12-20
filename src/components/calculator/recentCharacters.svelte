@@ -2,7 +2,7 @@
 	import { recentCharacters, type RecentCharacter } from '$lib/stores/recentCharacters';
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { Card } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
@@ -337,8 +337,9 @@
 							<span
 								class="text-muted-foreground text-xs font-normal"
 								title="The server could not be reached, so this is the copy saved in this browser."
-								>(offline copy)</span
 							>
+								(offline copy)
+							</span>
 						{/if}
 					</h3>
 				</header>
@@ -358,8 +359,8 @@
 										{char.characterName.charAt(0).toUpperCase() + char.characterName.slice(1)}
 									</span>
 									<span class="text-muted-foreground">
-										- {getRealmLabel(char.region, char.realm)}</span
-									>
+										- {getRealmLabel(char.region, char.realm)}
+									</span>
 								</div>
 							</Button>
 						</div>

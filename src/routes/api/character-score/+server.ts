@@ -71,9 +71,9 @@ export const GET: RequestHandler = async ({ url, request, locals, setHeaders }) 
 
 	// Kept for five minutes for a real answer: a score, Battle.net's 404 for a
 	// character that does not exist, or its 200 for one with no rating this
-	// season. Only the browser keeps it: the adapter's worker would store a
-	// public answer under its address and serve it to everyone, the hidden
-	// check skipped, even after the owner hides the page. A null score from
+	// season. Only the browser keeps it: a cache in front of the site could
+	// store a public answer under its address and serve it to everyone, the
+	// hidden check skipped, even after the owner hides the page. A null score from
 	// an outage, a 429 or a timeout is not kept, so the score shows as soon as
 	// Battle.net is back. The last attempt counts: a 200 whose body could not
 	// be read is logged after it with no status.

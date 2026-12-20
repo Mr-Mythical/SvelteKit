@@ -4,7 +4,7 @@ import { page } from '$app/state';
 import type { ScoreGoal } from '$lib/db/scoreGoals';
 
 const auth = vi.hoisted(() => ({ signIn: vi.fn() }));
-vi.mock('@auth/sveltekit/client', () => auth);
+vi.mock('$lib/auth/client', () => auth);
 vi.mock('svelte-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
 vi.mock('$lib/clientLog', () => ({ logClientError: vi.fn() }));

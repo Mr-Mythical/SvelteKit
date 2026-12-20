@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import { toast } from 'svelte-sonner';
 	import Target from '@lucide/svelte/icons/target';
 	import X from '@lucide/svelte/icons/x';
@@ -36,9 +36,7 @@
 	const MILESTONES = [1500, 2000, 2500, 3000, 3400];
 
 	type PlanState =
-		| { status: 'loading' }
-		| { status: 'ready'; plan: GoalPlan }
-		| { status: 'error' };
+		{ status: 'loading' } | { status: 'ready'; plan: GoalPlan } | { status: 'error' };
 
 	let plans = $state<Record<number, PlanState>>({});
 	let selectedKey = $state('');
@@ -316,15 +314,14 @@
 								</span>
 							</div>
 							<div class="goal-score tabular">
-								<span class="goal-current"
-									><ScoreColor score={goal.currentScore}>{goal.currentScore.toFixed(0)}</ScoreColor
-									></span
-								>
+								<span class="goal-current">
+									<ScoreColor score={goal.currentScore}>{goal.currentScore.toFixed(0)}</ScoreColor>
+								</span>
 								<span class="goal-arrow" aria-hidden="true">→</span>
 								<span class="sr-only">of target</span>
-								<span class="goal-target"
-									><ScoreColor score={goal.targetScore}>{goal.targetScore}</ScoreColor></span
-								>
+								<span class="goal-target">
+									<ScoreColor score={goal.targetScore}>{goal.targetScore}</ScoreColor>
+								</span>
 							</div>
 							<button
 								type="button"
@@ -369,24 +366,23 @@
 								<summary>Weekly history</summary>
 								<table class="history-table tabular">
 									<thead>
-										<tr
-											><th scope="col">Week of</th><th scope="col">Score</th><th scope="col"
-												>Gain</th
-											></tr
-										>
+										<tr>
+											<th scope="col">Week of</th><th scope="col">Score</th><th scope="col">
+												Gain
+											</th>
+										</tr>
 									</thead>
 									<tbody>
 										{#each goal.history as week (week.weekStart)}
 											<tr>
 												<td>{shortDate(week.weekStart)}</td>
-												<td
-													><ScoreColor score={week.startScore}
-														>{week.startScore.toFixed(0)}</ScoreColor
-													>
+												<td>
+													<ScoreColor score={week.startScore}>
+														{week.startScore.toFixed(0)}
+													</ScoreColor>
 													→
-													<ScoreColor score={week.endScore}>{week.endScore.toFixed(0)}</ScoreColor
-													></td
-												>
+													<ScoreColor score={week.endScore}>{week.endScore.toFixed(0)}</ScoreColor>
+												</td>
 												<td class:up={week.gain > 0}>
 													{week.gain > 0 ? `+${week.gain.toFixed(0)}` : '0'}
 												</td>
@@ -430,9 +426,9 @@
 		{#if goals.length > 0}
 			<p class="goals-note">
 				Get this plan by Discord message at every weekly reset: run <code>/link</code> in the
-				<a class="discord-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
-					>Mr. Mythical Discord</a
-				>.
+				<a class="discord-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+					Mr. Mythical Discord
+				</a>.
 			</p>
 		{/if}
 

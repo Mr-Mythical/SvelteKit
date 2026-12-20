@@ -1,15 +1,16 @@
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 
 /**
  * Keys for what a route keeps in Cloudflare's cache (`platform.caches.default`)
  * when the route must run before anyone gets the kept copy, as with the share
  * images of a page that can be hidden.
  *
- * The Cloudflare adapter's worker looks every incoming GET up in that same
- * cache, by its address, before any route runs. A kept copy under an address
- * anyone could type would be handed out without the route's checks. So the
- * key carries a signature made with the server's secret: it is a real address
- * on this site, but no visitor can work it out.
+ * That cache goes by address. Up to version 7 the Cloudflare adapter looked
+ * every incoming GET up in it before any route ran, so a copy kept under an
+ * address anyone could type was handed out without the route's checks. Version
+ * 8 does not, but the protection stays in case something in front of the site
+ * does: the key carries a signature made with the server's secret, so it is a
+ * real address on this site that no visitor can work out.
  */
 
 const encoder = new TextEncoder();

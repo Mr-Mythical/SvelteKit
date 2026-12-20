@@ -1,8 +1,9 @@
 import { sequence } from '@sveltejs/kit/hooks';
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import { handle as authHandle } from './auth';
-import type { Handle } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
 import type { Session } from '@auth/core/types';
+import { providePlatform } from '$lib/server/cloudflarePlatform';
 import { fillScriptNonces } from '$lib/server/scriptNonce';
 
 /** Battle.net OAuth authorize/token hosts (form POSTs + redirects). Wildcards alone are unreliable in form-action. */
@@ -20,8 +21,8 @@ const BATTLE_NET_FORM_ACTIONS = [
 
 /**
  * The fallback policy, for responses SvelteKit does not render: Auth.js's own
- * answers, endpoints, redirects. Pages get kit.csp's nonce policy from
- * svelte.config.js instead, which stops injected scripts; this one keeps the
+ * answers, endpoints, redirects. Pages get the csp option's nonce policy from
+ * kit.config.js instead, which stops injected scripts; this one keeps the
  * same directives without a nonce. script-src and frame-src allow any HTTPS
  * origin on purpose: AdSense loads its scripts and ad frames from many Google
  * hosts that change over time, and the raid and gearing pages load Wowhead's
@@ -136,9 +137,14 @@ function once(lookup: () => Promise<Session | null>): () => Promise<Session | nu
 	return () => (pending ??= lookup());
 }
 
-// Security first, so it also wraps the responses Auth.js answers itself
+const handlePlatform: Handle = ({ event, resolve }) => {
+	providePlatform(event);
+	return resolve(event);
+};
+
+// The platform first, because everything after it may read it. Then security, so it also wraps the responses Auth.js answers itself
 // (/auth/signin, /auth/callback, /auth/session...) without calling resolve.
-export const handle = sequence(handleSecurity, handleAuth);
+export const handle = sequence(handlePlatform, handleSecurity, handleAuth);
 
 // Exported for tests so the response-header contract can be exercised
 // without booting Auth.js. Production wiring uses `handle` above.

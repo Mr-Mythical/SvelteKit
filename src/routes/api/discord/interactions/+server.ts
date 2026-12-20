@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { json } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { apiError } from '$lib/server/apiResponses';
 import { logServerError } from '$lib/server/logger';
 import { recordUsageEvents } from '$lib/db/analytics';

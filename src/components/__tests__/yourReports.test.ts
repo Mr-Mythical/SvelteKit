@@ -15,13 +15,13 @@ vi.mock('$lib/stores/recentReports', () => ({
 		init: vi.fn(async () => {})
 	}
 }));
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn(async () => {}) }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn(async () => {}) }));
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
 vi.mock('$lib/clientLog', () => ({ logClientError: vi.fn() }));
 
 import YourReports from '../raid/yourReports.svelte';
 import { recentReports } from '$lib/stores/recentReports';
-import { signIn } from '@auth/sveltekit/client';
+import { signIn } from '$lib/auth/client';
 import { track } from '$lib/analytics/client';
 
 const pageMock = page as unknown as { data: Record<string, unknown> };

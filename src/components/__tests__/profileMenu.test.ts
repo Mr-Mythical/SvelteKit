@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { forgetAccount } from '$lib/account/accountStore.svelte';
 import ProfileMenu from '../layout/profileMenu.svelte';
 
-vi.mock('@auth/sveltekit/client', () => ({ signOut: vi.fn() }));
+vi.mock('$lib/auth/client', () => ({ signOut: vi.fn() }));
 
 const emptyAccount = {
 	characters: [],

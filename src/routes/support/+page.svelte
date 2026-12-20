@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
 	import { PAGE_SEO } from '$lib/data/seoCopy';
@@ -57,8 +57,10 @@
 
 	const submitting = () => {
 		busy = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		return async ({ update }: { update: (opts?: { navigate?: boolean }) => Promise<void> }) => {
+			// Stay put: coming back from Patreon the address has ?patreon=, which the
+			// form's does not, and SvelteKit would go there and jump to the top.
+			await update({ navigate: false });
 			busy = false;
 		};
 	};

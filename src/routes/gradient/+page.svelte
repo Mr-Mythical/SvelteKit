@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Link from '@lucide/svelte/icons/link';
@@ -263,9 +263,9 @@
 {#snippet uncopiedLink(which: 'own' | 'try')}
 	{#if uncopied?.which === which}
 		<p class="fine-print" role="status">
-			The browser would not copy it. The link: <a class="plain-link" href={uncopied.url}
-				>{uncopied.url}</a
-			>
+			The browser would not copy it. The link: <a class="plain-link" href={uncopied.url}>
+				{uncopied.url}
+			</a>
 		</p>
 	{/if}
 {/snippet}
@@ -276,8 +276,10 @@
 			{label}:
 			{#each characters as character, i (character.href)}{i ? ', ' : ''}<a
 					class="plain-link"
-					href={character.href}>{character.name}</a
-				>{/each}.
+					href={character.href}
+				>
+					{character.name}
+				</a>{/each}.
 		</p>
 	{/if}
 {/snippet}
@@ -299,9 +301,9 @@
 		{:else if account && account.characters.length === 0}
 			<p class="body">
 				There are no max-level characters on this account yet. They are read from Battle.net when
-				you sign in; <a class="inline-link" href="/profile#characters"
-					>refresh them on your profile</a
-				> if you just levelled one.
+				you sign in; <a class="inline-link" href="/profile#characters">
+					refresh them on your profile
+				</a> if you just levelled one.
 			</p>
 		{:else if account && bar}
 			{@const view = ownView ?? emptyView}
@@ -343,9 +345,12 @@
 						ones above light everything below them.
 						{#each scored.slice(lighting) as character, i (character.href)}{i ? ', ' : ''}<a
 								class="plain-link"
-								href={character.href}>{character.name}</a
-							>&nbsp;<ScoreColor score={character.score}>{whole(character.score ?? 0)}</ScoreColor
-							>{/each}.
+								href={character.href}
+							>
+								{character.name}
+							</a>&nbsp;<ScoreColor score={character.score}>
+								{whole(character.score ?? 0)}
+							</ScoreColor>{/each}.
 					</p>
 				{/if}
 			{/if}
@@ -379,10 +384,10 @@
 								<Link size={14} aria-hidden="true" /> Copy a link to share it
 							{/if}
 						</button>
-						<span class="fine-print inline"
-							>The link opens the page of your main, {share.name}, and its preview shows your
-							gradient.</span
-						>
+						<span class="fine-print inline">
+							The link opens the page of your main, {share.name}, and its preview shows your
+							gradient.
+						</span>
 					</p>
 					{@render uncopiedLink('own')}
 				{/if}
@@ -517,8 +522,9 @@
 										class="leader"
 										href={entry.href}
 										style={`--class-color: ${classColorVar(entry.className, 'currentColor')};`}
-										>{entry.name}</a
-									>{#if entry.you}<span class="you-tag">You</span>{/if}
+									>
+										{entry.name}
+									</a>{#if entry.you}<span class="you-tag">You</span>{/if}
 								</td>
 								<td>
 									<span class="grad-cell" title={`Gradient score ${points(entry.score)} of 100`}>
@@ -617,12 +623,12 @@
 						{#each steps as step, i (i)}
 							<tr>
 								<td>
-									<span class="chip"
-										><span
+									<span class="chip">
+										<span
 											class="swatch"
 											style:background-image={barGradient(bar, step.from, step.to)}
-										></span></span
-									><span class="sr-only">Stretch {i + 1} of {steps.length}</span>
+										></span>
+									</span><span class="sr-only">Stretch {i + 1} of {steps.length}</span>
 								</td>
 								<td class="range">{whole(step.fromScore)} to {whole(step.toScore)}</td>
 								<td class="num worth">{points(step.worth)}</td>
@@ -633,9 +639,9 @@
 			</div>
 		{/if}
 		<p class="fine-print">
-			Colours are <a class="plain-link" href="https://raider.io" rel="noopener" target="_blank"
-				>Raider.IO</a
-			>'s for the current season. They move up as the season goes on, so a gradient needs upkeep.
+			Colours are <a class="plain-link" href="https://raider.io" rel="noopener" target="_blank">
+				Raider.IO
+			</a>'s for the current season. They move up as the season goes on, so a gradient needs upkeep.
 			Scores are Battle.net's.
 		</p>
 	</section>

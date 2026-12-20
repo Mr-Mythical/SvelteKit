@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 	deleteExpiredSessions: vi.fn(),
 	logServerError: vi.fn()
 }));
-vi.mock('$env/dynamic/private', () => ({ env: { COLLECTOR_SECRET: 'test-secret' } }));
+vi.mock('$lib/server/privateEnv', () => ({ env: { COLLECTOR_SECRET: 'test-secret' } }));
 vi.mock('$lib/server/collector', () => ({
 	crawlLeaderboards: mocks.crawlLeaderboards,
 	refreshKnownScores: mocks.refreshKnownScores,

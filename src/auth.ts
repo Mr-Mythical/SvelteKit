@@ -1,5 +1,3 @@
-import type { SvelteKitAuthConfig } from '@auth/sveltekit';
-import { SvelteKitAuth } from '@auth/sveltekit';
 import BattleNet from '@auth/core/providers/battlenet';
 import { DrizzleAdapter } from '@auth/drizzle-adapter';
 import type { Account, Session } from '@auth/core/types';
@@ -8,11 +6,12 @@ import { getUserDb } from '$lib/db/userDb.js';
 import { users, accounts, sessions, verificationTokens } from '$lib/db/userSchema.js';
 import { touchUserProfile } from '$lib/server/profileTouch';
 import { refreshRosterFromBattleNet } from '$lib/data/myWowRoster';
+import { createAuthHandle, type SiteAuthConfig } from '$lib/server/authHandle';
 import { logServerError } from '$lib/server/logger';
 import { publicSession } from '$lib/auth/publicSession';
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import { getRequestEvent } from '$app/server';
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { and, eq } from 'drizzle-orm';
 import { recordUsageEvents } from '$lib/db/analytics';
 
@@ -143,8 +142,8 @@ function createAdapter() {
 }
 
 /** The Auth.js config, built per request. Exported for tests. */
-export function authConfig(): SvelteKitAuthConfig {
-	const authRequest: SvelteKitAuthConfig = {
+export function authConfig(): SiteAuthConfig {
+	const authRequest: SiteAuthConfig = {
 		adapter: createAdapter(),
 		providers: [
 			BattleNet({
@@ -225,4 +224,4 @@ export function authConfig(): SvelteKitAuthConfig {
 	return authRequest;
 }
 
-export const { handle } = SvelteKitAuth(async () => authConfig());
+export const handle = createAuthHandle(authConfig);

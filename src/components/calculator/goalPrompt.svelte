@@ -19,7 +19,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import { toast } from 'svelte-sonner';
 	import Target from '@lucide/svelte/icons/target';
 	import type { ScoreGoal } from '$lib/db/scoreGoals';

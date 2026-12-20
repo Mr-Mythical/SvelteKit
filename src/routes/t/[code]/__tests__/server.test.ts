@@ -4,7 +4,7 @@ const saved = vi.hoisted(() => ({ getSavedTeam: vi.fn() }));
 const members = vi.hoisted(() => ({ hiddenTeamKeys: vi.fn() }));
 const logger = vi.hoisted(() => ({ logServerError: vi.fn() }));
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('$lib/server/privateEnv', () => ({ env: {} }));
 vi.mock('$lib/db/savedTeams', () => saved);
 vi.mock('$lib/server/teamMembers', () => members);
 vi.mock('$lib/server/logger', () => logger);

@@ -2,11 +2,10 @@
  * What the XML sitemaps share: their headers, escaping, and serving them from
  * Cloudflare's cache.
  *
- * The Cloudflare adapter's worker already keeps a public GET answer in the
- * edge cache under its full address, query included, so a crawler that adds
- * `?x=1` (or any other query) would make the site run the sitemap's query and
- * build its XML again, the costly part of a 10 ms request. cachedSitemap
- * keeps one copy per path in `platform.caches.default`, whatever the query.
+ * Nothing in front of the site keeps these answers, and building a sitemap's
+ * XML is the costly part of a 10 ms request. cachedSitemap keeps one copy per
+ * path in `platform.caches.default`, whatever the query, so a crawler that
+ * adds `?x=1` does not make the site run the sitemap's query again.
  */
 import { keptResponse } from './edgeCache';
 

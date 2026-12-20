@@ -42,7 +42,7 @@ vi.mock('$lib/data/myWowCharacters', async (importOriginal) => ({
 }));
 vi.mock('svelte-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn(async () => {}) }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn(async () => {}) }));
 
 import RecentCharacters from '../calculator/recentCharacters.svelte';
 import { RosterRefreshError } from '$lib/data/myWowCharacters';

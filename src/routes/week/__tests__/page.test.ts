@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { signIn } from '@auth/sveltekit/client';
+import { signIn } from '$lib/auth/client';
 import { track } from '$lib/analytics/client';
 import { page } from '$app/state';
 import type { AccountSummary } from '$lib/account/types';
@@ -11,7 +11,7 @@ const store = vi.hoisted(() => ({
 	loadAccount: vi.fn(async () => undefined)
 }));
 
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn(async () => undefined) }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn(async () => undefined) }));
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
 vi.mock('$lib/account/accountStore.svelte', () => store);
 vi.mock('../../../components/week/resetCountdowns.svelte', async () => ({

@@ -169,7 +169,7 @@ Setup:
 Weekly message: `POST /api/discord/weekly?region=<us|eu|kr|tw>` with `Authorization: Bearer $DISCORD_CRON_SECRET` DMs each linked user with an unreached goal in that region, at most once per week. It only sends in the first 24 hours after the region's reset (US Tuesday 15:00 UTC, EU Wednesday 04:00 UTC, KR/TW Wednesday 23:00 UTC), so it can be called every hour; the [scheduled jobs](#scheduled-jobs) workflow does that. From another scheduler, call it after each reset and repeat while the response has `"remaining": true`, since each call handles a small batch: at most 10 users (`&limit=` up to 10), and it stops before about 40 subrequests, counting Battle.net retries. A user whose goals would not fit is left for the next call (`"remaining": true`). A user is marked before the DM is sent, so a call cut off part-way can't send it twice. A Discord rate limit or outage leaves the user due for a later call within the 24 hours; so does a user whose goals can't be read (a database error, or Battle.net failing for every goal), who gets no message, so that a later call sends real numbers. A Discord rate limit, or two such failures in a row, answers `"remaining": false` with `"retryLater": true`: wait for the next scheduled call. The response also has `"postponed"`, the number of users left due after a brief failure.
 
 ```bash
-while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
+while curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
 	"https://mrmythical.com/api/discord/weekly?region=eu" | grep -q '"remaining":true'; do sleep 2; done
 ```
 
@@ -191,12 +191,12 @@ Schedule two jobs per region (the [scheduled jobs](#scheduled-jobs) workflow run
 ```bash
 # Leaderboards: up to 2 dungeon leaderboards per call. A finished crawl restarts
 # after 12 hours or at the weekly reset, so running this every few hours is enough.
-while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+while curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/leaderboards?region=eu&boards=2" | grep -q '"remaining":true'; do sleep 2; done
 
 # Scores: Blizzard Mythic+ score for collected characters with none or one older than 3 days
 # (`limit` at most 12 per call).
-while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+while curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/scores?region=eu&limit=5" | grep -q '"status":"pending"'; do sleep 2; done
 ```
 
@@ -211,7 +211,7 @@ A guild page works on its own: the first visit fetches the roster and the visito
 
 ```bash
 # Every hour per region, so members are checked soon after each reset and every 4 hours.
-while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+while curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/guilds?region=eu" | grep -q '"remaining":true'; do sleep 2; done
 ```
 

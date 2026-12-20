@@ -4,14 +4,14 @@ const request = vi.hoisted(() => ({ current: null as { locals: object } | null }
 const opened = vi.hoisted(() => [] as Array<{ url: string; max: number }>);
 const options = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
-vi.mock('$app/environment', () => ({ building: false }));
+vi.mock('$app/env', () => ({ building: false }));
 vi.mock('$app/server', () => ({
 	getRequestEvent: () => {
 		if (!request.current) throw new Error('not in a request');
 		return request.current;
 	}
 }));
-vi.mock('$env/dynamic/private', () => ({ env: { DATABASE_USER_URL: 'postgres://db' } }));
+vi.mock('$lib/server/privateEnv', () => ({ env: { DATABASE_USER_URL: 'postgres://db' } }));
 vi.mock('postgres', () => ({
 	default: (url: string, given: { max: number }) => {
 		const client = { url, max: given.max };
@@ -72,5 +72,10 @@ describe('the client options', () => {
 	it('prepare no statements and skip the type lookup on connect', () => {
 		createDrizzlePostgres({ label: 'user' });
 		expect(options.at(-1)).toMatchObject({ prepare: false, fetch_types: false });
+	});
+
+	it('send one query at a time, since an older Supabase pooler never answers a second', () => {
+		createDrizzlePostgres({ label: 'user' });
+		expect(options.at(-1)).toMatchObject({ max_pipeline: 1 });
 	});
 });

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { signOut } from '@auth/sveltekit/client';
+import { signOut } from '$lib/auth/client';
 import { account } from '../accountStore.svelte';
 import { signOutAndForget } from '../signOut';
 import { recentCharacters } from '$lib/stores/recentCharacters';
 import { recentReports } from '$lib/stores/recentReports';
 
-vi.mock('@auth/sveltekit/client', () => ({ signOut: vi.fn() }));
+vi.mock('$lib/auth/client', () => ({ signOut: vi.fn() }));
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -19,7 +19,6 @@ describe('signOutAndForget', () => {
 		vi.spyOn(recentReports, 'clear').mockImplementation(() => order.push('reports'));
 		vi.mocked(signOut).mockImplementation(async () => {
 			order.push('signOut');
-			return { url: '/' };
 		});
 
 		await signOutAndForget({ redirectTo: '/' });

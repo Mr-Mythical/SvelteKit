@@ -19,7 +19,7 @@ vi.mock('$lib/db/userDb', () => ({ getUserDb: () => db }));
 vi.mock('$lib/server/publicProfile', () => accounts);
 vi.mock('$lib/server/raiderioSeason', () => season);
 vi.mock('$lib/db/playerCollection', () => known);
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('$lib/server/privateEnv', () => ({ env }));
 vi.mock('$lib/server/og/characterCard', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('$lib/server/og/characterCard')>();
 	card.canRenderName.mockImplementation(actual.canRenderName);

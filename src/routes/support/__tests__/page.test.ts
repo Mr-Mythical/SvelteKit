@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn(async () => undefined) }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn(async () => undefined) }));
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
 
 import Page from '../+page.svelte';

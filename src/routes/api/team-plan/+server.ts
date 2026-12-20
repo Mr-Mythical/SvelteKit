@@ -13,10 +13,10 @@ export type TeamPlanResponse = LoadedTeam;
 /** How long a full answer is kept, in Cloudflare's cache and in the browser. */
 const KEEP_S = 300;
 /**
- * What the visitor gets. 'private' matters: the Cloudflare adapter's worker
- * stores every GET answer without private, no-cache or no-store in the edge
- * cache under the request's address and answers later requests from there
- * before this route runs, so a character hidden since would still be shown.
+ * What the visitor gets. 'private' matters: a cache in front of the site may
+ * keep a public answer under the request's address and give it to later
+ * visitors before this route runs, so a character hidden since would still be
+ * shown. (The Cloudflare adapter did that itself up to version 7.)
  */
 const CLIENT_CACHE = `private, max-age=${KEEP_S}`;
 /** On the copy this route keeps itself: Cloudflare's cache refuses to store private responses. */
