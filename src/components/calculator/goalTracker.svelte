@@ -20,12 +20,17 @@
 	import ScoreColor from '../scoreColor.svelte';
 	import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
+	import type { GoalCharacter } from './goalPrompt.svelte';
+
 	interface Props {
-		/** Stored goals from the server load; scores are refreshed after mount. */
-		initialGoals: ScoreGoal[];
+		/**
+		 * Stored goals from the server load; scores are refreshed after mount.
+		 * Bound by the page, whose calculator shows the goal of its character.
+		 */
+		goals: ScoreGoal[];
 	}
 
-	let { initialGoals }: Props = $props();
+	let { goals = $bindable() }: Props = $props();
 
 	const MIN_LEVEL = MAX_CHARACTER_LEVEL;
 	const MILESTONES = [1500, 2000, 2500, 3000, 3400];
@@ -35,8 +40,6 @@
 		| { status: 'ready'; plan: GoalPlan }
 		| { status: 'error' };
 
-	// svelte-ignore state_referenced_locally
-	let goals = $state<ScoreGoal[]>(initialGoals);
 	let plans = $state<Record<number, PlanState>>({});
 	let selectedKey = $state('');
 	let targetInput = $state('');
@@ -188,36 +191,45 @@
 	async function saveGoal(e: SubmitEvent) {
 		e.preventDefault();
 		if (!selected || target === null || saving) return;
-		// The input is cleared below, which also clears `target`, so keep what was saved.
-		const savedTarget = target;
-		const savedName = capitalize(selected.characterName);
 		saving = true;
+		try {
+			if (await trackGoal(selected, target, 'tracker')) targetInput = '';
+		} finally {
+			saving = false;
+		}
+	}
+
+	/** Saves a goal and shows it in the list; true when it was saved. */
+	export async function trackGoal(
+		character: GoalCharacter,
+		savedTarget: number,
+		from: 'tracker' | 'after_import'
+	): Promise<boolean> {
 		try {
 			const response = await fetch('/api/score-goals', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					characterName: selected.characterName,
-					realm: selected.realm,
-					region: selected.region,
-					className: selected.className,
+					characterName: character.characterName,
+					realm: character.realm,
+					region: character.region,
+					className: character.className,
 					targetScore: savedTarget
 				})
 			});
 			const data = (await response.json()) as { goals?: ScoreGoal[]; error?: string };
 			if (!response.ok || !data.goals) {
 				toast.error(data.error ?? 'Failed to save goal.');
-				return;
+				return false;
 			}
 			applyGoals(data.goals);
-			track('goal_saved');
-			targetInput = '';
-			toast.success(`Tracking ${savedName} to ${savedTarget}.`);
+			track('goal_saved', from);
+			toast.success(`Tracking ${capitalize(character.characterName)} to ${savedTarget}.`);
+			return true;
 		} catch (error) {
 			logClientError('goalTracker', 'Failed to save score goal', error);
 			toast.error('Failed to save goal.');
-		} finally {
-			saving = false;
+			return false;
 		}
 	}
 

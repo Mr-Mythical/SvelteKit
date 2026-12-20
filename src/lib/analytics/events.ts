@@ -19,6 +19,7 @@ export const USAGE_EVENTS = [
 	'sign_up',
 	'character_import',
 	'share_link',
+	/** A score goal was saved on the calculator; label is `tracker` or `after_import`. */
 	'goal_saved',
 	'goal_removed',
 	/** Server-side: a Discord slash command ran; label is the command name. */
