@@ -22,8 +22,10 @@
 				data-wowhead={wowheadSpellDataAttr(token.id)}
 				data-tooltip-mode="cursor"
 				target="_blank"
-				rel="noopener noreferrer">{token.name}</a
+				rel="noopener noreferrer"
 			>
+				{token.name}
+			</a>
 		{/if}
 	{/each}
 </p>

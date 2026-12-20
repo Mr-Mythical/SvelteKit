@@ -360,9 +360,7 @@ type BlizzCharacterResponse = {
  * a timeout or a bad body), so what is stored for the region is kept.
  */
 type RegionResult =
-	| { status: 'ok'; characters: RosterCharacter[] }
-	| { status: 'none' }
-	| { status: 'failed' };
+	{ status: 'ok'; characters: RosterCharacter[] } | { status: 'none' } | { status: 'failed' };
 
 async function fetchRegion(
 	token: string,

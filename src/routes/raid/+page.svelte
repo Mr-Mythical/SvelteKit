@@ -176,9 +176,9 @@
 			<section class="reveal-block" use:reveal={{ delay: 0 }}>
 				<header class="section-head">
 					<h2 class="section-label">Your reports</h2>
-					<span class="section-hint"
-						>Recent logs you opened, plus reports from your characters and guild</span
-					>
+					<span class="section-hint">
+						Recent logs you opened, plus reports from your characters and guild
+					</span>
 				</header>
 				<div class="reveal-surface" use:reveal={{ delay: 40 }}>
 					<YourReports onSelectReport={handleReportSelection} />
@@ -188,9 +188,9 @@
 			<section class="reveal-block" use:reveal={{ delay: 0 }}>
 				<header class="section-head">
 					<h2 class="section-label">Browse public logs</h2>
-					<span class="section-hint"
-						>Filter public Warcraft Logs reports by boss, pull length, and healer comp</span
-					>
+					<span class="section-hint">
+						Filter public Warcraft Logs reports by boss, pull length, and healer comp
+					</span>
 				</header>
 				<div class="reveal-surface" use:reveal={{ delay: 40 }}>
 					<LogBrowserFilters onsearch={handleLogSearch} loading={browseLoading} />

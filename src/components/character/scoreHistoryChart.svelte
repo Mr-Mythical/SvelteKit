@@ -84,9 +84,9 @@
 		{/each}
 		{#if target !== null}
 			<line class="target" x1={PAD.left} x2={W - PAD.right} y1={y(target)} y2={y(target)} />
-			<text class="axis target-label" x={W - PAD.right} y={y(target) - 6} text-anchor="end"
-				>{target}</text
-			>
+			<text class="axis target-label" x={W - PAD.right} y={y(target) - 6} text-anchor="end">
+				{target}
+			</text>
 		{/if}
 		<path class="line" d={path} />
 		{#each points as point, i (point.weekStart)}
@@ -99,8 +99,9 @@
 					x={x(i)}
 					y={H - 8}
 					text-anchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}
-					>{label(point.weekStart)}</text
 				>
+					{label(point.weekStart)}
+				</text>
 			{/if}
 		{/each}
 	</svg>

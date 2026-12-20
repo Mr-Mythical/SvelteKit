@@ -148,8 +148,9 @@
 								class="main"
 								href={shown.main.href}
 								style={`--class-color: ${classColorVar(shown.main.className, 'currentColor')};`}
-								>{shown.main.name}</a
-							>{/if}
+							>
+								{shown.main.name}
+							</a>{/if}
 					{/if}
 				</span>
 			</p>
@@ -171,9 +172,9 @@
 				</p>
 				{#if uncopied}
 					<p class="own" role="status">
-						The browser would not copy it. The link: <a class="text-link" href={uncopied}
-							>{uncopied}</a
-						>
+						The browser would not copy it. The link: <a class="text-link" href={uncopied}>
+							{uncopied}
+						</a>
 					</p>
 				{/if}
 			{/if}
