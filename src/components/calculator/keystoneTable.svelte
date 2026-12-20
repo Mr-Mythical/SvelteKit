@@ -42,6 +42,8 @@
 	import type { BlizzardCharacterFull } from '$lib/types/blizzardFull';
 	import { recentCharacters } from '$lib/stores/recentCharacters';
 	import RecentCharacters from './recentCharacters.svelte';
+	import GoalPrompt, { type SaveGoal } from './goalPrompt.svelte';
+	import type { ScoreGoal } from '$lib/db/scoreGoals';
 	import ScoreColor from '../scoreColor.svelte';
 	import { replaceState, afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -49,7 +51,20 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
+	interface Props {
+		/** The signed-in player's goals. */
+		goals?: ScoreGoal[];
+		/** Saves a goal for the character on the table; without it none is offered. */
+		onSaveGoal?: SaveGoal;
+	}
+
+	let { goals = [], onSaveGoal }: Props = $props();
+
 	type CharacterRef = { characterName: string; region: string; realm: string };
+
+	const scoreOf = (runs: Run[]) => runs.reduce((sum, run) => sum + run.score, 0);
+	/** The character's own score: the table's total follows every edit and target. */
+	let importedScore = $state(importedRuns ? scoreOf(importedRuns) : null);
 
 	let scoreGoal: number | undefined = $state();
 	/** True when the typed target was above the highest score the planner can lay out. */
@@ -181,6 +196,7 @@
 		const loaded = runsResult.kind === 'ok' ? { runs: runsResult.runs } : new Dungeons();
 		dungeonData.set(loaded);
 		importedRuns = loaded.runs;
+		importedScore = scoreOf(loaded.runs);
 		if (runsResult.kind === 'ok') {
 			toast.success('Runs loaded.');
 		} else {
@@ -924,6 +940,15 @@
 								>Plan with my group</a
 							>
 						</nav>
+					{/if}
+					{#if onSaveGoal && $activeCharacter && importedScore !== null}
+						<GoalPrompt
+							character={{ ...$activeCharacter, className: $wowSummaryStore.character_class.name }}
+							score={importedScore}
+							target={scoreGoal}
+							{goals}
+							onSave={onSaveGoal}
+						/>
 					{/if}
 				{:else}
 					<RecentCharacters {loadCharacter} />
