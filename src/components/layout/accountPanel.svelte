@@ -120,17 +120,17 @@
 									aria-hidden="true"
 								></span>
 								<span class="row-main">
-									<span class="row-name" style:color={classColorVar(character.className)}
-										>{character.name}</span
-									>
-									<span class="row-detail"
-										>{character.realmName} · {character.region.toUpperCase()}</span
-									>
+									<span class="row-name" style:color={classColorVar(character.className)}>
+										{character.name}
+									</span>
+									<span class="row-detail">
+										{character.realmName} · {character.region.toUpperCase()}
+									</span>
 								</span>
 								{#if character.score}
-									<span class="row-score"
-										><ScoreColor score={character.score}>{score(character.score)}</ScoreColor></span
-									>
+									<span class="row-score">
+										<ScoreColor score={character.score}>{score(character.score)}</ScoreColor>
+									</span>
 								{:else}
 									<span class="row-level">Level {character.level}</span>
 								{/if}

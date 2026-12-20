@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { getUserDb } from '../../db/userDb';
 import { accounts } from '../../db/userSchema';
 import { dbOperation } from '../../db/_helpers';

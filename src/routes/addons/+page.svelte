@@ -45,22 +45,22 @@
 							<p class="accuracy-label">Addon compared to simulation</p>
 							<ul class="accuracy-metrics">
 								<li>
-									<span class="accuracy-value"
-										>{formatUpgradePicks(data.validation.upgrade_picks_pct)}</span
-									>
+									<span class="accuracy-value">
+										{formatUpgradePicks(data.validation.upgrade_picks_pct)}
+									</span>
 									<span class="accuracy-name">upgrade picks</span>
 								</li>
 								<li>
 									<!-- The shared formatters keep the addon page's precision. -->
-									<span class="accuracy-value"
-										>{formatGapError(data.validation.upgrade_size_error_pct)}</span
-									>
+									<span class="accuracy-value">
+										{formatGapError(data.validation.upgrade_size_error_pct)}
+									</span>
 									<span class="accuracy-name">gap error</span>
 								</li>
 								<li>
-									<span class="accuracy-value"
-										>{formatDpsReadError(data.validation.dps_read_error_pct)}</span
-									>
+									<span class="accuracy-value">
+										{formatDpsReadError(data.validation.dps_read_error_pct)}
+									</span>
 									<span class="accuracy-name">DPS read error</span>
 								</li>
 							</ul>

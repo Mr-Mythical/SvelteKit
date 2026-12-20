@@ -2,8 +2,7 @@
 const SPELL_MARKER = /\[\[(\d+):([^\]]+)\]\]/g;
 
 export type GuideTextToken =
-	| { type: 'text'; value: string }
-	| { type: 'spell'; id: number; name: string };
+	{ type: 'text'; value: string } | { type: 'spell'; id: number; name: string };
 
 export function spell(id: number, name: string): string {
 	return `[[${id}:${name}]]`;

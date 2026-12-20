@@ -59,9 +59,9 @@
 						{[c.specName, c.className].filter(Boolean).join(' ')}
 					</span>
 					<span class="detail">{c.realmName} ({c.region})</span>
-					<span class="score"
-						><ScoreColor score={c.score}>{c.score.toLocaleString('en')}</ScoreColor></span
-					>
+					<span class="score">
+						<ScoreColor score={c.score}>{c.score.toLocaleString('en')}</ScoreColor>
+					</span>
 				</li>
 			{/each}
 		</ol>

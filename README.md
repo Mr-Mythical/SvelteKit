@@ -6,7 +6,7 @@ Mythic+ rating calculator and raid log analyzer for World of Warcraft.
 
 - **Rating calculator** (`/rating-calculator`) — score targeting, keystone breakdowns, and a character import that loads the character's best runs this season from Battle.net (`/api/character-runs`).
 - **Raid analytics** (`/raid`) — boss-by-boss log browsing, top-player leaderboards, healer-comp filtering, death hotspots, damage/healing/cast charts.
-- **Score goals** — signed-in players save a target score per character; the calculator shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
+- **Score goals** — signed-in players save a target score per character; the calculator offers one for the character just imported, and shows progress since the last weekly reset and the keys to time next (`score_goals`, `score_goal_weeks`, `/api/score-goals`).
 - **Usage counters** — anonymous daily totals of page views, outbound clicks and key actions (`analytics_daily`, `/api/usage`, `$lib/analytics`). No visitor identifiers are stored. A link to another part of the site is counted when it carries `data-track-label="<destination>"` (`next_step`). A visit through a link copied in an addon (`?src=addon`, `?src=grinder`) is counted as an `arrival`, and the tag is then taken out of the address bar; a new source has to be added to `ARRIVAL_SOURCES`. Run `npm run usage:report [days]` to print them.
 - **Character pages** (`/character/<region>/<realm>/<name>`, lookup at `/character`) — score, the next keys to run, top farm picks (the gearing model, in the browser), missing enchants and gems, and weekly score history. Score and best runs come from Battle.net's Mythic+ season profile, which also records when each best run was timed and the spec it was timed as. The page's public data is stored in `character_snapshots` and served for two hours (`FRESH_FOR_MS`; crawlers follow the rules under Crawlers below) before the next Battle.net call; an older copy is shown at once while the page fetches a new one. The Refresh button works after 5 minutes. Weekly scores go to `character_score_weeks` (see [Weekly gains](#weekly-gains)). Also shows raid progress (one extra Battle.net call) and the tier set count. Signed-in visitors can set a score goal and toggle Discord reminders from the page; owners (character on their stored Battle.net roster) see their alts, crest and Great Vault plans (inputs stay in the browser), and can hide the page (`character_hidden`). Link previews use a generated share image (`/character/<region>/<realm>/<name>/card.png`, 1200×630 PNG) drawn in plain JS with no WebAssembly and no font parsing at runtime: glyph outlines for Roboto and League Spartan are prepared ahead of time in `src/lib/server/og/fonts/` (regenerate with `npm run card:fonts`). It is drawn from the stored copy only, so preview bots never trigger Battle.net calls; names with characters outside Latin, Cyrillic and Greek fall back to the site logo. The ranks under the score (region, spec and realm) and this week's keys for the Great Vault come from one Raider.IO request, since Battle.net has no ranks and lists only the best run per dungeon; the ranks link to the character's Raider.IO page. The spec rank is for the spec most of the score was timed as. A character whose player signed in also carries one line with the gradient of that player's whole account and its main character (see Public profiles below). Requires migrations `0009` and `0010`; "Played with" needs the player collection below (`0011`).
 - **Signed-in home page** (`/`) — the main character's week: score and the gain since the reset, keys this week and Great Vault slots with the reset countdown, the next three keys toward the character's goal (else the next Keystone achievement or the title cutoff, whichever is nearer), the distance to the season title, and the best key for the saved team the main is in (else the latest team). The main is picked in a switcher and stored in `user_profiles.preferences.mainCharacter` (`/api/account/main`); without one it is the highest score on the account. Loaded by `$lib/server/dashboard` and streamed, so the page never waits on Battle.net.
@@ -169,7 +169,7 @@ Setup:
 Weekly message: `POST /api/discord/weekly?region=<us|eu|kr|tw>` with `Authorization: Bearer $DISCORD_CRON_SECRET` DMs each linked user with an unreached goal in that region, at most once per week. It only sends in the first 24 hours after the region's reset (US Tuesday 15:00 UTC, EU Wednesday 04:00 UTC, KR/TW Wednesday 23:00 UTC), so it can be called every hour; the [scheduled jobs](#scheduled-jobs) workflow does that. From another scheduler, call it after each reset and repeat while the response has `"remaining": true`, since each call handles a small batch: at most 10 users (`&limit=` up to 10), and it stops before about 40 subrequests, counting Battle.net retries. A user whose goals would not fit is left for the next call (`"remaining": true`). A user is marked before the DM is sent, so a call cut off part-way can't send it twice. A Discord rate limit or outage leaves the user due for a later call within the 24 hours; so does a user whose goals can't be read (a database error, or Battle.net failing for every goal), who gets no message, so that a later call sends real numbers. A Discord rate limit, or two such failures in a row, answers `"remaining": false` with `"retryLater": true`: wait for the next scheduled call. The response also has `"postponed"`, the number of users left due after a brief failure.
 
 ```bash
-while curl -fsS -X POST -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
+while curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $DISCORD_CRON_SECRET" \
 	"https://mrmythical.com/api/discord/weekly?region=eu" | grep -q '"remaining":true'; do sleep 2; done
 ```
 
@@ -191,12 +191,12 @@ Schedule two jobs per region (the [scheduled jobs](#scheduled-jobs) workflow run
 ```bash
 # Leaderboards: up to 2 dungeon leaderboards per call. A finished crawl restarts
 # after 12 hours or at the weekly reset, so running this every few hours is enough.
-while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+while curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/leaderboards?region=eu&boards=2" | grep -q '"remaining":true'; do sleep 2; done
 
 # Scores: Blizzard Mythic+ score for collected characters with none or one older than 3 days
 # (`limit` at most 12 per call).
-while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+while curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/scores?region=eu&limit=5" | grep -q '"status":"pending"'; do sleep 2; done
 ```
 
@@ -211,7 +211,7 @@ A guild page works on its own: the first visit fetches the roster and the visito
 
 ```bash
 # Every hour per region, so members are checked soon after each reset and every 4 hours.
-while curl -fsS -X POST -H "Authorization: Bearer $COLLECTOR_SECRET" \
+while curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $COLLECTOR_SECRET" \
 	"https://mrmythical.com/api/collect/guilds?region=eu" | grep -q '"remaining":true'; do sleep 2; done
 ```
 

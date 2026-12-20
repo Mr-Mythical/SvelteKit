@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const env = vi.hoisted(() => ({}) as Record<string, string | undefined>);
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('$lib/server/privateEnv', () => ({ env }));
 
 import {
 	characterUrlsetXml,

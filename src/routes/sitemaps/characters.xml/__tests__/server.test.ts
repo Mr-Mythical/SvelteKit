@@ -4,7 +4,7 @@ const env = vi.hoisted(() => ({}) as Record<string, string | undefined>);
 const collection = vi.hoisted(() => ({ countSitemapCharacters: vi.fn() }));
 const logger = vi.hoisted(() => ({ logServerError: vi.fn() }));
 
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('$lib/server/privateEnv', () => ({ env }));
 vi.mock('$lib/db/playerCollection', () => collection);
 vi.mock('$lib/server/logger', () => logger);
 

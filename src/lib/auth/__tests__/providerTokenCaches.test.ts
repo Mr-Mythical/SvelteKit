@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 const envMock: Record<string, string | undefined> = {};
 
-vi.mock('$env/dynamic/private', () => ({
+vi.mock('$lib/server/privateEnv', () => ({
 	get env() {
 		return envMock;
 	}

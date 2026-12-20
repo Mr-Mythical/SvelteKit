@@ -84,17 +84,17 @@
 		<h2 class="mt-8 mb-4 text-2xl font-bold">In-game addons</h2>
 		<p class="mb-4">
 			There is also an addon suite for World of Warcraft. Start with
-			<a class="text-link font-semibold" href={resolve('/addons/[id]', { id: FLAGSHIP_ADDON.id })}
-				>{FLAGSHIP_ADDON.name}</a
-			>, then pick up the others if you need them, or browse the full
+			<a class="text-link font-semibold" href={resolve('/addons/[id]', { id: FLAGSHIP_ADDON.id })}>
+				{FLAGSHIP_ADDON.name}
+			</a>, then pick up the others if you need them, or browse the full
 			<a class="text-link font-semibold" href={resolve('/addons')}>addons page</a>:
 		</p>
 		<ul class="mb-6 ml-6 list-disc space-y-2">
 			{#each ADDONS as addon (addon.id)}
 				<li>
-					<a class="text-link font-semibold" href={resolve('/addons/[id]', { id: addon.id })}
-						>{addon.name}</a
-					>:
+					<a class="text-link font-semibold" href={resolve('/addons/[id]', { id: addon.id })}>
+						{addon.name}
+					</a>:
 					{addon.tagline}
 					<!-- Each store link that exists; GitHub when the addon is not on a store yet. -->
 					{#if addon.links.curseforge}
@@ -102,8 +102,10 @@
 							class="text-link font-semibold"
 							href={addon.links.curseforge}
 							target="_blank"
-							rel="noopener noreferrer">CurseForge</a
+							rel="noopener noreferrer"
 						>
+							CurseForge
+						</a>
 					{/if}
 					{#if addon.links.curseforge && addon.links.wago}
 						·
@@ -113,8 +115,10 @@
 							class="text-link font-semibold"
 							href={addon.links.wago}
 							target="_blank"
-							rel="noopener noreferrer">Wago</a
+							rel="noopener noreferrer"
 						>
+							Wago
+						</a>
 					{/if}
 					{#if !addon.links.curseforge && !addon.links.wago}
 						{#if addon.links.github}
@@ -122,8 +126,10 @@
 								class="text-link font-semibold"
 								href={addon.links.github}
 								target="_blank"
-								rel="noopener noreferrer">GitHub</a
+								rel="noopener noreferrer"
 							>
+								GitHub
+							</a>
 						{:else}
 							(coming soon)
 						{/if}
@@ -159,15 +165,19 @@
 				class="text-link font-semibold"
 				href={DISCORD_URL}
 				target="_blank"
-				rel="noopener noreferrer">Discord</a
+				rel="noopener noreferrer"
 			>
+				Discord
+			</a>
 			for feedback, bug reports, and addon talk, or contribute on
 			<a
 				class="text-link font-semibold"
 				href="https://github.com/Mr-Mythical/SvelteKit"
 				target="_blank"
-				rel="noopener noreferrer">GitHub</a
-			>. Code, issues, and suggestions are welcome.
+				rel="noopener noreferrer"
+			>
+				GitHub
+			</a>. Code, issues, and suggestions are welcome.
 		</p>
 
 		<h2 class="mt-8 mb-4 text-2xl font-bold">Support</h2>
@@ -178,8 +188,10 @@
 				class="text-link font-semibold"
 				href={PATREON_URL}
 				target="_blank"
-				rel="noopener noreferrer">Patreon</a
-			>.
+				rel="noopener noreferrer"
+			>
+				Patreon
+			</a>.
 		</p>
 
 		<h2 class="mt-8 mb-4 text-2xl font-bold">Privacy</h2>
@@ -202,12 +214,14 @@
 				class="text-link font-semibold"
 				href={DISCORD_URL}
 				target="_blank"
-				rel="noopener noreferrer">Discord</a
+				rel="noopener noreferrer"
 			>
+				Discord
+			</a>
 			or email
-			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com"
-				>mythical@mrmythical.com</a
-			>.
+			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com">
+				mythical@mrmythical.com
+			</a>.
 		</p>
 	</article>
 </main>

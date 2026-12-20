@@ -13,6 +13,7 @@ coverage/
 
 # Test outputs
 test-results/
+.vitest/
 playwright-report/
 
 # Static assets (hand-edited text files and large generated JSON); not formatted by Prettier

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import { toast } from 'svelte-sonner';
 	import Target from '@lucide/svelte/icons/target';
 	import X from '@lucide/svelte/icons/x';
@@ -20,23 +20,24 @@
 	import ScoreColor from '../scoreColor.svelte';
 	import { MAX_CHARACTER_LEVEL } from '$lib/data/season';
 
+	import type { GoalCharacter } from './goalPrompt.svelte';
+
 	interface Props {
-		/** Stored goals from the server load; scores are refreshed after mount. */
-		initialGoals: ScoreGoal[];
+		/**
+		 * Stored goals from the server load; scores are refreshed after mount.
+		 * Bound by the page, whose calculator shows the goal of its character.
+		 */
+		goals: ScoreGoal[];
 	}
 
-	let { initialGoals }: Props = $props();
+	let { goals = $bindable() }: Props = $props();
 
 	const MIN_LEVEL = MAX_CHARACTER_LEVEL;
 	const MILESTONES = [1500, 2000, 2500, 3000, 3400];
 
 	type PlanState =
-		| { status: 'loading' }
-		| { status: 'ready'; plan: GoalPlan }
-		| { status: 'error' };
+		{ status: 'loading' } | { status: 'ready'; plan: GoalPlan } | { status: 'error' };
 
-	// svelte-ignore state_referenced_locally
-	let goals = $state<ScoreGoal[]>(initialGoals);
 	let plans = $state<Record<number, PlanState>>({});
 	let selectedKey = $state('');
 	let targetInput = $state('');
@@ -188,36 +189,45 @@
 	async function saveGoal(e: SubmitEvent) {
 		e.preventDefault();
 		if (!selected || target === null || saving) return;
-		// The input is cleared below, which also clears `target`, so keep what was saved.
-		const savedTarget = target;
-		const savedName = capitalize(selected.characterName);
 		saving = true;
+		try {
+			if (await trackGoal(selected, target, 'tracker')) targetInput = '';
+		} finally {
+			saving = false;
+		}
+	}
+
+	/** Saves a goal and shows it in the list; true when it was saved. */
+	export async function trackGoal(
+		character: GoalCharacter,
+		savedTarget: number,
+		from: 'tracker' | 'after_import'
+	): Promise<boolean> {
 		try {
 			const response = await fetch('/api/score-goals', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					characterName: selected.characterName,
-					realm: selected.realm,
-					region: selected.region,
-					className: selected.className,
+					characterName: character.characterName,
+					realm: character.realm,
+					region: character.region,
+					className: character.className,
 					targetScore: savedTarget
 				})
 			});
 			const data = (await response.json()) as { goals?: ScoreGoal[]; error?: string };
 			if (!response.ok || !data.goals) {
 				toast.error(data.error ?? 'Failed to save goal.');
-				return;
+				return false;
 			}
 			applyGoals(data.goals);
-			track('goal_saved');
-			targetInput = '';
-			toast.success(`Tracking ${savedName} to ${savedTarget}.`);
+			track('goal_saved', from);
+			toast.success(`Tracking ${capitalize(character.characterName)} to ${savedTarget}.`);
+			return true;
 		} catch (error) {
 			logClientError('goalTracker', 'Failed to save score goal', error);
 			toast.error('Failed to save goal.');
-		} finally {
-			saving = false;
+			return false;
 		}
 	}
 
@@ -304,15 +314,14 @@
 								</span>
 							</div>
 							<div class="goal-score tabular">
-								<span class="goal-current"
-									><ScoreColor score={goal.currentScore}>{goal.currentScore.toFixed(0)}</ScoreColor
-									></span
-								>
+								<span class="goal-current">
+									<ScoreColor score={goal.currentScore}>{goal.currentScore.toFixed(0)}</ScoreColor>
+								</span>
 								<span class="goal-arrow" aria-hidden="true">→</span>
 								<span class="sr-only">of target</span>
-								<span class="goal-target"
-									><ScoreColor score={goal.targetScore}>{goal.targetScore}</ScoreColor></span
-								>
+								<span class="goal-target">
+									<ScoreColor score={goal.targetScore}>{goal.targetScore}</ScoreColor>
+								</span>
 							</div>
 							<button
 								type="button"
@@ -357,24 +366,23 @@
 								<summary>Weekly history</summary>
 								<table class="history-table tabular">
 									<thead>
-										<tr
-											><th scope="col">Week of</th><th scope="col">Score</th><th scope="col"
-												>Gain</th
-											></tr
-										>
+										<tr>
+											<th scope="col">Week of</th><th scope="col">Score</th><th scope="col">
+												Gain
+											</th>
+										</tr>
 									</thead>
 									<tbody>
 										{#each goal.history as week (week.weekStart)}
 											<tr>
 												<td>{shortDate(week.weekStart)}</td>
-												<td
-													><ScoreColor score={week.startScore}
-														>{week.startScore.toFixed(0)}</ScoreColor
-													>
+												<td>
+													<ScoreColor score={week.startScore}>
+														{week.startScore.toFixed(0)}
+													</ScoreColor>
 													→
-													<ScoreColor score={week.endScore}>{week.endScore.toFixed(0)}</ScoreColor
-													></td
-												>
+													<ScoreColor score={week.endScore}>{week.endScore.toFixed(0)}</ScoreColor>
+												</td>
 												<td class:up={week.gain > 0}>
 													{week.gain > 0 ? `+${week.gain.toFixed(0)}` : '0'}
 												</td>
@@ -418,9 +426,9 @@
 		{#if goals.length > 0}
 			<p class="goals-note">
 				Get this plan by Discord message at every weekly reset: run <code>/link</code> in the
-				<a class="discord-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
-					>Mr. Mythical Discord</a
-				>.
+				<a class="discord-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+					Mr. Mythical Discord
+				</a>.
 			</p>
 		{/if}
 

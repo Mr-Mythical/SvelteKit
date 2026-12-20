@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import type { PageServerLoad } from './$types';
 import {
 	buildGuildView,

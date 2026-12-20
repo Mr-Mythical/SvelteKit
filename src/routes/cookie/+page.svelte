@@ -94,15 +94,19 @@
 				class="text-link font-semibold"
 				href="https://adssettings.google.com"
 				target="_blank"
-				rel="noopener noreferrer">Google's Ad Settings page</a
+				rel="noopener noreferrer"
 			>
+				Google's Ad Settings page
+			</a>
 			or with the
 			<a
 				class="text-link font-semibold"
 				href="https://optout.networkadvertising.org"
 				target="_blank"
-				rel="noopener noreferrer">Network Advertising Initiative opt-out</a
-			>.
+				rel="noopener noreferrer"
+			>
+				Network Advertising Initiative opt-out
+			</a>.
 		</p>
 		<p class="mt-4">
 			You can also block or delete cookies in your browser's settings. Blocking our own cookies
@@ -116,8 +120,10 @@
 						class="text-link font-semibold"
 						href={browser.href}
 						target="_blank"
-						rel="noopener noreferrer">{browser.name}</a
+						rel="noopener noreferrer"
 					>
+						{browser.name}
+					</a>
 				</li>
 			{/each}
 		</ul>
@@ -129,17 +135,19 @@
 					class="text-link font-semibold"
 					href="https://policies.google.com/technologies/ads"
 					target="_blank"
-					rel="noopener noreferrer">Google Advertising Privacy Policy</a
+					rel="noopener noreferrer"
 				>
+					Google Advertising Privacy Policy
+				</a>
 			</li>
 		</ul>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">Cookie Policy Contact</h2>
 		<p>
 			If you have questions about our cookie policy, contact us at
-			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com"
-				>mythical@mrmythical.com</a
-			>.
+			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com">
+				mythical@mrmythical.com
+			</a>.
 		</p>
 	</article>
 </main>

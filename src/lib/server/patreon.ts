@@ -5,7 +5,7 @@
  * The campaign id is always checked, so memberships of other creators that
  * Patreon may include in the identity response never count.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { fetchWithTimeout } from './scoreSources';
 
 const AUTHORIZE_URL = 'https://www.patreon.com/oauth2/authorize';
@@ -130,9 +130,7 @@ export function parsePatreonIdentity(
 }
 
 export type IdentityResult =
-	| { kind: 'ok'; identity: PatreonIdentity }
-	| { kind: 'unauthorized' }
-	| { kind: 'error' };
+	{ kind: 'ok'; identity: PatreonIdentity } | { kind: 'unauthorized' } | { kind: 'error' };
 
 export async function fetchPatreonIdentity(
 	config: PatreonConfig,

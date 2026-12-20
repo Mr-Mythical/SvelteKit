@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const env = vi.hoisted(() => ({ AUTH_SECRET: 'test-secret' as string | undefined }));
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('$lib/server/privateEnv', () => ({ env }));
 
 import { keptKey } from '../keptKey';
 

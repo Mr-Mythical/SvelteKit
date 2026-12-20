@@ -45,9 +45,9 @@
 			Wowhead's tooltip script from <code>wow.zamimg.com</code> so item and spell names show
 			Wowhead's tooltips, and show item and spell icons from the same server. Like any website your
 			browser loads files from, Wowhead receives your IP address and browser details when it does.
-			The This Week page (<code>/week</code>) shows affix icons straight from Raider.IO's server (<code
-				>cdn.raiderio.net</code
-			>), which likewise receives your IP address and browser details.
+			The This Week page (<code>/week</code>) shows affix icons straight from Raider.IO's server (<code>
+				cdn.raiderio.net
+			</code>), which likewise receives your IP address and browser details.
 		</p>
 		<p class="mt-4">
 			If you sign in with Battle.net and save a score goal, we store the character, your target, and
@@ -61,8 +61,8 @@
 			user ID next to your account so the bot can show your goals and send you a weekly message. The
 			<code>/unlink</code> command deletes it. Until you use it, the code <code>/link</code> gives you
 			is stored with your Discord user ID and username; it stops working after 15 minutes. It is deleted
-			when you use it or ask for a new one, and an expired code is deleted the next time anyone asks
-			for a code.
+			when you use it or ask for a new one, and an expired code is deleted the next time anyone asks for
+			a code.
 		</p>
 
 		<p class="mt-4">
@@ -185,8 +185,10 @@
 				class="text-link font-semibold"
 				href="https://adssettings.google.com"
 				target="_blank"
-				rel="noopener noreferrer">Google's Ad Settings</a
-			>.
+				rel="noopener noreferrer"
+			>
+				Google's Ad Settings
+			</a>.
 		</p>
 		<p class="mt-4">
 			Visitors who are not supporters also see a banner that is a RestedXP affiliate (referral)
@@ -208,9 +210,9 @@
 			<code>/unlink</code> in Discord, disconnect Patreon on the Support page, hide a character's
 			page, or make your profile private on your profile page. For anything else, including a copy
 			of your data or deleting your account and everything linked to it, email
-			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com"
-				>mythical@mrmythical.com</a
-			>.
+			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com">
+				mythical@mrmythical.com
+			</a>.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">Cookies</h2>
@@ -219,16 +221,16 @@
 			you connect Patreon; none of them is used for ads or tracking. Unless you are a supporter,
 			Google AdSense also uses cookies to serve relevant ads and measure ad performance. The
 			<a class="text-link font-semibold" href={resolve('/cookie')}>Cookie Policy</a> lists each cookie.
-			The site does not ask for cookie consent: you can block or delete cookies in your browser, and
-			turn off personalised ads in Google's Ad Settings.
+			The site does not ask for cookie consent: you can block or delete cookies in your browser, and turn
+			off personalised ads in Google's Ad Settings.
 		</p>
 
 		<h2 class="mt-4 mb-4 text-xl font-bold">Privacy Policy Contact</h2>
 		<p>
 			If you have questions or concerns about this privacy policy, please contact
-			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com"
-				>mythical@mrmythical.com</a
-			>.
+			<a class="text-link font-semibold" href="mailto:mythical@mrmythical.com">
+				mythical@mrmythical.com
+			</a>.
 		</p>
 	</article>
 </main>

@@ -20,10 +20,10 @@ import { realmName } from '$lib/server/siteSearch';
 import { getClassColor } from '$lib/ui/classColors';
 
 /**
- * What the visitor gets. 'private' matters: the Cloudflare adapter's worker
- * stores every GET answer without private, no-cache or no-store in the edge
- * cache under the request's address, and answers later requests from there
- * before this route runs. A hidden page or a private profile would then keep
+ * What the visitor gets. 'private' matters: a cache in front of the site may
+ * keep a public answer under the request's address and give it to later
+ * visitors before this route runs (the Cloudflare adapter did that itself up
+ * to version 7). A hidden page or a private profile would then keep
  * its image for a day. Browsers and link-preview bots may still keep it for a
  * day: the page links the image with ?v=<the scores>, so another gradient
  * gets another address.

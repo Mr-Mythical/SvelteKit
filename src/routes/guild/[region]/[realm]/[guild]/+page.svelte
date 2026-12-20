@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { Toaster, toast } from 'svelte-sonner';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import SEO from '../../../../../components/seo.svelte';
@@ -352,14 +352,14 @@
 							</a>
 							{#if supporters.has(entry.key)}<SupporterBadge size="small" iconOnNarrow />{/if}
 						</span>
-						<span class="gain tabular"
-							>+{fmt(entry.weekGain ?? 0)}{#if entry.gainSince}<span class="since"
-									>{sinceLabel(entry.gainSince)}</span
-								>{/if}</span
-						>
-						<span class="muted tabular"
-							><ScoreColor score={entry.score}>{fmt(entry.score)}</ScoreColor></span
-						>
+						<span class="gain tabular">
+							+{fmt(entry.weekGain ?? 0)}{#if entry.gainSince}<span class="since">
+									{sinceLabel(entry.gainSince)}
+								</span>{/if}
+						</span>
+						<span class="muted tabular">
+							<ScoreColor score={entry.score}>{fmt(entry.score)}</ScoreColor>
+						</span>
 					</li>
 				{/each}
 			</ol>
@@ -389,9 +389,9 @@
 							<th scope="col" class="rank-col">#</th>
 							<th scope="col">Member</th>
 							{#if playerOf.size > 0}
-								<th scope="col" class="grad-col" title="The gradient of the member's player"
-									>Gradient</th
-								>
+								<th scope="col" class="grad-col" title="The gradient of the member's player">
+									Gradient
+								</th>
 							{/if}
 							<th scope="col" class="num">Score</th>
 							<th scope="col" class="num">This week</th>
@@ -408,15 +408,16 @@
 										class="member"
 										href={entry.href}
 										style={`--class-color: ${classColorVar(entry.className, 'currentColor')};`}
-										>{entry.displayName}</a
 									>
-									{#if supporters.has(entry.key)}<span class="badge-slot"
-											><SupporterBadge size="small" iconOnNarrow /></span
-										>{/if}
+										{entry.displayName}
+									</a>
+									{#if supporters.has(entry.key)}<span class="badge-slot">
+											<SupporterBadge size="small" iconOnNarrow />
+										</span>{/if}
 									{#if entry.specName || entry.className}
-										<span class="spec muted"
-											>{[entry.specName, entry.className].filter(Boolean).join(' ')}</span
-										>
+										<span class="spec muted">
+											{[entry.specName, entry.className].filter(Boolean).join(' ')}
+										</span>
 									{/if}
 									{#if player}
 										<!-- On a phone the table has no room for another column. -->
@@ -428,13 +429,15 @@
 										{#if player}{@render gradientLink(player)}{/if}
 									</td>
 								{/if}
-								<td class="num tabular"
-									><ScoreColor score={entry.score}>{fmt(entry.score)}</ScoreColor></td
-								>
 								<td class="num tabular">
-									{#if showsGain(entry.weekGain)}<span class="gain">+{fmt(entry.weekGain)}</span
-										>{#if entry.gainSince}<span class="since">{sinceLabel(entry.gainSince)}</span
-											>{/if}{:else}<span class="muted">—</span>{/if}
+									<ScoreColor score={entry.score}>{fmt(entry.score)}</ScoreColor>
+								</td>
+								<td class="num tabular">
+									{#if showsGain(entry.weekGain)}<span class="gain">
+											+{fmt(entry.weekGain)}
+										</span>{#if entry.gainSince}<span class="since">
+												{sinceLabel(entry.gainSince)}
+											</span>{/if}{:else}<span class="muted">—</span>{/if}
 								</td>
 								<td class="num tabular">
 									{#if entry.bestTimed}+{entry.bestTimed}{:else}<span class="muted">—</span>{/if}
@@ -512,14 +515,17 @@
 							<th scope="col" class="rank-col">#</th>
 							<th scope="col">Player</th>
 							<th scope="col">Gradient</th>
-							<th scope="col" class="num" title="Max-level characters on the account">Characters</th
-							>
+							<th scope="col" class="num" title="Max-level characters on the account">
+								Characters
+							</th>
 							<th scope="col" class="num">Highest score</th>
 							<th
 								scope="col"
 								class="num"
-								title="Score their characters in this guild gained this week">This week</th
+								title="Score their characters in this guild gained this week"
 							>
+								This week
+							</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -531,12 +537,13 @@
 										class="main-name"
 										href={player.main.href}
 										style={`--class-color: ${classColorVar(player.main.className, 'currentColor')};`}
-										>{player.main.name}</a
 									>
+										{player.main.name}
+									</a>
 									{#if player.you}<span class="you">you</span>{/if}
-									{#if player.supporter}<span class="badge-slot"
-											><SupporterBadge size="small" iconOnNarrow /></span
-										>{/if}
+									{#if player.supporter}<span class="badge-slot">
+											<SupporterBadge size="small" iconOnNarrow />
+										</span>{/if}
 									{#if player.others.length > 0}
 										<span class="here">
 											<span>{player.mainHere ? 'also here:' : 'in this guild as'}</span>
@@ -546,8 +553,9 @@
 													class="member"
 													href={character.href}
 													style={`--class-color: ${classColorVar(character.className, 'currentColor')};`}
-													>{character.name}</a
 												>
+													{character.name}
+												</a>
 											{/each}
 											{#if player.others.length > HERE_SHOWN}
 												<span class="sep" aria-hidden="true">·</span>
@@ -569,8 +577,9 @@
 								<td
 									class="num tabular count"
 									data-unit={player.characters === 1 ? 'character' : 'characters'}
-									>{fmt(player.characters)}</td
 								>
+									{fmt(player.characters)}
+								</td>
 								<td class="num tabular high" class:none={player.scores.length === 0}>
 									{#if player.scores.length > 0}
 										<ScoreColor score={player.scores[0]}>{fmt(player.scores[0])}</ScoreColor>
@@ -626,9 +635,9 @@
 			Players who signed in here are listed under their main character: the one they picked, else
 			their highest score. Players who made their profile private are left out. A gradient is what
 			all of a player's max-level characters light on Raider.IO's score colours, in this guild or
-			not; characters whose page they hid are left out. <a class="inline-link" href="/gradient"
-				>How a gradient is scored</a
-			>.
+			not; characters whose page they hid are left out. <a class="inline-link" href="/gradient">
+				How a gradient is scored
+			</a>.
 		</p>
 	</section>
 

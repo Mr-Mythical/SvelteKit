@@ -5,7 +5,7 @@
  * seconds after the first event, so a typical visit costs one request. Visitors
  * who send Do Not Track or Global Privacy Control are not counted at all.
  */
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { replaceState } from '$app/navigation';
 import { page } from '$app/state';
 import {
@@ -95,9 +95,9 @@ export function trackArrival(): void {
 	const source = arrivalSource(search);
 	if (source) track('arrival', source);
 	// The router accepts address changes only once it has started.
-	setTimeout(() => {
+	setTimeout(async () => {
 		try {
-			replaceState(pathname + withoutArrivalParam(search) + hash, page.state);
+			await replaceState(pathname + withoutArrivalParam(search) + hash, page.state);
 		} catch {
 			// The tag stays in the address bar; nothing else depends on it.
 		}

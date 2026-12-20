@@ -1,8 +1,8 @@
-import type { AfterNavigate } from '@sveltejs/kit';
+import type { AfterNavigate } from '$app/navigation';
 
 /**
  * Whether a navigation is a new page view. Pages that keep their state in the
- * query string call goto(..., { replaceState: true }) on the same path (the
+ * query string call goto(..., { replace: true }) on the same path (the
  * raid log on each fight, the calculator on reset or import); counting those
  * would count one visit to a tool many times.
  */

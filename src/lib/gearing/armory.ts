@@ -94,8 +94,7 @@ export async function fetchArmoryCharacter(opts: {
 	// A platform error page (HTML) is not JSON; treat it like any other failure
 	// instead of showing the JSON parser's message.
 	const body = (await res.json().catch(() => null)) as
-		| (ArmoryCharacterResponse & { error?: string })
-		| null;
+		(ArmoryCharacterResponse & { error?: string }) | null;
 	if (!res.ok || !body || !Array.isArray(body.equipped)) {
 		throw new Error(
 			body?.error || 'Could not load this character from Battle.net. Try again in a minute.'

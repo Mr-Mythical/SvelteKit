@@ -1,15 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import config from '../../svelte.config.js';
+import { kitOptions } from '../../kit.config.js';
 
-// The real adapter and preprocessor load wrangler and vite, whose esbuild does
-// not start under jsdom; the config only needs something to call.
-vi.mock('@sveltejs/adapter-cloudflare', () => ({
-	default: (options: unknown) => ({ name: 'adapter-stub', options })
-}));
+// The real preprocessor loads vite; the options only need something to call.
 vi.mock('@sveltejs/vite-plugin-svelte', () => ({ vitePreprocess: () => ({}) }));
 
 // hooks.server.ts only needs these at import time to hand over its CSP.
-vi.mock('$app/environment', () => ({
+vi.mock('$app/env', () => ({
 	browser: false,
 	building: false,
 	dev: false,
@@ -21,7 +17,7 @@ const { __cspHeaderForTests } = await import('../hooks.server');
 
 type Directives = Record<string, string[]>;
 
-/** The header's directives, with keyword quotes taken off as kit.csp writes them. */
+/** The header's directives, with keyword quotes taken off as kit.config.js writes them. */
 function headerDirectives(header: string): Directives {
 	const directives: Directives = {};
 	for (const part of header.split(';')) {
@@ -31,12 +27,12 @@ function headerDirectives(header: string): Directives {
 	return directives;
 }
 
-const csp = config.kit?.csp;
-const directives = (csp?.directives ?? {}) as Directives;
+const { csp } = kitOptions;
+const directives: Directives = csp.directives;
 
-describe('kit.csp in svelte.config.js', () => {
+describe('csp in kit.config.js', () => {
 	it('uses a nonce with strict-dynamic, so only scripts SvelteKit trusts run', () => {
-		expect(csp?.mode).toBe('nonce');
+		expect(csp.mode).toBe('nonce');
 		expect(directives['script-src']).toContain('strict-dynamic');
 		expect(directives['script-src']).toContain('self');
 		expect(directives['object-src']).toEqual(['none']);

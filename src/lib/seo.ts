@@ -61,7 +61,10 @@ const SCORE_LANDING_PATH = '/rating-calculator';
  * Elsewhere a stray `?score=` folds into the bare page, so an outside link
  * cannot make a duplicate indexable URL.
  */
-export function canonicalUrl(pathname: string, searchParams?: URLSearchParams): string {
+export function canonicalUrl(
+	pathname: string,
+	searchParams?: Pick<URLSearchParams, 'get'>
+): string {
 	const path = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
 	const score = path === SCORE_LANDING_PATH ? parseScoreParam(searchParams?.get('score')) : null;
 	return score ? `${SITE_ORIGIN}${path}?score=${score}` : `${SITE_ORIGIN}${path}`;

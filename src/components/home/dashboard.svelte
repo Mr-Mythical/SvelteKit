@@ -192,9 +192,9 @@
 						onchange={(event) => void chooseMain(event.currentTarget.value, event.currentTarget)}
 					>
 						{#each dashboard.characters as c (c.key)}
-							<option value={c.key}
-								>{c.name} · {c.realmName}{c.score !== null ? ` · ${whole(c.score)}` : ''}</option
-							>
+							<option value={c.key}>
+								{c.name} · {c.realmName}{c.score !== null ? ` · ${whole(c.score)}` : ''}
+							</option>
 						{/each}
 					</select>
 				</label>
@@ -295,8 +295,9 @@
 						<div class="goal">
 							<span class="goal-text">
 								Goal
-								<ScoreColor score={summary.goal.target}>{whole(summary.goal.target)}</ScoreColor
-								>{summary.goal.achieved
+								<ScoreColor score={summary.goal.target}>
+									{whole(summary.goal.target)}
+								</ScoreColor>{summary.goal.achieved
 									? ' reached'
 									: `: ${percent(summary.goal.progress)}% of the way`}
 							</span>
@@ -319,9 +320,9 @@
 								<ScoreColor score={summary.title.cutoff}>{one(summary.title.cutoff)}</ScoreColor>.
 								{#if summary.title.projectedGap !== null && summary.title.projectedGap > 0 && summary.title.projected !== null}
 									The cutoff is heading for about
-									<ScoreColor score={summary.title.projected}
-										>{whole(summary.title.projected)}</ScoreColor
-									>
+									<ScoreColor score={summary.title.projected}>
+										{whole(summary.title.projected)}
+									</ScoreColor>
 									by {shortDate(summary.title.projectedAt)}. Keep pushing to stay in range.
 								{:else}
 									Stay there until the season ends.
@@ -333,12 +334,13 @@
 							</p>
 							<p class="tile-note">
 								Cutoff
-								<ScoreColor score={summary.title.cutoff}>{one(summary.title.cutoff)}</ScoreColor
-								>{#if summary.title.projectedGap !== null && summary.title.projected !== null},
+								<ScoreColor score={summary.title.cutoff}>
+									{one(summary.title.cutoff)}
+								</ScoreColor>{#if summary.title.projectedGap !== null && summary.title.projected !== null},
 									about
-									<ScoreColor score={summary.title.projected}
-										>{whole(summary.title.projected)}</ScoreColor
-									>
+									<ScoreColor score={summary.title.projected}>
+										{whole(summary.title.projected)}
+									</ScoreColor>
 									by {shortDate(summary.title.projectedAt)}{/if}
 							</p>
 						{/if}

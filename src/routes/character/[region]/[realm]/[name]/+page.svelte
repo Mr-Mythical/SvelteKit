@@ -59,10 +59,9 @@
 			{[character.specName, character.className].filter(Boolean).join(' ') || 'Unknown spec'}
 			{#if character.level}· level {character.level}{/if}
 			{#if character.score}
-				· <ScoreColor score={character.score}
-					><span class="tabular">{Math.round(character.score).toLocaleString('en-US')}</span
-					></ScoreColor
-				> Mythic+ score
+				· <ScoreColor score={character.score}>
+					<span class="tabular">{Math.round(character.score).toLocaleString('en-US')}</span>
+				</ScoreColor> Mythic+ score
 			{/if}
 		</p>
 		<p class="note">This character's full page has not been loaded yet.</p>
@@ -80,7 +79,7 @@
 						unreachable = 'Could not load the page. Try again in a minute.';
 						return;
 					}
-					await update();
+					await update({ navigate: false });
 					loading = false;
 				};
 			}}

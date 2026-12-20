@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AfterNavigate } from '@sveltejs/kit';
+import type { AfterNavigate } from '$app/navigation';
 import { isNewPageview } from '../pageview';
 
 const at = (path: string) => ({ url: new URL(`https://example.test${path}`) });

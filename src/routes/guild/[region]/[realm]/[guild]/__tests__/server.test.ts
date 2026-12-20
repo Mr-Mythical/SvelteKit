@@ -28,7 +28,7 @@ const players = vi.hoisted(() => ({ loadGuildPlayers: vi.fn() }));
 const badges = vi.hoisted(() => ({ supporterBadges: vi.fn() }));
 const logger = vi.hoisted(() => ({ logServerError: vi.fn(), logServerWarn: vi.fn() }));
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('$lib/server/privateEnv', () => ({ env: {} }));
 vi.mock('$lib/db/guilds', () => guildsDb);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => DB }));
 vi.mock('$lib/server/guildService', () => service);

@@ -394,23 +394,29 @@
 						onclick={() => chartZoom.zoomOut(chartInstance)}
 						disabled={zoomStatus !== 'ready'}
 						title="Zoom out"
-						aria-label="Zoom out">−</button
+						aria-label="Zoom out"
 					>
+						−
+					</button>
 					<span class="zoom-label">{zoomLabel}</span>
 					<button
 						class="zoom-btn"
 						onclick={() => chartZoom.zoomIn(chartInstance)}
 						disabled={zoomStatus !== 'ready'}
 						title="Zoom in"
-						aria-label="Zoom in">+</button
+						aria-label="Zoom in"
 					>
+						+
+					</button>
 					<button
 						class="zoom-btn zoom-reset"
 						onclick={() => chartZoom.resetZoom(chartInstance)}
 						disabled={zoomStatus !== 'ready'}
 						title="Reset zoom"
-						aria-label="Reset zoom">↺</button
+						aria-label="Reset zoom"
 					>
+						↺
+					</button>
 					<span class="sr-only" aria-live="polite">{zoomAnnouncement}</span>
 				</div>
 			{/if}

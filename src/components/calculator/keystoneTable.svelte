@@ -42,14 +42,30 @@
 	import type { BlizzardCharacterFull } from '$lib/types/blizzardFull';
 	import { recentCharacters } from '$lib/stores/recentCharacters';
 	import RecentCharacters from './recentCharacters.svelte';
+	import GoalPrompt, { type SaveGoal } from './goalPrompt.svelte';
+	import type { ScoreGoal } from '$lib/db/scoreGoals';
 	import ScoreColor from '../scoreColor.svelte';
-	import { replaceState, afterNavigate } from '$app/navigation';
+	import { afterNavigate } from '$app/navigation';
+	import { latestUrl, replaceUrl } from '$lib/ui/replaceUrl';
 	import { page } from '$app/state';
 	import { currentState } from '$lib/data/currentState';
 	import { onDestroy, onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
+	interface Props {
+		/** The signed-in player's goals. */
+		goals?: ScoreGoal[];
+		/** Saves a goal for the character on the table; without it none is offered. */
+		onSaveGoal?: SaveGoal;
+	}
+
+	let { goals = [], onSaveGoal }: Props = $props();
+
 	type CharacterRef = { characterName: string; region: string; realm: string };
+
+	const scoreOf = (runs: Run[]) => runs.reduce((sum, run) => sum + run.score, 0);
+	/** The character's own score: the table's total follows every edit and target. */
+	let importedScore = $state(importedRuns ? scoreOf(importedRuns) : null);
 
 	let scoreGoal: number | undefined = $state();
 	/** True when the typed target was above the highest score the planner can lay out. */
@@ -119,16 +135,14 @@
 	onDestroy(flushSave);
 
 	function updateAndSaveUrl(currentUrl: URL, context: string) {
-		try {
-			replaceState(currentUrl.pathname + currentUrl.search, {});
+		replaceUrl(currentUrl).catch((err) =>
+			logClientError('keystoneTable', `Failed to update URL for ${context}`, err)
+		);
 
-			// An empty state is saved too, so clearing every row by hand is not
-			// undone by the next visit.
-			if (page.data.session?.user) {
-				scheduleSave(withoutTeamParams(currentUrl.search));
-			}
-		} catch (err) {
-			logClientError('keystoneTable', `Failed to update URL for ${context}`, err);
+		// An empty state is saved too, so clearing every row by hand is not
+		// undone by the next visit.
+		if (page.data.session?.user) {
+			scheduleSave(withoutTeamParams(currentUrl.search));
 		}
 	}
 
@@ -136,7 +150,7 @@
 		return `${char.characterName}-${char.region}-${char.realm}`;
 	}
 
-	function characterFromParams(params: URLSearchParams): CharacterRef | null {
+	function characterFromParams(params: Pick<URLSearchParams, 'get'>): CharacterRef | null {
 		const characterName = params.get('char');
 		const region = params.get('region');
 		const realm = params.get('realm');
@@ -181,6 +195,7 @@
 		const loaded = runsResult.kind === 'ok' ? { runs: runsResult.runs } : new Dungeons();
 		dungeonData.set(loaded);
 		importedRuns = loaded.runs;
+		importedScore = scoreOf(loaded.runs);
 		if (runsResult.kind === 'ok') {
 			toast.success('Runs loaded.');
 		} else {
@@ -235,7 +250,7 @@
 		if (isLoadingFromUrl || isResetting || typeof window === 'undefined') return;
 
 		try {
-			const currentUrl = new URL(window.location.href);
+			const currentUrl = latestUrl();
 			// Clear other parameters
 			currentUrl.searchParams.delete('runs');
 			currentUrl.searchParams.delete('score');
@@ -266,7 +281,7 @@
 		try {
 			const compactData = encodeRuns($dungeonData.runs);
 
-			const currentUrl = new URL(window.location.href);
+			const currentUrl = latestUrl();
 
 			// Clear other parameters when switching to runs mode (single parameter constraint)
 			currentUrl.searchParams.delete('char');
@@ -296,7 +311,7 @@
 		if (isLoadingFromUrl || isResetting || typeof window === 'undefined') return;
 
 		try {
-			const currentUrl = new URL(window.location.href);
+			const currentUrl = latestUrl();
 			// Clear character parameters when switching to score mode
 			currentUrl.searchParams.delete('char');
 			currentUrl.searchParams.delete('region');
@@ -348,7 +363,7 @@
 	}
 
 	function hasCalculatorParams(): boolean {
-		const params = new URLSearchParams(window.location.search);
+		const params = latestUrl().searchParams;
 		return ['char', 'region', 'realm', 'runs', 'score'].some((name) => params.has(name));
 	}
 
@@ -361,8 +376,8 @@
 				if (savedParams) {
 					isLoadingFromUrl = true;
 					try {
-						const search = withTeamParamsFrom(savedParams, window.location.search);
-						replaceState(`${window.location.pathname}?${search}`, {});
+						const search = withTeamParamsFrom(savedParams, latestUrl().search);
+						await replaceUrl(`${window.location.pathname}?${search}`);
 
 						const params = new URLSearchParams(savedParams);
 						const char = characterFromParams(params);
@@ -437,7 +452,7 @@
 
 	async function shareRuns() {
 		try {
-			await navigator.clipboard.writeText(window.location.href);
+			await navigator.clipboard.writeText(latestUrl().href);
 			track('share_link');
 			toast.success('Link copied.');
 		} catch (err) {
@@ -558,13 +573,15 @@
 		lastUrlScore = '';
 
 		if (typeof window !== 'undefined') {
-			const currentUrl = new URL(window.location.href);
+			const currentUrl = latestUrl();
 			currentUrl.searchParams.delete('runs');
 			currentUrl.searchParams.delete('char');
 			currentUrl.searchParams.delete('region');
 			currentUrl.searchParams.delete('realm');
 			currentUrl.searchParams.delete('score');
-			replaceState(currentUrl.pathname + currentUrl.search, {});
+			replaceUrl(currentUrl).catch((err) =>
+				logClientError('keystoneTable', 'Failed to update URL after reset', err)
+			);
 
 			// Persist a cleared state so saved-state restore doesn't resurrect
 			// previous runs/character after reset.
@@ -914,16 +931,29 @@
 					</div>
 					{#if characterLinks}
 						<nav class="character-links" aria-label="More for this character">
-							<a class="character-link" href={characterLinks.character} data-track-label="character"
-								>Character page</a
+							<a
+								class="character-link"
+								href={characterLinks.character}
+								data-track-label="character"
 							>
-							<a class="character-link" href={characterLinks.gearing} data-track-label="gearing"
-								>Gear to farm</a
-							>
-							<a class="character-link" href={characterLinks.team} data-track-label="team"
-								>Plan with my group</a
-							>
+								Character page
+							</a>
+							<a class="character-link" href={characterLinks.gearing} data-track-label="gearing">
+								Gear to farm
+							</a>
+							<a class="character-link" href={characterLinks.team} data-track-label="team">
+								Plan with my group
+							</a>
 						</nav>
+					{/if}
+					{#if onSaveGoal && $activeCharacter && importedScore !== null}
+						<GoalPrompt
+							character={{ ...$activeCharacter, className: $wowSummaryStore.character_class.name }}
+							score={importedScore}
+							target={scoreGoal}
+							{goals}
+							onSave={onSaveGoal}
+						/>
 					{/if}
 				{:else}
 					<RecentCharacters {loadCharacter} />

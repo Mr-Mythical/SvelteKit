@@ -51,9 +51,9 @@
 				{#if left === null}
 					{utc(reset.at)}
 				{:else}
-					<time datetime={reset.at} title={utc(reset.at)}
-						>{left > 0 ? `in ${countdownText(left)}` : 'resetting now'}</time
-					>
+					<time datetime={reset.at} title={utc(reset.at)}>
+						{left > 0 ? `in ${countdownText(left)}` : 'resetting now'}
+					</time>
 				{/if}
 			</span>
 		</li>
