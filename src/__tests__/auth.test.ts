@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const environment = vi.hoisted(() => ({ dev: false }));
-vi.mock('$app/environment', () => ({
+vi.mock('$app/env', () => ({
 	browser: false,
 	building: false,
 	version: 'test',

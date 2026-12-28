@@ -4,7 +4,7 @@ import { inflateSync } from 'node:zlib';
 export function decodePng(png: Uint8Array) {
 	const view = new DataView(png.buffer, png.byteOffset);
 	const chunks = new Map<string, Uint8Array>();
-	for (let offset = 8; offset < png.length; ) {
+	for (let offset = 8; offset < png.length;) {
 		const length = view.getUint32(offset);
 		const type = String.fromCharCode(...png.subarray(offset + 4, offset + 8));
 		chunks.set(type, png.subarray(offset + 8, offset + 8 + length));

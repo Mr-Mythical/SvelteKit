@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import { toast } from 'svelte-sonner';
 	import BookmarkPlus from '@lucide/svelte/icons/bookmark-plus';
 	import TeamNameDialog from './teamNameDialog.svelte';
@@ -36,8 +36,7 @@
 				body: JSON.stringify({ name, members, level })
 			});
 			const body = (await response.json().catch(() => null)) as
-				| (Partial<SavedTeamSummary> & { error?: string })
-				| null;
+				(Partial<SavedTeamSummary> & { error?: string }) | null;
 			if (!response.ok || !body?.path) return body?.error ?? FAILED;
 			track('team_saved', kind);
 			accountChanged();

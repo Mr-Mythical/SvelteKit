@@ -10,7 +10,7 @@ const posts = vi.hoisted(() => ({
 const guildPost = vi.hoisted(() => ({ buildGuildWeekly: vi.fn() }));
 const discord = vi.hoisted(() => ({ sendChannelMessage: vi.fn() }));
 
-vi.mock('$env/dynamic/private', () => ({
+vi.mock('$lib/server/privateEnv', () => ({
 	env: { DISCORD_CRON_SECRET: 'cron-secret', DISCORD_BOT_TOKEN: 'bot-token' }
 }));
 vi.mock('$lib/db/discordGuildPosts', () => posts);

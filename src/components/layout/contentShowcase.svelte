@@ -153,8 +153,10 @@
 			</a>
 			<span
 				class="pointer-events-none absolute top-0 left-0 rounded-br-md bg-black/70 px-1.5 text-[10px] leading-4 font-semibold tracking-wide text-white uppercase"
-				aria-hidden="true">Ad</span
+				aria-hidden="true"
 			>
+				Ad
+			</span>
 		</div>
 	{/if}
 

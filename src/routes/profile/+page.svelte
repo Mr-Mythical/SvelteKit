@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { invalidate } from '$app/navigation';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -243,11 +243,11 @@
 								>
 									<option value="">Highest score</option>
 									{#each characterKeys as { key, character } (key)}
-										<option value={key}
-											>{character.name} · {character.realmName}{character.score
+										<option value={key}>
+											{character.name} · {character.realmName}{character.score
 												? ` · ${score(character.score)}`
-												: ''}</option
-										>
+												: ''}
+										</option>
 									{/each}
 								</select>
 								{#if mainPending || savingMain}
@@ -314,19 +314,18 @@
 							<li>
 								<a class="card" href={character.href}>
 									<span class="card-top">
-										<span class="card-name" style:color={classColorVar(character.className)}
-											>{character.name}</span
-										>
+										<span class="card-name" style:color={classColorVar(character.className)}>
+											{character.name}
+										</span>
 										{#if character.score}
-											<span class="card-score"
-												><ScoreColor score={character.score}>{score(character.score)}</ScoreColor
-												></span
-											>
+											<span class="card-score">
+												<ScoreColor score={character.score}>{score(character.score)}</ScoreColor>
+											</span>
 										{/if}
 									</span>
-									<span class="card-detail"
-										>{character.realmName} · {character.region.toUpperCase()}</span
-									>
+									<span class="card-detail">
+										{character.realmName} · {character.region.toUpperCase()}
+									</span>
 									<span class="card-detail">
 										{[character.className, `Level ${character.level}`].filter(Boolean).join(' · ')}
 									</span>
@@ -353,9 +352,9 @@
 							<li>
 								<a class="card" href={team.path}>
 									<span class="card-top">
-										<span class="card-name"
-											><Users size={14} class="card-icon" aria-hidden="true" />{team.name}</span
-										>
+										<span class="card-name">
+											<Users size={14} class="card-icon" aria-hidden="true" />{team.name}
+										</span>
 									</span>
 									<span class="card-detail">
 										{players(team.members.length)}{team.level ? ` · +${team.level}` : ''}
@@ -384,9 +383,9 @@
 							<li>
 								<a class="card" href={guild.href}>
 									<span class="card-top">
-										<span class="card-name"
-											><Shield size={14} class="card-icon" aria-hidden="true" />{guild.name}</span
-										>
+										<span class="card-name">
+											<Shield size={14} class="card-icon" aria-hidden="true" />{guild.name}
+										</span>
 									</span>
 									<span class="card-detail">{guild.realmName} · {guild.region.toUpperCase()}</span>
 									<span class="card-detail">{guild.characters} of your characters</span>
@@ -413,17 +412,19 @@
 					</p>
 				{/if}
 				<p class="links">
-					<a class="inline-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
-						>Join the Mr. Mythical Discord</a
-					>
+					<a class="inline-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+						Join the Mr. Mythical Discord
+					</a>
 					{#if data.discordInstallUrl}
 						·
 						<a
 							class="inline-link"
 							href={data.discordInstallUrl}
 							target="_blank"
-							rel="noopener noreferrer">Add the bot to your server</a
+							rel="noopener noreferrer"
 						>
+							Add the bot to your server
+						</a>
 					{/if}
 				</p>
 			</section>

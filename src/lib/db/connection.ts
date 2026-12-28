@@ -20,9 +20,9 @@
  */
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { building } from '$app/environment';
+import { building } from '$app/env';
 import { getRequestEvent } from '$app/server';
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { logServerError } from '../server/logger';
 
 interface CreateDbOptions {
@@ -50,7 +50,11 @@ function connect(connectionString: string, connections: number) {
 		// No lookup of the database's array types after connecting: one round
 		// trip less on every new connection, and no query here needs them.
 		fetch_types: false,
-		max_lifetime: 30
+		max_lifetime: 30,
+		// One query at a time on each connection. postgres.js 4 sends the next one
+		// before the last is answered, and Supabase's pooler loses such answers
+		// before its version 2.10, which would leave the page waiting for good.
+		max_pipeline: 1
 	});
 
 	return drizzle(client);

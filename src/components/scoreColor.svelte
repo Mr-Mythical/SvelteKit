@@ -20,8 +20,9 @@
 	const style = $derived(scoreColorStyle(currentScoreTiers(), score));
 </script>
 
-{#if style}<span class="score-color" {style}>{@render children()}</span
-	>{:else}{@render children()}{/if}
+{#if style}<span class="score-color" {style}>
+		{@render children()}
+	</span>{:else}{@render children()}{/if}
 
 <style>
 	.score-color {

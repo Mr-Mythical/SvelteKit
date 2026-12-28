@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { invalidate } from '$app/navigation';
 import { page } from '$app/state';
-import { signIn } from '@auth/sveltekit/client';
+import { signIn } from '$lib/auth/client';
 import { gradientBar } from '$lib/calculations/gradient';
 import { gradientShape, points } from '$lib/calculations/gradientView';
 import type { GuildPlayer } from '$lib/calculations/guildPlayers';
@@ -12,7 +12,7 @@ import type { ScoreTiers } from '$lib/calculations/scoreColor';
 import { track } from '$lib/analytics/client';
 import Page from '../+page.svelte';
 
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn() }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn() }));
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
 
 const tiers: ScoreTiers = [

@@ -12,7 +12,7 @@
 	 */
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import { realmsForRegion, type Region } from '$lib/types/realms';
 	import { Button } from '$lib/components/ui/button';
 	import Loader2 from '@lucide/svelte/icons/loader-2';

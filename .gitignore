@@ -22,6 +22,7 @@
 /coverage
 /.nyc_output
 /test-results
+/.vitest
 
 # Saved Wowhead page dumps (offline reference only; not app source)
 /wh-*.html

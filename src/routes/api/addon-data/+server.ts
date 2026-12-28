@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { apiError, apiOk } from '$lib/server/apiResponses';
 import { hasCronSecret } from '$lib/server/cronAuth';
 import { logServerWarn } from '$lib/server/logger';

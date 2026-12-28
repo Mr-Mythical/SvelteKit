@@ -86,8 +86,7 @@ export function crestPlan(
 }
 
 export type VaultPlan =
-	| { kind: 'ok'; rows: VaultRankRow[]; warnings: string[] }
-	| { kind: 'error'; message: string };
+	{ kind: 'ok'; rows: VaultRankRow[]; warnings: string[] } | { kind: 'error'; message: string };
 
 /**
  * Rank the Great Vault choices in a `/mrdps export` paste. The export's own

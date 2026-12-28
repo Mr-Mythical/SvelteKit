@@ -109,7 +109,9 @@ async function requestBatch(origin, path, secret, timeoutMs) {
 	try {
 		const response = await fetch(new URL(path, origin), {
 			method: 'POST',
-			headers: { Authorization: `Bearer ${secret}` },
+			// Without a content type SvelteKit takes the POST for a form from another
+			// site and answers 403.
+			headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
 			redirect: 'error',
 			signal
 		});

@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 /** The calculator's last query string, saved per signed-in user. */
 export interface CurrentState {

@@ -450,10 +450,10 @@ export function rankSeasonSlotGroups(
 			const bisChosen = bisBySlot?.get(group.slotId) ?? null;
 			const isBisPick = Boolean(
 				bisChosen &&
-					bisChosen.itemId === piece.itemId &&
-					(bisChosen.link === piece.link ||
-						(bisChosen.ilvl != null && piece.ilvl != null && bisChosen.ilvl === piece.ilvl) ||
-						bisChosen.key === piece.key)
+				bisChosen.itemId === piece.itemId &&
+				(bisChosen.link === piece.link ||
+					(bisChosen.ilvl != null && piece.ilvl != null && bisChosen.ilvl === piece.ilvl) ||
+					bisChosen.key === piece.key)
 			);
 
 			return {

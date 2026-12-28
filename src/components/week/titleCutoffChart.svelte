@@ -236,9 +236,9 @@
 			<svg viewBox={`0 0 ${width} ${H}`} {width} height={H} aria-hidden="true">
 				{#each scale.ticks as tick (tick)}
 					<line class="grid" x1={plot.left} x2={plot.right} y1={y(tick)} y2={y(tick)} />
-					<text class="axis" x={plot.left - 8} y={y(tick) + 4} text-anchor="end"
-						>{tick.toLocaleString('en-US')}</text
-					>
+					<text class="axis" x={plot.left - 8} y={y(tick) + 4} text-anchor="end">
+						{tick.toLocaleString('en-US')}
+					</text>
 				{/each}
 				{#each xTicks as tick (tick.at)}
 					<text class="axis" x={x(tick.at)} y={H - 8} text-anchor="middle">{tick.text}</text>
@@ -260,13 +260,13 @@
 				{#if last}
 					<circle class="dot" cx={x(last.at)} cy={y(last.score)} r="4.5" />
 					{#if end?.projected}
-						<text class="value" x={x(last.at) - 8} y={y(last.score) - 12} text-anchor="end"
-							>{scoreText(last.score)}</text
-						>
+						<text class="value" x={x(last.at) - 8} y={y(last.score) - 12} text-anchor="end">
+							{scoreText(last.score)}
+						</text>
 					{:else}
-						<text class="value" x={x(last.at) + 10} y={y(last.score) + 4}
-							>{scoreText(last.score)}</text
-						>
+						<text class="value" x={x(last.at) + 10} y={y(last.score) + 4}>
+							{scoreText(last.score)}
+						</text>
 					{/if}
 				{/if}
 

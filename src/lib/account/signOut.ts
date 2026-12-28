@@ -1,4 +1,4 @@
-import { signOut } from '@auth/sveltekit/client';
+import { signOut } from '$lib/auth/client';
 import { forgetAccount } from './accountStore.svelte';
 import { recentCharacters } from '$lib/stores/recentCharacters';
 import { recentReports } from '$lib/stores/recentReports';

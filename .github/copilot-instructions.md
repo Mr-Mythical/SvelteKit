@@ -4,10 +4,13 @@ Mr. Mythical is a World of Warcraft Mythic+ and raid site. README.md describes t
 
 ## Stack
 
-- SvelteKit 2 with Svelte 5 runes (`$state`, `$derived`, `$props`, `$effect`). Use `$app/state`, not `$app/stores`.
+- SvelteKit 3 with Svelte 5 runes (`$state`, `$derived`, `$props`, `$effect`). Use `$app/state`, not `$app/stores`.
+- SvelteKit's options are in `kit.config.js` and `vite.config.ts`; it does not start with a `svelte.config.js`.
+- Every environment variable is declared in `src/env.ts`, or it is undefined at run time. Read them through `$lib/server/privateEnv`.
+- Form results: pass `navigate: false` to `update()` to stay on the page when the address may have a query.
 - TypeScript, Tailwind CSS 4 (the theme is in `src/app.css`), shadcn-svelte components in `src/lib/components/ui`.
 - Drizzle ORM over postgres.js. Connections use `prepare: false` because the database sits behind Supabase's transaction pooler.
-- Deployed on Cloudflare Pages Functions with `@sveltejs/adapter-cloudflare`.
+- Deployed on Cloudflare Pages Functions with `@sveltejs/adapter-cloudflare` 8, the last version that supports Pages.
 
 ## Limits to design for
 

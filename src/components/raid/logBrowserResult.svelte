@@ -119,8 +119,10 @@
 								variant="outline"
 								size="sm"
 								aria-label={`Analyse ${pull} here`}
-								onclick={() => analyzeLog(log)}>Analyse</Button
+								onclick={() => analyzeLog(log)}
 							>
+								Analyse
+							</Button>
 							{#if log.log_url}
 								<Button
 									href={log.log_url}
@@ -129,8 +131,9 @@
 									variant="link"
 									size="sm"
 									aria-label={`Open ${pull} on Warcraft Logs (opens in a new tab)`}
-									>Warcraft Logs</Button
 								>
+									Warcraft Logs
+								</Button>
 							{/if}
 						</TableCell>
 					</TableRow>
@@ -139,14 +142,16 @@
 		</Table>
 		{#if totalLogs > itemsPerPage}
 			<div class="mt-6 flex items-center justify-center space-x-2">
-				<Button onclick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 1}
-					>Previous</Button
-				>
+				<Button onclick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 1}>
+					Previous
+				</Button>
 				<span>Page {currentPage} of {totalPages}</span>
 				<Button
 					onclick={() => handlePageChange(currentPage + 1)}
-					disabled={currentPage * itemsPerPage >= totalLogs}>Next</Button
+					disabled={currentPage * itemsPerPage >= totalLogs}
 				>
+					Next
+				</Button>
 			</div>
 		{/if}
 	{:else if searched}

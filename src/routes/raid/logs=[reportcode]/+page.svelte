@@ -254,7 +254,7 @@
 		const target = `/raid/logs=${reportCode}${url.search}`;
 		const href = new URL(target, window.location.origin).href;
 		if (href === window.location.href) return;
-		void goto(target, { replaceState: true });
+		void goto(target, { replace: true });
 	}
 
 	/** Load a report's fights. Returns true when there is at least one fight to show. */

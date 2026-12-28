@@ -91,9 +91,9 @@
 		<div class="legal">
 			<p class="legal-line">
 				© {currentYear} Mr. Mythical. Data via Battle.net,
-				<a href="https://www.warcraftlogs.com" target="_blank" rel="noopener noreferrer"
-					>Warcraft Logs</a
-				>
+				<a href="https://www.warcraftlogs.com" target="_blank" rel="noopener noreferrer">
+					Warcraft Logs
+				</a>
 				and <a href="https://raider.io" target="_blank" rel="noopener noreferrer">Raider.IO</a>.
 			</p>
 			<p class="legal-disclaimer">

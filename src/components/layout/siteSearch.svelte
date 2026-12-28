@@ -306,16 +306,18 @@
 									class="option-name"
 									style:color={result.type === 'character'
 										? classColorVar(result.className, 'inherit')
-										: undefined}>{result.name}</span
+										: undefined}
 								>
+									{result.name}
+								</span>
 								<span class="option-detail">{detail(result)}</span>
 							</span>
 							{#if result.score}
-								<span class="option-score"
-									><ScoreColor score={result.score}
-										>{Math.round(result.score).toLocaleString('en-US')}</ScoreColor
-									></span
-								>
+								<span class="option-score">
+									<ScoreColor score={result.score}>
+										{Math.round(result.score).toLocaleString('en-US')}
+									</ScoreColor>
+								</span>
 							{:else if result.lookup}
 								<span class="option-tag">Look up</span>
 							{/if}
@@ -328,9 +330,9 @@
 			{#if !showPopup}
 				<!-- Nothing to announce while closed. -->
 			{:else if trimmed.length < 2}
-				Type a character or guild name, or paste a team link. <span class="status-example"
-					>Thrall-TarrenMill, Pugs Anonymous, or a Raider.IO or Armory link.</span
-				>
+				Type a character or guild name, or paste a team link. <span class="status-example">
+					Thrall-TarrenMill, Pugs Anonymous, or a Raider.IO or Armory link.
+				</span>
 			{:else if failed && current}
 				Search isn't available right now. Try again in a moment.
 			{:else if current && results.length === 0}

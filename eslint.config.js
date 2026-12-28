@@ -48,6 +48,8 @@ export default defineConfig(
 	{
 		ignores: [
 			'.svelte-kit/**',
+			'.wrangler/**',
+			'.vitest/**',
 			'build/**',
 			'dist/**',
 			'coverage/**',

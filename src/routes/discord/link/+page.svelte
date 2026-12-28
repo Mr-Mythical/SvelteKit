@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import SEO from '../../../components/seo.svelte';
 	import Footer from '../../../components/layout/footer.svelte';
 	import { DISCORD_URL } from '$lib/data/addons';
@@ -78,17 +78,17 @@
 			<h1 class="title">This link is not complete.</h1>
 			<p class="body">
 				Open the whole link the bot sent you, or run <code>/link</code> again in the
-				<a class="inline-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
-					>Mr. Mythical Discord</a
-				> to get a new one.
+				<a class="inline-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+					Mr. Mythical Discord
+				</a> to get a new one.
 			</p>
 		{:else}
 			<h1 class="title">This link has expired.</h1>
 			<p class="body">
 				Links last 15 minutes. Run <code>/link</code> again in the
-				<a class="inline-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
-					>Mr. Mythical Discord</a
-				> to get a new one.
+				<a class="inline-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+					Mr. Mythical Discord
+				</a> to get a new one.
 			</p>
 		{/if}
 	</section>

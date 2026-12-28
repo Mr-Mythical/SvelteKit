@@ -61,9 +61,7 @@ export function readRealmIds(value: unknown): { ids: number[]; board: number } {
 export function readCollectorDungeons(value: unknown): CollectorDungeons | null {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
 	const dungeons = (value as { dungeons?: unknown }).dungeons as
-		| { realmId?: unknown; ids?: unknown }
-		| null
-		| undefined;
+		{ realmId?: unknown; ids?: unknown } | null | undefined;
 	if (!dungeons || typeof dungeons !== 'object') return null;
 	const { realmId, ids } = dungeons;
 	if (!Number.isSafeInteger(realmId)) return null;

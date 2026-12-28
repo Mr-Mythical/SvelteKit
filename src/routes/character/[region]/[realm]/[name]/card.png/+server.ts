@@ -7,13 +7,13 @@ import { keptResponse } from '$lib/server/edgeCache';
 import { keptKey } from '$lib/server/keptKey';
 import { canRenderName, cardFacts, renderCharacterCard } from '$lib/server/og/characterCard';
 import { getScoreTiersWithin } from '$lib/server/raiderioSeason';
-import { SITE_LOGO } from '$lib/seo';
+import { SITE_LOGO, SITE_ORIGIN } from '$lib/seo';
 
 /**
- * What the visitor gets. 'private' matters: the Cloudflare adapter's worker
- * stores every GET answer without private, no-cache or no-store in the edge
- * cache under the request's address, and answers later requests from there
- * before this route runs. A hidden page would then keep its image for a day.
+ * What the visitor gets. 'private' matters: a cache in front of the site may
+ * keep a public answer under the request's address and give it to later
+ * visitors before this route runs (the Cloudflare adapter did that itself up
+ * to version 7). A hidden page would then keep its image for a day.
  * Browsers and link-preview bots may still keep it for a day: the page links
  * the image with ?v=<last update>, so a new copy gets a new address.
  */
@@ -50,10 +50,9 @@ export const GET: RequestHandler = async ({ params, url, platform }) => {
 	// Checked before the kept copy is read, so hiding a page also stops its image at once.
 	if (await isCharacterHidden(key, db)) error(404, 'Not Found');
 
-	// Never the request's own address, nor any other a visitor could ask for:
-	// the adapter's worker answers from the cache by address before any route
-	// runs, so a copy kept there would skip the hidden check above. Without a
-	// key (no server secret) nothing is kept.
+	// Never the request's own address, nor any other a visitor could ask for: a
+	// copy kept there could be handed out without the hidden check above (see
+	// keptKey). Without a key (no server secret) nothing is kept.
 	const kept = await keptKey(url, 'card', url.searchParams.get('v') ?? '');
 	const cache = kept ? platform?.caches?.default : undefined;
 	const cached = kept ? await keptResponse(cache, kept) : undefined;
@@ -66,7 +65,9 @@ export const GET: RequestHandler = async ({ params, url, platform }) => {
 		loadCharacterProfile(key, { storedOnly: true, db }),
 		getScoreTiersWithin(SCORE_COLOURS_WAIT_MS, platform)
 	]);
-	if (!profile || !canRenderName(profile.data.armory.name)) redirect(302, SITE_LOGO);
+	if (!profile || !canRenderName(profile.data.armory.name)) {
+		redirect(302, SITE_LOGO, { external: [SITE_ORIGIN] });
+	}
 
 	const image = (await renderCharacterCard(cardFacts(profile, scoreTiers))) as BodyInit;
 	// Without the colours the score is white: not worth keeping for a day.

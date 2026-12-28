@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { base } from '$app/paths';
 	import { afterNavigate } from '$app/navigation';
 	import { mode, toggleMode } from 'mode-watcher';
 	import type { Session } from '@auth/core/types';
@@ -110,8 +109,8 @@
 	<div class="bar">
 		<a href="/" class="brand" aria-label="Mr. Mythical home" onclick={closeAll}>
 			<img
-				src={`${base}/Logo64x64.webp`}
-				srcset={`${base}/Logo40x40.webp 40w, ${base}/Logo64x64.webp 64w, ${base}/Logo128x128.webp 128w`}
+				src="/Logo64x64.webp"
+				srcset="/Logo40x40.webp 40w, /Logo64x64.webp 64w, /Logo128x128.webp 128w"
 				sizes="32px"
 				alt=""
 				width="32"

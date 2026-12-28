@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import { page } from '$app/state';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import LogIn from '@lucide/svelte/icons/log-in';

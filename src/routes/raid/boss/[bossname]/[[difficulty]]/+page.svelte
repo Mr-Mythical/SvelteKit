@@ -339,8 +339,10 @@
 						href={wowheadSpellHref(ability.id)}
 						data-wowhead={wowheadSpellDataAttr(ability.id)}
 						target="_blank"
-						rel="noopener noreferrer">{ability.name}</a
+						rel="noopener noreferrer"
 					>
+						{ability.name}
+					</a>
 				</li>
 			{/each}
 		</ul>
@@ -413,8 +415,10 @@
 						class="resource-link"
 						href={currentBoss.resources?.wowhead}
 						target="_blank"
-						rel="noopener noreferrer">Wowhead</a
+						rel="noopener noreferrer"
 					>
+						Wowhead
+					</a>
 				</li>
 			{/if}
 			{#if currentBoss.resources?.icyVeins}
@@ -423,8 +427,10 @@
 						class="resource-link"
 						href={currentBoss.resources?.icyVeins}
 						target="_blank"
-						rel="noopener noreferrer">Icy Veins</a
+						rel="noopener noreferrer"
 					>
+						Icy Veins
+					</a>
 				</li>
 			{/if}
 			{#if currentBoss.resources?.method}
@@ -433,8 +439,10 @@
 						class="resource-link"
 						href={currentBoss.resources?.method}
 						target="_blank"
-						rel="noopener noreferrer">Method</a
+						rel="noopener noreferrer"
 					>
+						Method
+					</a>
 				</li>
 			{/if}
 		</ul>

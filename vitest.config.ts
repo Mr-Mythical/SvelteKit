@@ -1,9 +1,17 @@
 import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { kitOptions } from './kit.config.js';
 
 export default defineConfig({
-	plugins: [sveltekit()],
+	plugins: [sveltekit(kitOptions)],
 	resolve: {
+		alias: {
+			// Only exists in Cloudflare's runtime.
+			'cloudflare:workers': fileURLToPath(
+				new URL('./src/lib/server/__tests__/stubs/cloudflareWorkers.ts', import.meta.url)
+			)
+		},
 		conditions: process.env.VITEST ? ['browser'] : undefined
 	},
 	test: {
@@ -13,11 +21,8 @@ export default defineConfig({
 		setupFiles: ['./src/test-setup.ts'],
 		globals: true,
 		watch: false,
-		reporters: ['verbose', 'html', 'json'],
-		outputFile: {
-			html: './test-results/index.html',
-			json: './test-results/results.json'
-		},
+		reporters: ['verbose', ['html', { outputDir: './test-results' }], 'json'],
+		outputFile: { json: './test-results/results.json' },
 		pool: 'threads',
 		coverage: {
 			provider: 'v8',

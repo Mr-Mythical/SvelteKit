@@ -43,6 +43,7 @@ async function fixture(t, respond) {
 			region: url.searchParams.get('region'),
 			method: req.method,
 			auth: req.headers.authorization,
+			contentType: req.headers['content-type'],
 			limit: url.searchParams.get('limit'),
 			boards: url.searchParams.get('boards')
 		};
@@ -115,6 +116,7 @@ test('round-robin makes all regions progress and uses the cron that triggered th
 	assert.ok(
 		f.seen.every(
 			(x) =>
+				x.contentType === 'application/json' &&
 				x.auth === (x.path.includes('/discord/') ? 'Bearer mock-discord' : 'Bearer mock-collector')
 		)
 	);

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { signIn } from '@auth/sveltekit/client';
+import { signIn } from '$lib/auth/client';
 import { track } from '$lib/analytics/client';
 import AuthButton from '../authButton.svelte';
 
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn(() => new Promise(() => {})) }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn(() => new Promise(() => {})) }));
 vi.mock('$lib/analytics/client', () => ({ track: vi.fn() }));
 
 describe('AuthButton', () => {

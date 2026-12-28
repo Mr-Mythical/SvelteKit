@@ -11,7 +11,7 @@ const analytics = vi.hoisted(() => ({ recordUsageEvents: vi.fn() }));
 const digest = vi.hoisted(() => ({ buildGoalDigest: vi.fn(), DIGEST_MAX_GOALS: 5 }));
 const discord = vi.hoisted(() => ({ sendDirectMessage: vi.fn() }));
 
-vi.mock('$env/dynamic/private', () => ({
+vi.mock('$lib/server/privateEnv', () => ({
 	env: { DISCORD_CRON_SECRET: 'cron-secret', DISCORD_BOT_TOKEN: 'bot-token' }
 }));
 vi.mock('$lib/db/discordLinks', () => links);

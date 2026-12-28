@@ -3,7 +3,7 @@ import { readOnly } from '$lib/server/__tests__/readOnlyResponse';
 
 // `dev` is read on every response, so each test can choose dev or production.
 const environment = vi.hoisted(() => ({ dev: false }));
-vi.mock('$app/environment', () => ({
+vi.mock('$app/env', () => ({
 	browser: false,
 	building: false,
 	version: 'test',

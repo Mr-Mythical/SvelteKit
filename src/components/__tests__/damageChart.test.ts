@@ -11,10 +11,6 @@ vi.mock('svelte-chartjs', async () => ({
 	Chart: (await import('./stubs/chartStub.svelte')).default
 }));
 
-// The real module loads SvelteKit's client runtime, which replaces the
-// mocked global fetch.
-vi.mock('$app/paths', () => ({ base: '', assets: '' }));
-
 // The zoom plugin never finishes loading here, so the test sees the controls
 // as they are before it is ready.
 vi.mock('$lib/ui/chartZoom', async (importOriginal) => ({

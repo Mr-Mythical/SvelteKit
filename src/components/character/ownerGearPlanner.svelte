@@ -224,8 +224,7 @@
 					rows="4"
 					placeholder="Paste the export"
 					spellcheck="false"
-					bind:value={exportText}
-				></textarea>
+					bind:value={exportText}></textarea>
 				<button class="btn" type="submit" disabled={!exportText.trim()}>Rank vault choices</button>
 
 				{#if vault?.kind === 'error'}

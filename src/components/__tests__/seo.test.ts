@@ -11,7 +11,7 @@ function jsonLdText(): string {
 }
 
 function setPageUrl(href: string) {
-	(page as { url: URL }).url = new URL(href);
+	(page as unknown as { url: URL }).url = new URL(href);
 }
 
 describe('SEO component', () => {

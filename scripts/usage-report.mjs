@@ -40,6 +40,9 @@ try {
 	const signIns = await sql`
 		SELECT label AS button, path AS from_page, sum(count)::int AS clicks FROM analytics_daily
 		WHERE ${since} AND event = 'sign_in_click' GROUP BY label, path ORDER BY clicks DESC`;
+	const goalSaves = await sql`
+		SELECT label AS saved_from, path AS page, sum(count)::int AS goals FROM analytics_daily
+		WHERE ${since} AND event = 'goal_saved' GROUP BY label, path ORDER BY goals DESC`;
 	const [goals] = await sql`
 		SELECT count(*)::int AS goals, count(DISTINCT "userId")::int AS players,
 			count(achieved_at)::int AS reached FROM score_goals`;
@@ -52,6 +55,10 @@ try {
 	console.table(outbound);
 	console.log('Clicks between parts of the site (destination, page clicked from)');
 	console.table(nextSteps);
+	console.log(
+		'Goals saved (from the tracker or after an import; blank before they were told apart)'
+	);
+	console.table(goalSaves);
 	console.log('Visits from addon links (source, landing page)');
 	console.table(arrivals);
 	console.log('Sign-in button clicks');

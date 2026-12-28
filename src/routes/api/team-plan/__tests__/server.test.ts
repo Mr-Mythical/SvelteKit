@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const teamMembers = vi.hoisted(() => ({ loadTeamMembers: vi.fn(), hiddenTeamKeys: vi.fn() }));
 vi.mock('$lib/server/teamMembers', () => teamMembers);
 vi.mock('$lib/db/userDb', () => ({ getUserDb: () => ({}) }));
-vi.mock('$env/dynamic/private', () => ({ env: { AUTH_SECRET: 'test-secret' } }));
+vi.mock('$lib/server/privateEnv', () => ({ env: { AUTH_SECRET: 'test-secret' } }));
 
 import { GET } from '../+server';
 

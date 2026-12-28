@@ -1,5 +1,5 @@
 import type { PageServerLoad } from './$types';
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { loadAccountSummary } from '$lib/server/account';
 import { discordInstallUrl } from '$lib/server/discord/api';
 import { logServerError } from '$lib/server/logger';

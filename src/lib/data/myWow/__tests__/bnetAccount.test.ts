@@ -6,7 +6,7 @@ const db = vi.hoisted(() => ({
 	selects: 0
 }));
 
-vi.mock('$env/dynamic/private', () => ({
+vi.mock('$lib/server/privateEnv', () => ({
 	env: { AUTH_BATTLENET_ID: 'id', AUTH_BATTLENET_SECRET: 'secret' }
 }));
 vi.mock('$lib/server/logger', () => ({ logServerError: vi.fn() }));

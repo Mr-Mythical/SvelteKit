@@ -3,7 +3,7 @@
  * first, capped so crawlers don't trigger more Battle.net lookups than the
  * site can afford (each first visit fetches the character from Battle.net).
  */
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { characterPath } from '$lib/calculations/characterProfile';
 import { absoluteUrl } from '$lib/data/siteRoutes';
 import type { SitemapCharacter } from '$lib/db/playerCollection';

@@ -42,9 +42,7 @@ async function jsonBody<T>(response: Response): Promise<T | undefined> {
 }
 
 export type FetchRunsResult =
-	| { kind: 'ok'; runs: DungeonRun[] }
-	| { kind: 'empty' }
-	| { kind: 'error'; status: number };
+	{ kind: 'ok'; runs: DungeonRun[] } | { kind: 'empty' } | { kind: 'error'; status: number };
 
 /**
  * Fetch a character's best Mythic+ runs this season (from Battle.net, via
@@ -93,8 +91,7 @@ export async function fetchRuns(
 }
 
 export type FetchWowSummaryResult<T = unknown> =
-	| { kind: 'ok'; summary: T }
-	| { kind: 'error'; status: number };
+	{ kind: 'ok'; summary: T } | { kind: 'error'; status: number };
 
 /**
  * Fetch Blizzard WoW character summary from `/api/blizzard`. Returns the

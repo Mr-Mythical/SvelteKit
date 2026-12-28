@@ -18,7 +18,7 @@ import Page from '../+page.svelte';
 
 type Submit = () => (opts: {
 	result: { type: string; status?: number; data?: Record<string, unknown> };
-	update: () => Promise<void>;
+	update: (opts?: { reset?: boolean; navigate?: boolean }) => Promise<void>;
 }) => Promise<void>;
 
 /** The enhance callback of each form, by its action. */
@@ -111,6 +111,8 @@ describe('the score goal on a character page', () => {
 		const handle = submits.get('?/setGoal')!();
 
 		await handle({ result: { type: 'success', data: { goalRemoved: true } }, update });
+		// Without this, an address with a query loses it and the page jumps to the top.
+		expect(update).toHaveBeenCalledWith({ reset: false, navigate: false });
 		expect(toast.success).toHaveBeenLastCalledWith('Goal removed.');
 
 		await handle({ result: { type: 'success', data: { goalSaved: 3100 } }, update });

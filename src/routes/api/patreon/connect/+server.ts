@@ -20,5 +20,7 @@ export const GET: RequestHandler = async ({ locals, url, cookies }) => {
 		secure: url.protocol === 'https:',
 		maxAge: 600
 	});
-	redirect(303, patreonAuthorizeUrl(config, url.origin, state));
+	redirect(303, patreonAuthorizeUrl(config, url.origin, state), {
+		external: ['https://www.patreon.com']
+	});
 };

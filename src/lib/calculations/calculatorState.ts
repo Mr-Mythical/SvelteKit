@@ -246,3 +246,18 @@ export function withTeamParamsFrom(saved: string, currentSearch: string): string
 	}
 	return params.toString();
 }
+
+/** A calculator address that loads this character, keeping what else it holds (the team). */
+export function characterHref(
+	href: string,
+	character: { characterName: string; region: string; realm: string }
+): string {
+	const url = new URL(href);
+	url.searchParams.delete('runs');
+	url.searchParams.delete('score');
+	url.searchParams.set('char', character.characterName);
+	url.searchParams.set('region', character.region);
+	url.searchParams.set('realm', character.realm);
+	url.hash = '';
+	return url.href;
+}

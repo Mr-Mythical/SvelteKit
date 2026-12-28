@@ -8,7 +8,7 @@ const handlers = vi.hoisted(() => ({ handleCommand: vi.fn() }));
 const discord = vi.hoisted(() => ({ editOriginalResponse: vi.fn() }));
 const logger = vi.hoisted(() => ({ logServerError: vi.fn() }));
 
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('$lib/server/privateEnv', () => ({ env }));
 vi.mock('$lib/server/discord/handlers', () => handlers);
 vi.mock('$lib/server/discord/api', () => discord);
 vi.mock('$lib/server/logger', () => logger);

@@ -43,7 +43,7 @@
 			url.searchParams.set('char', characterName);
 			url.searchParams.set('region', region);
 			url.searchParams.set('realm', realm);
-			void goto(url.pathname + url.search + url.hash, { replaceState: true, noScroll: true });
+			void goto(url.pathname + url.search + url.hash, { replace: true, reset: false });
 		}
 	});
 

@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/private';
+import { env } from '$lib/server/privateEnv';
 import { requestBearerToken } from './oauth';
 import { createTokenCache } from './tokenCacheBase';
 

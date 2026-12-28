@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { invalidate } from '$app/navigation';
-import { signOut } from '@auth/sveltekit/client';
+import { signOut } from '$lib/auth/client';
 import { recentCharacters } from '$lib/stores/recentCharacters';
 import { recentReports } from '$lib/stores/recentReports';
 import type { AccountCharacter, AccountSummary } from '$lib/account/types';
 import Page from '../+page.svelte';
 
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn(), signOut: vi.fn() }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn(), signOut: vi.fn() }));
 
 type OwnProfile = NonNullable<AccountSummary['profile']>;
 

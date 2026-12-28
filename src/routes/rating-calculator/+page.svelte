@@ -4,6 +4,7 @@
 	import ScoreExplanation from '../../components/calculator/scoreExplanation.svelte';
 	import ApiForm from '../../components/calculator/apiForm.svelte';
 	import GoalTracker from '../../components/calculator/goalTracker.svelte';
+	import type { SaveGoal } from '../../components/calculator/goalPrompt.svelte';
 	import TeamPlanner from '../../components/calculator/teamPlanner.svelte';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
@@ -94,6 +95,12 @@
 	// first goal is saved (or the last removed) would unmount and rebuild both
 	// components, losing the table and re-fetching every goal.
 	const goalsFirst = untrack(() => data.goals.length > 0);
+	// Shared by the tracker, which changes them, and the calculator, which
+	// offers a goal for the character it loaded.
+	let goals = $state(untrack(() => data.goals));
+	let tracker = $state<GoalTracker>();
+	const saveGoal: SaveGoal = async (character, target) =>
+		(await tracker?.trackGoal(character, target, 'after_import')) ?? false;
 
 	const faqSchema = {
 		'@context': 'https://schema.org',
@@ -124,11 +131,11 @@
 		</p>
 	</header>
 	{#if goalsFirst}
-		<GoalTracker initialGoals={data.goals} />
-		<KeystoneTable />
+		<GoalTracker bind:goals bind:this={tracker} />
+		<KeystoneTable {goals} onSaveGoal={saveGoal} />
 	{:else}
-		<KeystoneTable />
-		<GoalTracker initialGoals={data.goals} />
+		<KeystoneTable {goals} onSaveGoal={saveGoal} />
+		<GoalTracker bind:goals bind:this={tracker} />
 	{/if}
 	<TeamPlanner />
 	<ScoreExplanation />

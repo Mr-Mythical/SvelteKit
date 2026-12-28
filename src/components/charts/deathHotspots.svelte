@@ -80,9 +80,9 @@
 		{#if !loading && !error && totalKills > 0}
 			<div class="meta">
 				<span class="meta-num">{totalDeaths.toLocaleString()}</span>
-				<span class="meta-label"
-					>{totalDeaths === 1 ? 'death' : 'deaths'} · {plural(totalKills, 'kill')}</span
-				>
+				<span class="meta-label">
+					{totalDeaths === 1 ? 'death' : 'deaths'} · {plural(totalKills, 'kill')}
+				</span>
 			</div>
 		{/if}
 	</header>
@@ -102,9 +102,9 @@
 					: 0}
 				<li class="moment">
 					<span class="rank">#{i + 1}</span>
-					<span class="time"
-						>{fmtWindow(hotspotWindow.start_seconds, hotspotWindow.end_seconds)}</span
-					>
+					<span class="time">
+						{fmtWindow(hotspotWindow.start_seconds, hotspotWindow.end_seconds)}
+					</span>
 					<div class="bar-track" aria-hidden="true">
 						<span class="bar-fill" style="width: {widthPct}%"></span>
 					</div>

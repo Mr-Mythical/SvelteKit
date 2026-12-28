@@ -316,7 +316,7 @@
 				update
 			}: {
 				result: { type: string; data?: Record<string, unknown> };
-				update: (opts?: { reset?: boolean }) => Promise<void>;
+				update: (opts?: { reset?: boolean; navigate?: boolean }) => Promise<void>;
 			}) => {
 				// An error (the server failed, or the request never got there) would
 				// swap the whole page for the error page: a toast says it instead.
@@ -324,7 +324,9 @@
 					toast.error("That didn't go through. Try again in a minute.");
 					return;
 				}
-				await update({ reset: false });
+				// Stay put: with a query in the address (a shared ?gradient link)
+				// SvelteKit would go to the page without it and jump to the top.
+				await update({ reset: false, navigate: false });
 				if (result.type === 'failure') {
 					const message = result.data?.message;
 					toast.error(typeof message === 'string' ? message : 'That did not work. Try again.');
@@ -442,8 +444,9 @@
 						rel="noopener"
 						target="_blank"
 						title="Raider.IO ranks by Mythic+ score this season. The spec rank is for the spec most of the score was timed as."
-						>{ranks}</a
 					>
+						{ranks}
+					</a>
 				</p>
 			{/if}
 		</div>
@@ -466,7 +469,7 @@
 							toast.error('Could not refresh. Try again shortly.');
 							return;
 						}
-						await update();
+						await update({ navigate: false });
 						refreshing = false;
 						now = Date.now();
 						if (result.type === 'failure') {
@@ -493,9 +496,9 @@
 				</button>
 			</form>
 			<a class="btn btn-ghost" href={teamLink} data-track-label="team">Plan with my group</a>
-			<a class="btn btn-ghost" href={calculatorLink} data-track-label="calculator"
-				>Open in calculator</a
-			>
+			<a class="btn btn-ghost" href={calculatorLink} data-track-label="calculator">
+				Open in calculator
+			</a>
 			<button type="button" class="btn btn-ghost" onclick={copyLink}>
 				<LinkIcon class="h-4 w-4" />
 				Copy link
@@ -535,10 +538,9 @@
 					{:else}
 						{#if viewer.goal}
 							<span class="tabular">
-								<strong
-									><ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor
-									></strong
-								>
+								<strong>
+									<ScoreColor score={viewer.goal.targetScore}>{viewer.goal.targetScore}</ScoreColor>
+								</strong>
 								<!-- The raw score, as the saved goal, Discord and the dashboard use: 2999.6 has not reached 3000. -->
 								{#if score < viewer.goal.targetScore}
 									· {gapScore(viewer.goal.targetScore - score)} to go
@@ -561,9 +563,9 @@
 						<button class="btn" type="submit">{viewer.goal ? 'Change' : 'Track goal'}</button>
 						{#if viewer.goal}
 							<!-- Removing ignores the target box, so its checks do not apply. -->
-							<button class="btn btn-quiet" type="submit" formaction="?/removeGoal" formnovalidate
-								>Remove</button
-							>
+							<button class="btn btn-quiet" type="submit" formaction="?/removeGoal" formnovalidate>
+								Remove
+							</button>
 						{/if}
 					{/if}
 				</div>
@@ -580,9 +582,9 @@
 						>
 							<span>Weekly goal reminders are {viewer.discord.reminders ? 'on' : 'off'}.</span>
 							<input type="hidden" name="enabled" value={viewer.discord.reminders ? '0' : '1'} />
-							<button class="btn btn-quiet" type="submit"
-								>{viewer.discord.reminders ? 'Turn off' : 'Turn on'}</button
-							>
+							<button class="btn btn-quiet" type="submit">
+								{viewer.discord.reminders ? 'Turn off' : 'Turn on'}
+							</button>
 						</form>
 					{:else if viewer.discord === null}
 						<!-- This block is for signed-in visitors, where null means the link could not be read. -->
@@ -590,9 +592,9 @@
 					{:else}
 						<span class="muted">
 							Get your goals in a weekly Discord message: run <code>/link</code> in the
-							<a class="text-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer"
-								>Mr. Mythical Discord</a
-							>.
+							<a class="text-link" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+								Mr. Mythical Discord
+							</a>.
 						</span>
 					{/if}
 				</div>
@@ -613,9 +615,9 @@
 								: 'Public: anyone can see this page, and it can appear in search and rankings.'}
 						</span>
 						<input type="hidden" name="hidden" value={viewer.hidden ? '0' : '1'} />
-						<button class="btn btn-quiet" type="submit"
-							>{viewer.hidden ? 'Show page' : 'Hide page'}</button
-						>
+						<button class="btn btn-quiet" type="submit">
+							{viewer.hidden ? 'Show page' : 'Hide page'}
+						</button>
 					</div>
 				</form>
 
@@ -691,26 +693,26 @@
 					<p class="next-text">
 						{#if data.title.inRange}
 							Above the season title cutoff of
-							<span class="tabular"
-								><ScoreColor score={data.title.cutoff}>{titleScore(data.title.cutoff)}</ScoreColor
-								></span
-							>, the top 0.1% in
+							<span class="tabular">
+								<ScoreColor score={data.title.cutoff}>{titleScore(data.title.cutoff)}</ScoreColor>
+							</span>, the top 0.1% in
 							{regionLabel}. Stay there until the season ends.
 						{:else}
 							<!-- Rounded up: a gap of 0.3 is '1 below', never '0' while not in range. -->
 							<span class="tabular">{gapScore(data.title.gap)}</span>
 							below the season title cutoff of
-							<span class="tabular"
-								><ScoreColor score={data.title.cutoff}>{titleScore(data.title.cutoff)}</ScoreColor
-								></span
-							>{#if data.title.projectedGap !== null && data.title.projectedGap > 0}, about <span
-									class="tabular">{gapScore(data.title.projectedGap)}</span
-								> below where it is heading{:else if data.title.projectedGap !== null}, but above
-								where it is heading{/if}.
+							<span class="tabular">
+								<ScoreColor score={data.title.cutoff}>{titleScore(data.title.cutoff)}</ScoreColor>
+							</span>{#if data.title.projectedGap !== null && data.title.projectedGap > 0}, about <span
+									class="tabular"
+								>
+									{gapScore(data.title.projectedGap)}
+								</span> below where it is heading{:else if data.title.projectedGap !== null}, but
+								above where it is heading{/if}.
 						{/if}
-						<a class="next-link" href={`/week?region=${key.region}`} data-track-label="week"
-							>Title cutoff this week</a
-						>
+						<a class="next-link" href={`/week?region=${key.region}`} data-track-label="week">
+							Title cutoff this week
+						</a>
 					</p>
 				</li>
 			{/if}
@@ -769,8 +771,10 @@
 										<span class="muted over-time">over time</span>
 									{:else if row.upgrades > 1}
 										<span class="chests" aria-hidden="true">{'★'.repeat(row.upgrades)}</span><span
-											class="sr-only">, {row.upgrades} chests</span
+											class="sr-only"
 										>
+											, {row.upgrades} chests
+										</span>
 									{/if}
 								{/if}
 							</td>
@@ -937,9 +941,9 @@
 		<section class="section" aria-labelledby="mates-heading">
 			<div class="section-head">
 				<h2 id="mates-heading" class="section-title">Played with</h2>
-				<a class="section-link" href={groupLink} data-track-label="team_group"
-					>Plan keys with this group</a
-				>
+				<a class="section-link" href={groupLink} data-track-label="team_group">
+					Plan keys with this group
+				</a>
 			</div>
 			<ul class="alts">
 				{#each mates as mate (mate.href)}
@@ -951,9 +955,10 @@
 								aria-hidden="true"
 							></span>
 							{mate.displayName}
-							<span class="chip-count tabular"
-								>{mate.runs.toLocaleString('en-US')} {mate.runs === 1 ? 'key' : 'keys'}</span
-							>
+							<span class="chip-count tabular">
+								{mate.runs.toLocaleString('en-US')}
+								{mate.runs === 1 ? 'key' : 'keys'}
+							</span>
 						</a>
 					</li>
 				{/each}

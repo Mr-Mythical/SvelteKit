@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { signIn } from '@auth/sveltekit/client';
+	import { signIn } from '$lib/auth/client';
 	import SEO from '../../components/seo.svelte';
 	import Footer from '../../components/layout/footer.svelte';
 	import ResetCountdowns from '../../components/week/resetCountdowns.svelte';
@@ -92,8 +92,10 @@
 					class="region-link"
 					href={`/week?region=${r}`}
 					aria-current={r === region ? 'page' : undefined}
-					data-sveltekit-noscroll>{r.toUpperCase()}</a
+					data-sveltekit-reset="false"
 				>
+					{r.toUpperCase()}
+				</a>
 			{/each}
 		</nav>
 		<ResetCountdowns resets={summary.resets} selected={region} />
@@ -110,9 +112,9 @@
 						{/if}
 						<div class="affix-text">
 							{#if affix.wowheadUrl}
-								<a class="affix-name" href={affix.wowheadUrl} rel="noopener" target="_blank"
-									>{affix.name}</a
-								>
+								<a class="affix-name" href={affix.wowheadUrl} rel="noopener" target="_blank">
+									{affix.name}
+								</a>
 							{:else}
 								<span class="affix-name">{affix.name}</span>
 							{/if}
@@ -167,9 +169,9 @@
 					<div class="tile">
 						<dt>Top 1%</dt>
 						<dd class="tile-value">
-							<ScoreColor score={title.cutoffs.top1.score}
-								>{one(title.cutoffs.top1.score)}</ScoreColor
-							>
+							<ScoreColor score={title.cutoffs.top1.score}>
+								{one(title.cutoffs.top1.score)}
+							</ScoreColor>
 						</dd>
 						<dd class="tile-note">{whole(title.cutoffs.top1.players)} players</dd>
 					</div>
@@ -185,8 +187,10 @@
 							onclick={() => {
 								track('sign_in_click', 'week');
 								void signIn('battlenet');
-							}}>Sign in with Battle.net</button
-						> to see how far your characters are from the title.
+							}}
+						>
+							Sign in with Battle.net
+						</button> to see how far your characters are from the title.
 					</p>
 				{:else if standings && standings.length > 0}
 					<h3 class="sub-title">Your characters</h3>
@@ -201,9 +205,9 @@
 									></span>
 									{c.name}
 								</a>
-								<span class="standing-score"
-									><ScoreColor score={c.score}>{one(c.score ?? 0)}</ScoreColor></span
-								>
+								<span class="standing-score">
+									<ScoreColor score={c.score}>{one(c.score ?? 0)}</ScoreColor>
+								</span>
 								<span class="standing-gap">
 									{#if c.standing.inRange}
 										Above the cutoff today
@@ -220,9 +224,13 @@
 					<p class="muted">
 						You have no characters with a Mythic+ score in {region.toUpperCase()}.
 						{#each otherRegions as r (r)}
-							<a class="page-link other-region" href={`/week?region=${r}`} data-sveltekit-noscroll
-								>See {r.toUpperCase()}</a
+							<a
+								class="page-link other-region"
+								href={`/week?region=${r}`}
+								data-sveltekit-reset="false"
 							>
+								See {r.toUpperCase()}
+							</a>
 						{/each}
 					</p>
 				{/if}
@@ -300,10 +308,11 @@
 							<span
 								class="chest"
 								title={`Timed with ${run.upgrades} upgrade${run.upgrades === 1 ? '' : 's'}`}
-								>+{run.upgrades}<span class="sr-only"
-									>{run.upgrades === 1 ? ' upgrade' : ' upgrades'}</span
-								></span
 							>
+								+{run.upgrades}<span class="sr-only">
+									{run.upgrades === 1 ? ' upgrade' : ' upgrades'}
+								</span>
+							</span>
 							{clockTime(run.durationMs)} of {clockTime(run.timerMs)}
 							<span class="run-day">{day(run.completedAt)}</span>
 						</div>

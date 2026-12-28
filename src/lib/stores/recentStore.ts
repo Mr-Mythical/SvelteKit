@@ -22,7 +22,7 @@
  * say the list is an offline copy.
  */
 import { get, writable } from 'svelte/store';
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { logClientError } from '$lib/clientLog';
 
 export type RecentSource = 'api' | 'local-storage' | null;
@@ -66,9 +66,7 @@ export interface RecentBackend<T> {
 }
 
 type Failure =
-	| { status: 'unauthorized' }
-	| { status: 'rejected'; message?: string }
-	| { status: 'unavailable' };
+	{ status: 'unauthorized' } | { status: 'rejected'; message?: string } | { status: 'unavailable' };
 
 /** The longest refusal text passed on to a page. */
 const MAX_REFUSAL_MESSAGE = 200;

@@ -16,7 +16,7 @@ import { SITE_LOGO } from '$lib/seo';
 import { accountChanged } from '$lib/account/accountStore.svelte';
 import Page from '../+page.svelte';
 
-vi.mock('@auth/sveltekit/client', () => ({ signIn: vi.fn() }));
+vi.mock('$lib/auth/client', () => ({ signIn: vi.fn() }));
 vi.mock('$lib/account/accountStore.svelte', async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	accountChanged: vi.fn()
@@ -120,13 +120,13 @@ const figures = () => screen.getAllByRole('img', { name: /^Gradient score / });
 
 beforeEach(() => {
 	page.data.scoreTiers = tiers;
-	(page as { url: URL }).url = new URL('https://mrmythical.com/gradient');
+	(page as unknown as { url: URL }).url = new URL('https://mrmythical.com/gradient');
 	vi.spyOn(globalThis, 'fetch');
 });
 
 afterEach(() => {
 	delete page.data.scoreTiers;
-	(page as { url: URL }).url = new URL('http://localhost/');
+	(page as unknown as { url: URL }).url = new URL('http://localhost/');
 	document.head.innerHTML = '';
 	vi.restoreAllMocks();
 	vi.mocked(invalidate).mockClear();
@@ -204,7 +204,9 @@ describe('Gradient Grinder, signed out', () => {
 
 describe('Gradient Grinder, a shared link', () => {
 	it('shows the scores in the link under the page’s own title', () => {
-		(page as { url: URL }).url = new URL('https://mrmythical.com/gradient?scores=4150,3700,3300');
+		(page as unknown as { url: URL }).url = new URL(
+			'https://mrmythical.com/gradient?scores=4150,3700,3300'
+		);
 		show(pageData({ linked: '4150, 3700, 3300' }));
 
 		expect(screen.getByRole('heading', { name: 'The gradient in this link' })).toBeInTheDocument();

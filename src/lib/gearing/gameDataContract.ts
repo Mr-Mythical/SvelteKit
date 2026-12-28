@@ -19,11 +19,7 @@
 
 /** How an artifact was produced. */
 export type GameDataPipeline =
-	| 'simc-dbc'
-	| 'simc-dbc-ej'
-	| 'addon-dumpseason'
-	| 'bootstrap'
-	| 'lua-bridge';
+	'simc-dbc' | 'simc-dbc-ej' | 'addon-dumpseason' | 'bootstrap' | 'lua-bridge';
 
 export type GameDataSource = {
 	pipeline: GameDataPipeline;

@@ -28,9 +28,9 @@
 		{href}
 		title={TITLE}
 	>
-		<Heart size={iconSize} fill="currentColor" aria-hidden="true" /><span class="label"
-			>Supporter</span
-		>
+		<Heart size={iconSize} fill="currentColor" aria-hidden="true" /><span class="label">
+			Supporter
+		</span>
 	</a>
 {:else}
 	<span
@@ -39,9 +39,9 @@
 		class:icon-on-narrow={iconOnNarrow}
 		title={TITLE}
 	>
-		<Heart size={iconSize} fill="currentColor" aria-hidden="true" /><span class="label"
-			>Supporter</span
-		>
+		<Heart size={iconSize} fill="currentColor" aria-hidden="true" /><span class="label">
+			Supporter
+		</span>
 	</span>
 {/if}
 

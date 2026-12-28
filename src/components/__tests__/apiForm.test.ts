@@ -89,7 +89,7 @@ describe('ApiForm', () => {
 		expect(url.searchParams.has('score')).toBe(false);
 		expect(url.searchParams.get('team')).toBe('us:test-realm:testchar');
 		expect(url.searchParams.get('teamLevel')).toBe('12');
-		expect(gotoOptions).toMatchObject({ replaceState: true });
+		expect(gotoOptions).toMatchObject({ replace: true, reset: false });
 		window.history.replaceState(null, '', '/');
 	});
 

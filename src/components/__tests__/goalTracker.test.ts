@@ -72,7 +72,7 @@ describe('GoalTracker', () => {
 				return json({ runs: [] });
 			})
 		);
-		render(GoalTracker, { props: { initialGoals: [] } });
+		render(GoalTracker, { props: { goals: [] } });
 
 		await fireEvent.input(screen.getByPlaceholderText('e.g. 3000'), {
 			target: { value: '2500.5' }
@@ -88,7 +88,7 @@ describe('GoalTracker', () => {
 			'fetch',
 			vi.fn(async () => json({ goals: [] }))
 		);
-		render(GoalTracker, { props: { initialGoals: [] } });
+		render(GoalTracker, { props: { goals: [] } });
 
 		await fireEvent.input(screen.getByPlaceholderText('e.g. 3000'), {
 			target: { value: '6000' }
@@ -110,7 +110,7 @@ describe('GoalTracker', () => {
 					: json({ runs: [] })
 			)
 		);
-		render(GoalTracker, { props: { initialGoals: [withWeek] } });
+		render(GoalTracker, { props: { goals: [withWeek] } });
 		// The same text on the server and in any browser, whatever its locale.
 		expect(await screen.findByText('+100 since 1 Dec')).toBeInTheDocument();
 	});
@@ -127,7 +127,7 @@ describe('GoalTracker', () => {
 				return runsFetch();
 			})
 		);
-		render(GoalTracker, { props: { initialGoals: [goal(1, 3000, 1500)] } });
+		render(GoalTracker, { props: { goals: [goal(1, 3000, 1500)] } });
 
 		await waitFor(() => expect(runsFetch).toHaveBeenCalledTimes(1));
 		// Let the refresh land before the runs answer.

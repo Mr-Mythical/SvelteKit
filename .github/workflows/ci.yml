@@ -58,7 +58,7 @@ jobs:
         run: npm run build
 
       # Cloudflare Pages rejects a _routes.json with more than 100 include and
-      # exclude rules, and svelte.config.js adds one per static file or folder.
+      # exclude rules, and kit.config.js adds one per static file or folder.
       - name: Check the Cloudflare routes limit
         run: |
           node -e "

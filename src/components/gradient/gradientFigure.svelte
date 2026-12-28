@@ -54,8 +54,10 @@
 				class:narrow={mark.narrow}
 				class:first={mark.place === 0}
 				class:last={mark.place === 1}
-				style:left={at(mark.place)}>{whole(mark.score)}</span
+				style:left={at(mark.place)}
 			>
+				{whole(mark.score)}
+			</span>
 		{/each}
 	</div>
 </div>

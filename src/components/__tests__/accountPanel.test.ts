@@ -3,11 +3,11 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { forgetAccount } from '$lib/account/accountStore.svelte';
 import type { AccountSummary } from '$lib/account/types';
 import AccountPanel from '../layout/accountPanel.svelte';
-import { signOut } from '@auth/sveltekit/client';
+import { signOut } from '$lib/auth/client';
 import { recentCharacters } from '$lib/stores/recentCharacters';
 import { recentReports } from '$lib/stores/recentReports';
 
-vi.mock('@auth/sveltekit/client', () => ({ signOut: vi.fn() }));
+vi.mock('$lib/auth/client', () => ({ signOut: vi.fn() }));
 
 function summary(overrides: Partial<AccountSummary> = {}): AccountSummary {
 	return {

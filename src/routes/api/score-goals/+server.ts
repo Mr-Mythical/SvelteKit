@@ -45,10 +45,7 @@ function pickRefreshBatch<T>(stale: readonly T[], count: number): T[] {
 }
 
 type ScoreLookup =
-	| { status: 'ok'; score: number }
-	| { status: 'none' }
-	| { status: 'hidden' }
-	| { status: 'error' };
+	{ status: 'ok'; score: number } | { status: 'none' } | { status: 'hidden' } | { status: 'error' };
 
 /** Shown, with a 404, for a hidden character to anyone but its owner, as its page does. */
 const HIDDEN = "This character's owner has hidden their page.";

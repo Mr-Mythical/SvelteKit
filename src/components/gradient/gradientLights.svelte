@@ -59,8 +59,10 @@
 						scope="col"
 						role="columnheader"
 						class="num extra"
-						title="What 100 more score on this character would add">+100 score</th
+						title="What 100 more score on this character would add"
 					>
+						+100 score
+					</th>
 				{/if}
 			</tr>
 		</thead>
@@ -76,9 +78,9 @@
 					</td>
 					<td role="cell" class="lit">
 						{#if light?.lights}
-							<span class="chip"
-								><span class="swatch" style:background-image={light.lights.css}></span></span
-							>
+							<span class="chip">
+								<span class="swatch" style:background-image={light.lights.css}></span>
+							</span>
 							<span class="range">{whole(light.lights.from)} to {whole(light.lights.to)}</span>
 							{#if light.below && i > 0}
 								<span class="below">under {characters[i - 1].name}</span>
