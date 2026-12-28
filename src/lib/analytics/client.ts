@@ -3,11 +3,15 @@
  *
  * Events are queued and sent in one request when the tab is hidden or a few
  * seconds after the first event, so a typical visit costs one request. Visitors
- * who send Do Not Track or Global Privacy Control are not counted at all.
+ * who send Do Not Track or Global Privacy Control are not counted at all, nor
+ * are crawlers that say what they are: some run the page's scripts, and would
+ * otherwise drown out the players on character and guild pages. The user agent
+ * is only checked here in the browser; it is not put in the event or stored.
  */
 import { browser } from '$app/env';
 import { replaceState } from '$app/navigation';
 import { page } from '$app/state';
+import { isBotUserAgent } from '$lib/bots';
 import {
 	ARRIVAL_PARAM,
 	MAX_EVENTS_PER_BATCH,
@@ -23,9 +27,12 @@ const queue: { event: ClientUsageEventName; path: string; label: string }[] = []
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let initialized = false;
 
-function optedOut(): boolean {
+/** Whether this visitor is left out: they asked not to be tracked, or are a known crawler. */
+function notCounted(): boolean {
 	const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
-	return nav.doNotTrack === '1' || nav.globalPrivacyControl === true;
+	return (
+		nav.doNotTrack === '1' || nav.globalPrivacyControl === true || isBotUserAgent(nav.userAgent)
+	);
 }
 
 function flush() {
@@ -56,7 +63,7 @@ function flush() {
 
 /** Count one event against the current page. Safe to call anywhere; no-op on the server. */
 export function track(event: ClientUsageEventName, label = ''): void {
-	if (!browser || optedOut()) return;
+	if (!browser || notCounted()) return;
 	queue.push({ event, path: window.location.pathname, label });
 	if (queue.length >= MAX_EVENTS_PER_BATCH) flush();
 	else if (!flushTimer) flushTimer = setTimeout(flush, FLUSH_DELAY_MS);
